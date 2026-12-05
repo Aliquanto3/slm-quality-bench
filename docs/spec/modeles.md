@@ -114,7 +114,7 @@ MoE de 15 Md de paramètres, ~2,5 Md actifs, Q4_K_M de 9,1 Go, contexte 524 288,
 
 ## En attente : Qwen4-35B-A3B (Alibaba)
 
-Ajouté à Ollama le 2026-12-04 (0.40.21), non téléchargé, non admis : le tag `qwen4:35b-a3b` pèse 37 Go, au-delà des 31,8 Gio de RAM de la tour (`qwen3.6:35b-a3b`, 22,5 Go, y montait à 27,5 Go). Raison, mémoire et condition de reprise : `docs/deferred-work.md`, section du 2026-12-05.
+Ajouté à Ollama le 2026-12-04 (0.40.21), non téléchargé, non admis : le tag `qwen4:35b-a3b` pèse 37 Go, au-delà des 31 861 Mio (~31,1 Gio) de RAM de la tour (`qwen3.6:35b-a3b`, 22,5 Go, y montait à 27,5 Go). Raison, mémoire et condition de reprise : `docs/deferred-work.md`, section du 2026-12-05.
 
 ## En attente : Olala mini 7A1B (OVHcloud)
 

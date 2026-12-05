@@ -21,10 +21,12 @@
 # Références mesurées sur la tour dans full-20261018 : qwen3.6:35b-a3b (MoE, 3 Md actifs,
 # 44,8 tok/s) 3,7 h think_off + 12,0 h think_on ; minicpm5:2b-q4_k_m (106,8 tok/s) 0,6 + 3,8 h.
 # Plafond de 20 h par modèle : STOP si les premières lignes projettent au-delà.
-# CONTRÔLE après les premières lignes (comme K2 et Bolt) : comparer tokens.thinking_est et
-# tokens.completion entre think_off et think_on dans generation.jsonl ; le Modelfile du GGUF a
-# `<think>` comme jeton d'arrêt : si les réponses think_on sont vides ou si think_off raisonne
-# autant que think_on, STOP et arbitrage avec Anaël.
+# CONTRÔLE après les premières lignes (comme K2 et Bolt, comptes seulement) : médianes par piste
+# de tokens.thinking_est, tokens.answer_est et tokens.completion dans generation.jsonl. Le
+# Modelfile du GGUF a `<think>` comme jeton d'arrêt : préouvert en think_on, mais en think_off un
+# modèle qui le rouvrirait serait coupé avec done_reason `stop` (statut ok, réponse vide). STOP et
+# arbitrage avec Anaël si answer_est est nul sur plusieurs lignes d'une piste, si think_off
+# raisonne autant que think_on, ou si think_on ne raisonne pas.
 # Prérequis : `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"` (32 Go de RAM pour les experts sur le
 # CPU, comparaison avec full-20261018 sur la même machine) ; `precheck --campaign
 # minicpm5-20261205` avant `generate`, dans un terminal à part. Si precheck refuse le modèle ou
