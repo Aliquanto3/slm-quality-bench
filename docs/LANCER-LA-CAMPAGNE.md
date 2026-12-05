@@ -259,6 +259,28 @@ Projection de durée : ~5 h, 2 à 5 h si l'édition réduit les boucles tronqué
 
 Si `precheck` refuse le modèle ou relève d'autres valeurs think, capacités ou digest, corriger la campagne et le registre par une PR avant `generate`. Puis juge (`opus`), `grade`, `report`.
 
+### MiniCPM5 15B-A2.5B : campagne `minicpm5-20261205` (préparée le 2026-12-05)
+
+`slm_quality_bench/campaigns/minicpm5-20261205.yaml` : mêmes réglages que `wsp-s1-20261105` (set-v3, plafonds, paliers, contrôle du GPU, juge `opus`) hors identifiant, modèle et version d'Ollama (0.40.21). Un seul modèle, famille `minicpm`, pistes `think_off` et `think_on` (`false`/`true`), `num_ctx_max: 32768` :
+- `hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M` (9,1 Go, déjà téléchargé) : MoE de 15 Md de paramètres, ~2,5 Md actifs, contexte 524 288, Apache 2.0, français non déclaré. `ollama show` du 2026-12-05 : capacités completion, tools, thinking.
+
+Par Anaël, sur la tour, dans un terminal à part, jamais par un agent :
+
+```powershell
+$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"
+.venv\Scripts\python -m slm_quality_bench precheck --campaign minicpm5-20261205
+.venv\Scripts\python -m slm_quality_bench generate --campaign minicpm5-20261205
+.venv\Scripts\python -m slm_quality_bench status --campaign minicpm5-20261205 --watch 60 --notify
+```
+
+Points à vérifier :
+- **Chargement réel** : premier modèle `minicpm5_moe` du banc ; `ollama show` ne prouve pas qu'Ollama 0.40.21 le charge sous CUDA (cf. l'erreur sur les Bonsai 2). Si le chargement échoue, ne pas lancer : le modèle passe en attente dans `docs/deferred-work.md`.
+- **Mémoire** (règle du 2026-10-29) : experts inactifs sur le CPU tolérés ; au moins 1 Gio libre sur le GPU aux paliers 8 192 et 16 384, à lire au `precheck` puis dans `memory.jsonl`. Cache KV estimé à ~0,44 Gio à 16 384.
+- **Durée** : estimation de 12 à 20 h pour les deux pistes, jusqu'à ~23 h si presque toutes les lignes `think_on` atteignent le plafond de 4 096 (références mesurées sur la tour : `qwen3.6:35b-a3b` 15,7 h, `minicpm5:2b-q4_k_m` 4,4 h). `STOP` si les premières lignes projettent au-delà de 20 h.
+- **Contrôle des pistes** après les premières lignes : comparer `tokens.thinking_est` et `tokens.completion` entre `think_off` et `think_on` dans `generation.jsonl`. Le Modelfile du GGUF arrête la génération sur `<think>` : si les réponses `think_on` sont vides, ou si `think_off` raisonne autant que `think_on`, `STOP` et arbitrage avec Anaël.
+
+Si `precheck` refuse le modèle ou relève d'autres valeurs think ou capacités, corriger la campagne et le registre par une PR avant `generate`. Puis juge (`opus`), `grade`, `report`.
+
 ## Lancer sur le portable (portable-rtx3060)
 
 Second poste (décision d'Anaël du 2026-11-04) : campagnes de petits modèles pendant que la tour sert aux séances d'édition. Une campagne entière sur une seule machine ; ses scores ne se comparent qu'à ceux des modèles mesurés sur le portable.
