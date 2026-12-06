@@ -291,7 +291,7 @@ Relevé en lecture seule (`status`, comptes de `generation.jsonl` et `memory.jso
 - **Mémoire** : pointe de VRAM de 6 289 Mio au palier 8 192 (`ollama ps` : 9,6 Go, 33 % CPU / 67 % GPU), soit ~6,1 Gio utilisés sur ~6 utiles : la marge d'1 Gio n'est pas tenue. RAM de la machine entière entre 19 et 30 Gio sur 31,1 selon les relevés, à contexte constant : les pointes suivent les autres applications ouvertes, pas le modèle. Verdict d'Anaël du 2026-12-06 : `office_use: {fit: false}` au registre (scores gardés au rapport, modèle exclu des recommandations).
 - **Réglage `num_gpu` non retenu** : relancer avec moins de couches sur le GPU aurait demandé un changement du harnais et une nouvelle campagne, ralenti la génération et rendu ce modèle seul mesuré avec un réglage forcé. Un essai `num_gpu` à part, comme `docs/mesures/vram-6go-20261030`, reste possible pour savoir si un réglage tiendrait la marge à une vitesse acceptable.
 
-Reste à faire, par Anaël : `grade`, `judge --judge opus --max-cost-usd 5` (repère : 1,82 $ pour 611 jugements sur `wsp-s1-20261105` ; 2 à 3 $ attendus, réponses plus longues), `grade`, `report`.
+Reste à faire, par Anaël : `grade`, `judge --judge opus --max-cost-usd 12` (616 critères ; repère : 1,82 $ dépensés pour 611 critères sur `wsp-s1-20261105`, lancé avec le même plafond de 12 $ ; 2 à 3 $ attendus, réponses plus longues). Le plafond doit couvrir l'estimation prudente du lot, sortie comptée au `max_tokens` de chaque critère (`judge/pricing.py`) : 8,37 $ ici, d'où le refus d'un premier lancement à 5 $ le 2026-12-06, sans rien envoyer, `grade`, `report`.
 
 ## Lancer sur le portable (portable-rtx3060)
 
