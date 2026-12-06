@@ -163,6 +163,7 @@ def test_shipped_registry_families_match_the_campaign_configuration():
         "lfm3-20261029",
         "wsp-20261104",
         "wsp-s1-20261105",
+        "minicpm5-20261205",
     ):
         for model in config.load_campaign(paths.campaign_config_path(name)).generation["models"]:
             assert registry[model["tag"]].family == model["family"], model["tag"]
@@ -252,11 +253,16 @@ def test_registry_office_use_is_optional_and_published(tmp_path):
 
 
 def test_shipped_registry_marks_the_models_outside_office_use():
-    """Règle du 2026-10-29 : granite4.2:8b et qwen3.5:9b gardés au rapport, « hors usage »."""
+    """Règle du 2026-10-29 : modèles gardés au rapport, « hors usage » (MiniCPM5 15B le 2026-12-06)."""
     registry = load_models()
-    unfit = sorted(tag for tag, info in registry.items() if info.office_unfit)
-    assert unfit == ["granite4.2:8b", "qwen3.5:9b"]
-    assert all(registry[tag].office_use["decided"] == "2026-10-29" for tag in unfit)
+    decided = {
+        tag: info.office_use["decided"] for tag, info in registry.items() if info.office_unfit
+    }
+    assert decided == {
+        "granite4.2:8b": "2026-10-29",
+        "qwen3.5:9b": "2026-10-29",
+        "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M": "2026-12-06",
+    }
 
 
 def test_export_publishes_office_use(campaign):
@@ -567,6 +573,7 @@ def test_schema_catches_faults(campaign, name):
         ("lfm3-20261029", 2),
         ("wsp-20261104", 2),
         ("wsp-s1-20261105", 1),
+        ("minicpm5-20261205", 1),
         ("admission-20261026", 4),
     ],
 )

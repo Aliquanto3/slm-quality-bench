@@ -259,6 +259,40 @@ Projection de durée : ~5 h, 2 à 5 h si l'édition réduit les boucles tronqué
 
 Si `precheck` refuse le modèle ou relève d'autres valeurs think, capacités ou digest, corriger la campagne et le registre par une PR avant `generate`. Puis juge (`opus`), `grade`, `report`.
 
+### MiniCPM5 15B-A2.5B : campagne `minicpm5-20261205` (préparée le 2026-12-05)
+
+`slm_quality_bench/campaigns/minicpm5-20261205.yaml` : mêmes réglages que `wsp-s1-20261105` (set-v3, plafonds, paliers, contrôle du GPU, juge `opus`) hors identifiant, modèle et version d'Ollama (0.40.21). Un seul modèle, famille `minicpm`, pistes `think_off` et `think_on` (`false`/`true`), `num_ctx_max: 32768` :
+- `hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M` (9,1 Go, déjà téléchargé) : MoE de 15 Md de paramètres, ~2,5 Md actifs, contexte 524 288, Apache 2.0, français non déclaré. `ollama show` du 2026-12-05 : capacités completion, tools, thinking.
+
+Par Anaël, sur la tour, dans un terminal à part, jamais par un agent :
+
+```powershell
+$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"
+.venv\Scripts\python -m slm_quality_bench precheck --campaign minicpm5-20261205
+.venv\Scripts\python -m slm_quality_bench generate --campaign minicpm5-20261205
+.venv\Scripts\python -m slm_quality_bench status --campaign minicpm5-20261205 --watch 60 --notify
+```
+
+Points à vérifier :
+- **Chargement réel** : premier modèle `minicpm5_moe` du banc ; `ollama show` ne prouve pas qu'Ollama 0.40.21 le charge sous CUDA (cf. l'erreur sur les Bonsai 2). Si le chargement échoue, ne pas lancer : le modèle passe en attente dans `docs/deferred-work.md`.
+- **Mémoire** (règle du 2026-10-29) : experts inactifs sur le CPU tolérés ; au moins 1 Gio libre sur le GPU aux paliers 8 192 et 16 384, à lire au `precheck` puis dans `memory.jsonl`. Cache KV estimé à ~0,44 Gio à 16 384.
+- **Durée** : estimation de 12 à 20 h pour les deux pistes, jusqu'à ~23 h si presque toutes les lignes `think_on` atteignent le plafond de 4 096 (références mesurées sur la tour : `qwen3.6:35b-a3b` 15,7 h, `minicpm5:2b-q4_k_m` 4,4 h). `STOP` si les premières lignes projettent au-delà de 20 h.
+- **Contrôle des pistes** après les premières lignes, comme pour K2 et Bolt (lecture seule, comptes seulement, jamais le texte des réponses) : par piste, médianes de `tokens.thinking_est`, `tokens.answer_est` et `tokens.completion` dans `generation.jsonl`. Attendu : `think_off` à `thinking_est` nul ou quasi nul et `answer_est` non nul, `think_on` à `thinking_est` élevé et `answer_est` non nul. Le Modelfile du GGUF arrête la génération sur `<think>` : en `think_on` le bloc est préouvert dans le prompt, mais en `think_off` un modèle qui rouvrirait `<think>` après le bloc vide serait coupé net, avec `done_reason` `stop` et donc le statut `ok` (réponse vide ou tronquée, sans signal de troncature). Créer le fichier `STOP` dans `campaigns\minicpm5-20261205\` et arbitrer avec Anaël si des réponses de l'une ou l'autre piste sont vides (`answer_est` nul sur plusieurs lignes), si `think_off` raisonne autant que `think_on`, ou si `think_on` ne raisonne pas.
+
+Si `precheck` refuse le modèle ou relève d'autres valeurs think ou capacités, corriger la campagne et le registre par une PR avant `generate`. Puis juge (`opus`), `grade`, `report`.
+
+#### Relevé de la génération (2026-12-05, lancée vers 15 h, finie à 23 h 47)
+
+Relevé en lecture seule (`status`, comptes de `generation.jsonl` et `memory.jsonl`, jamais le texte des réponses) :
+- **Chargement** : Ollama 0.40.21 charge `minicpm5_moe` sans erreur ; 1 600 lignes écrites, aucune clé sautée.
+- **Durée** : 8 h 47 au total, sous le plafond de 20 h (estimation de préparation : 12 à 20 h) : `think_off` 2,0 h, `think_on` 6,7 h, ~56 tok/s en moyenne. Sur les mêmes questions, environ la moitié du temps de `qwen3.6:35b-a3b` et 1,6 à 1,7 fois celui de `minicpm5:2b-q4_k_m` en `think_on`.
+- **Statuts** : `think_off` 754 `ok`, 34 `truncated` (surtout `bbeh-mini`), 11 `context_exceeded`, 1 `error` (statut 500 d'Ollama sur un appel d'outil au JSON incomplet, `bfcl-irrelevance`) ; `think_on` 662 `ok`, 126 `truncated`, 12 `context_exceeded`. Les `context_exceeded` sont sur `oneruler-fr-cwe` aux paliers 16 384 et 32 768 (11 par piste, comme `minicpm5:2b-q4_k_m` dans `full-20261018` : tokenizer de la famille), plus 1 `bfcl-multi` en `think_on`.
+- **Contrôle des pistes : pas de STOP.** Médianes `think_off` : `thinking_est` 0, `answer_est` 88, `completion` 92 ; `think_on` : `thinking_est` 768,5, `answer_est` 22, `completion` 862,5. Toutes les lignes `ok` à `answer_est` nul sont des appels d'outil (sortie en liste : questions d'outils, et `bfcl-irrelevance` où le modèle appelle un outil au lieu de s'abstenir) : aucune coupure sur `<think>`. Les autres réponses vides sont des réflexions coupées au plafond de 4 096, à un taux voisin des références sur les mêmes questions (`bbeh-mini` en `think_on`, relevé à 62 questions : 73 %, contre 74 % pour `minicpm5:2b-q4_k_m` et 70 % pour `qwen3.6:35b-a3b`).
+- **Mémoire** : pointe de VRAM de 6 289 Mio au palier 8 192 (`ollama ps` : 9,6 Go, 33 % CPU / 67 % GPU), soit ~6,1 Gio utilisés sur ~6 utiles : la marge d'1 Gio n'est pas tenue. RAM de la machine entière entre 19 et 30 Gio sur 31,1 selon les relevés, à contexte constant : les pointes suivent les autres applications ouvertes, pas le modèle. Verdict d'Anaël du 2026-12-06 : `office_use: {fit: false}` au registre (scores gardés au rapport, modèle exclu des recommandations).
+- **Réglage `num_gpu` non retenu** : relancer avec moins de couches sur le GPU aurait demandé un changement du harnais et une nouvelle campagne, ralenti la génération et rendu ce modèle seul mesuré avec un réglage forcé. Un essai `num_gpu` à part, comme `docs/mesures/vram-6go-20261030`, reste possible pour savoir si un réglage tiendrait la marge à une vitesse acceptable.
+
+Reste à faire, par Anaël : `grade`, `judge --judge opus --max-cost-usd 12` (616 critères ; repère : 1,82 $ dépensés pour 611 critères sur `wsp-s1-20261105`, lancé avec le même plafond de 12 $ ; 2 à 3 $ attendus, réponses plus longues). Le plafond doit couvrir l'estimation prudente du lot, sortie comptée au `max_tokens` de chaque critère (`judge/pricing.py`) : 8,37 $ ici, d'où le refus d'un premier lancement à 5 $ le 2026-12-06, sans rien envoyer, `grade`, `report`.
+
 ## Lancer sur le portable (portable-rtx3060)
 
 Second poste (décision d'Anaël du 2026-11-04) : campagnes de petits modèles pendant que la tour sert aux séances d'édition. Une campagne entière sur une seule machine ; ses scores ne se comparent qu'à ceux des modèles mesurés sur le portable.
@@ -442,3 +476,18 @@ Périmètre : correctif de la passe 1 (`_machine_label_check` de `precheck.py`, 
 - Vérifié : CRLF et espaces (lignes nettoyées par `_nvidia_smi`), libellé entouré d'espaces, sortie vide (refus « aucun GPU »), tour avec `tour-rtx3050` et `NVIDIA GeForce RTX 3050` (accepté).
 - Complexité : 0 constat.
 - Report de la passe 1 levé : `nvidia-smi --query-gpu=name` rend exactement `NVIDIA GeForce RTX 3060 Laptop GPU` sur le portable et `NVIDIA GeForce RTX 3050` sur la tour (relevé d'Anaël).
+
+## Revue de la campagne minicpm5-20261205
+
+### Passe 1 (2026-12-05, SHA revu e7e13c5)
+
+Périmètre : `e7e13c5` sur `main` à jour (`f448a29`), sans CI de branche (CI absente). Relus contre `common/config.py`, `common/registry.py`, `precheck.py` et `report/release.py` : le tag est au registre (famille `minicpm`, égale à celle de la campagne), schéma de campagne valide, `ollama_version` contrôlée par `precheck` et `generate`, tags `hf.co/…` déjà passés par `admission-20261026`. Aucun fichier `data/` ni `benchmarks/quality/` dans le commit. Cache KV recalculé : 28 couches x 2 têtes KV x 128 x 2 (K, V) x 2 o = 28 672 o par jeton, ~0,22 Gio à 8 192.
+
+- Important | medium | revue (second avis 4 prolongé) | corrigé | le contrôle des pistes ne couvrait pas le cas que le jeton d'arrêt `<think>` rend probable : en `think_on` le bloc est préouvert dans le prompt et l'arrêt ne se déclenche pas sur `</think>`, mais en `think_off` un modèle qui rouvrirait `<think>` serait coupé avec `done_reason` `stop`, donc statut `ok` sans signal de troncature (`generation/conversation.py`), et le contrôle ne regardait que les réponses `think_on` vides et un `think_off` qui raisonne. Guide et YAML : médianes par piste de `tokens.answer_est` en plus de `thinking_est` et `completion` (comptes seulement), `STOP` dans `campaigns\minicpm5-20261205\` si `answer_est` est nul sur plusieurs lignes d'une piste, si `think_off` raisonne autant que `think_on` ou si `think_on` ne raisonne pas (condition du contrôle K2 et Bolt, absente ici). Contrôle non exécutable ici (aucun Ollama).
+- Nit | low | second avis 1 | accepté | projection de 12 à 20 h, ~23 h au pire : c'est une estimation bornée par la règle `STOP` au-delà de 20 h sur les premières lignes, déjà écrite ; ordre de grandeur cohérent (~1,7 à 2,5 M jetons générés, d'après `minicpm5:2b` et `qwen3.6:35b-a3b`, à 35 à 45 tok/s).
+- Nit | low | second avis 2 | rejeté | source `ref: "ollama show …"` : convention existante du registre (déjà exigée par `tests/test_release.py` pour les candidats relevés sur la tour), complétée ici par les fiches Hugging Face du modèle et du GGUF.
+- Nit | low | second avis 3 | rejeté | l'en-tête de `models.yaml` dit bien que `test_release` compare `capabilities` au relevé `ollama show` des manifestes publiés ; avant la campagne, c'est `precheck` (`/api/show`) qui contrôle le tag.
+- Nit | low | second avis 4 | corrigé | voir le constat Important ci-dessus : le risque se situe en `think_off`, pas en `think_on`.
+- Nit | low | revue | corrigé | `docs/spec/modeles.md` : « 31,8 Gio de RAM » remplacé par 31 861 Mio (~31,1 Gio), valeur de `memory.jsonl`.
+- Complexité : 0 constat (configuration et documentation seulement).
+- Report : au premier chargement réel, vérifier que `ollama ps` montre le modèle sous CUDA et relever les couches sur le GPU (aucun Ollama ici).
