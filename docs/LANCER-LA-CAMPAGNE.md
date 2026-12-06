@@ -281,6 +281,18 @@ Points à vérifier :
 
 Si `precheck` refuse le modèle ou relève d'autres valeurs think ou capacités, corriger la campagne et le registre par une PR avant `generate`. Puis juge (`opus`), `grade`, `report`.
 
+#### Relevé de la génération (2026-12-05, lancée vers 15 h, finie à 23 h 47)
+
+Relevé en lecture seule (`status`, comptes de `generation.jsonl` et `memory.jsonl`, jamais le texte des réponses) :
+- **Chargement** : Ollama 0.40.21 charge `minicpm5_moe` sans erreur ; 1 600 lignes écrites, aucune clé sautée.
+- **Durée** : 8 h 47 au total, sous le plafond de 20 h (estimation de préparation : 12 à 20 h) : `think_off` 2,0 h, `think_on` 6,7 h, ~56 tok/s en moyenne. Sur les mêmes questions, environ la moitié du temps de `qwen3.6:35b-a3b` et 1,6 à 1,7 fois celui de `minicpm5:2b-q4_k_m` en `think_on`.
+- **Statuts** : `think_off` 754 `ok`, 34 `truncated` (surtout `bbeh-mini`), 11 `context_exceeded`, 1 `error` (statut 500 d'Ollama sur un appel d'outil au JSON incomplet, `bfcl-irrelevance`) ; `think_on` 662 `ok`, 126 `truncated`, 12 `context_exceeded`. Les `context_exceeded` sont sur `oneruler-fr-cwe` aux paliers 16 384 et 32 768 (11 par piste, comme `minicpm5:2b-q4_k_m` dans `full-20261018` : tokenizer de la famille), plus 1 `bfcl-multi` en `think_on`.
+- **Contrôle des pistes : pas de STOP.** Médianes `think_off` : `thinking_est` 0, `answer_est` 88, `completion` 92 ; `think_on` : `thinking_est` 768,5, `answer_est` 22, `completion` 862,5. Toutes les lignes `ok` à `answer_est` nul sont des appels d'outil (sortie en liste : questions d'outils, et `bfcl-irrelevance` où le modèle appelle un outil au lieu de s'abstenir) : aucune coupure sur `<think>`. Les autres réponses vides sont des réflexions coupées au plafond de 4 096, à un taux voisin des références sur les mêmes questions (`bbeh-mini` en `think_on`, relevé à 62 questions : 73 %, contre 74 % pour `minicpm5:2b-q4_k_m` et 70 % pour `qwen3.6:35b-a3b`).
+- **Mémoire** : pointe de VRAM de 6 289 Mio au palier 8 192 (`ollama ps` : 9,6 Go, 33 % CPU / 67 % GPU), soit ~6,1 Gio utilisés sur ~6 utiles : la marge d'1 Gio n'est pas tenue. RAM de la machine entière entre 19 et 30 Gio sur 31,1 selon les relevés, à contexte constant : les pointes suivent les autres applications ouvertes, pas le modèle. Verdict d'Anaël du 2026-12-06 : `office_use: {fit: false}` au registre (scores gardés au rapport, modèle exclu des recommandations).
+- **Réglage `num_gpu` non retenu** : relancer avec moins de couches sur le GPU aurait demandé un changement du harnais et une nouvelle campagne, ralenti la génération et rendu ce modèle seul mesuré avec un réglage forcé. Un essai `num_gpu` à part, comme `docs/mesures/vram-6go-20261030`, reste possible pour savoir si un réglage tiendrait la marge à une vitesse acceptable.
+
+Reste à faire, par Anaël : `grade`, `judge --judge opus --max-cost-usd 5` (repère : 1,82 $ pour 611 jugements sur `wsp-s1-20261105` ; 2 à 3 $ attendus, réponses plus longues), `grade`, `report`.
+
 ## Lancer sur le portable (portable-rtx3060)
 
 Second poste (décision d'Anaël du 2026-11-04) : campagnes de petits modèles pendant que la tour sert aux séances d'édition. Une campagne entière sur une seule machine ; ses scores ne se comparent qu'à ceux des modèles mesurés sur le portable.
