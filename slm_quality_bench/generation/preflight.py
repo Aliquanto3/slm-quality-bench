@@ -13,7 +13,8 @@ aucun modèle, aucune piste ni aucune question n'est omis en silence (AD-8).
   0.40.2 : ``{"values": [true], "default": true}`` pour ``LiquidAI/lfm2.5-2.6b``, qui réfléchit
   dans ``content`` sous ``think: false``). Quand la liste publie des niveaux de raisonnement
   (chaînes : Qwen4, ``[false, "low", ..., "max"]``), ``true`` est aussi permis : Ollama le traduit
-  par le niveau par défaut. Les valeurs think de la campagne restent booléennes.
+  par le niveau par défaut (mesuré sur Qwen4 sous Ollama 0.40.21 seulement, à revérifier pour un
+  autre modèle à niveaux). Les valeurs think de la campagne restent booléennes.
 - ``check_launch`` : refuse une question à outils sélectionnée pour un modèle sans ``tools``.
 - ``effective_ctx_max`` : ``min(num_ctx_max de la configuration, <arch>.context_length)``.
 - ``context_limit_cause`` : cause d'une ligne ``context_exceeded`` (``model`` si le prompt seul
@@ -117,7 +118,9 @@ def published_think_values(show: Mapping[str, Any]) -> list[bool] | None:
     la liste est absente. Si elle contient au moins un niveau de raisonnement (chaîne non vide),
     ``True`` est ajouté : mesure du 2026-12-08 sur Qwen4 (Ollama 0.40.21, ``/api/chat``,
     température 0, deux modèles), ``think: true`` donne exactement la même sortie que
-    ``think: "high"`` (le niveau par défaut), ``think: false`` aucune réflexion."""
+    ``think: "high"`` (le niveau par défaut), ``think: false`` aucune réflexion. La règle vaut pour
+    tout modèle qui publie des niveaux, sans autre mesure : à revérifier (``true`` contre le niveau
+    par défaut) avant d'admettre un autre modèle à niveaux ou une autre version d'Ollama."""
     published = show.get(THINKING)
     if not isinstance(published, Mapping):
         return None
@@ -136,8 +139,8 @@ def _check_think(
 ) -> None:
     if isinstance(value, str):
         raise LaunchError(
-            f"{tag} : valeur think {value!r} de la piste {track} refusée (/api/show ne publie "
-            "aucune liste de valeurs permises ; booléen attendu)"
+            f"{tag} : valeur think {value!r} de la piste {track} refusée (les niveaux de "
+            "raisonnement ne sont pas pris en charge ; booléen attendu)"
         )
     if thinking and value is None:
         raise LaunchError(
