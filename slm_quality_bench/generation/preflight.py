@@ -11,7 +11,9 @@ aucun modèle, aucune piste ni aucune question n'est omis en silence (AD-8).
   fausse ou nulle, une piste ``think_off`` à valeur vraie, une valeur ``think`` incohérente avec la capacité ``thinking`` ou de type
   chaîne, ou absente de ``thinking.values`` quand ``/api/show`` publie cette liste (Ollama
   0.40.2 : ``{"values": [true], "default": true}`` pour ``LiquidAI/lfm2.5-2.6b``, qui réfléchit
-  dans ``content`` sous ``think: false``).
+  dans ``content`` sous ``think: false``). Quand la liste publie des niveaux de raisonnement
+  (chaînes : Qwen4, ``[false, "low", ..., "max"]``), ``true`` est aussi permis : Ollama le traduit
+  par le niveau par défaut. Les valeurs think de la campagne restent booléennes.
 - ``check_launch`` : refuse une question à outils sélectionnée pour un modèle sans ``tools``.
 - ``effective_ctx_max`` : ``min(num_ctx_max de la configuration, <arch>.context_length)``.
 - ``context_limit_cause`` : cause d'une ligne ``context_exceeded`` (``model`` si le prompt seul
@@ -111,15 +113,22 @@ def _capabilities(tag: str, show: Mapping[str, Any]) -> list[str]:
 
 
 def published_think_values(show: Mapping[str, Any]) -> list[bool] | None:
-    """Valeurs booléennes de ``thinking.values`` publiées par ``/api/show``, ou ``None`` si la
-    liste est absente."""
+    """Valeurs booléennes permises d'après ``thinking.values`` de ``/api/show``, ou ``None`` si
+    la liste est absente. Si elle contient au moins un niveau de raisonnement (chaîne non vide),
+    ``True`` est ajouté : mesure du 2026-12-08 sur Qwen4 (Ollama 0.40.21, ``/api/chat``,
+    température 0, deux modèles), ``think: true`` donne exactement la même sortie que
+    ``think: "high"`` (le niveau par défaut), ``think: false`` aucune réflexion."""
     published = show.get(THINKING)
     if not isinstance(published, Mapping):
         return None
     values = published.get("values")
     if not isinstance(values, list):
         return None
-    return [value for value in values if isinstance(value, bool)]
+    allowed = [value for value in values if isinstance(value, bool)]
+    levels = any(isinstance(value, str) and value for value in values)
+    if levels and True not in allowed:
+        allowed.append(True)
+    return allowed
 
 
 def _check_think(

@@ -11,6 +11,7 @@ from slm_quality_bench.generation.preflight import (
     context_limit_cause,
     effective_ctx_max,
     find_tag,
+    published_think_values,
     resolve_model,
 )
 
@@ -173,6 +174,35 @@ def test_published_think_values_allow_both_tracks():
     # Liste absente ou illisible : aucun contrôle supplémentaire.
     assert resolve_model(_cfg(), _show(thinking=None), _tags())["think_off"] is False
     assert resolve_model(_cfg(), _show(thinking={"default": True}), _tags())["think_on"] is True
+
+
+def test_published_reasoning_levels_allow_think_true():
+    # Qwen4 (Ollama 0.40.21) : niveaux publiés, true = niveau par défaut (mesure du 2026-12-08).
+    levels = [False, "low", "medium", "high", "xhigh", "max"]
+    show = _show(thinking={"values": levels, "default": "high"})
+    assert published_think_values(show) == [False, True]
+    resolved = resolve_model(_cfg(), show, _tags())
+    assert resolved["tracks"] == ["think_off", "think_on"]
+    assert (resolved["think_off"], resolved["think_on"]) == (False, True)
+
+
+def test_reasoning_levels_without_false_still_refuse_think_off():
+    show = _show(thinking={"values": ["low", "high"], "default": "high"})
+    assert published_think_values(show) == [True]
+    with pytest.raises(LaunchError, match=r"think_off.*thinking.values"):
+        resolve_model(_cfg(), show, _tags())
+    assert resolve_model(_cfg(tracks=["think_on"]), show, _tags())["tracks"] == ["think_on"]
+
+
+def test_published_true_only_is_unchanged():
+    assert published_think_values(_show(thinking={"values": [True], "default": True})) == [True]
+    assert published_think_values(_show(thinking={"values": [""], "default": True})) == []
+
+
+def test_string_think_value_refused_even_with_published_levels():
+    show = _show(thinking={"values": [False, "low", "high"], "default": "high"})
+    with pytest.raises(LaunchError, match=r"valeur think 'high'.*booléen attendu"):
+        resolve_model(_cfg(think_on="high"), show, _tags())
 
 
 def test_tool_question_without_tools_capability_is_refused():
