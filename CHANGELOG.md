@@ -1,5 +1,19 @@
 # Journal des modifications
 
+## 0.4.0 - 2026-12-08
+
+### Contenu
+
+- Export `qb.results/1` des quatre campagnes : `benchmarks/quality/releases/0.4.0/slm-quality-results.json`.
+- **Campagne `minicpm5-20261205`** (Ollama 0.40.21, même jeu `set-v3` et mêmes réglages, juge opus, PR #50) : MiniCPM5 15B-A2.5B (OpenBMB, MoE de 15 Md de paramètres dont ~2,5 Md actifs, Q4_K_M), sans et avec raisonnement. Génération de 8 h 47 sur la tour, complète (1 600 lignes). Score global 69,2 % sans raisonnement et 72,5 % avec.
+- Utilisable au bureau : la règle de mémoire du 2026-10-29 tolère les experts d'un MoE sur le CPU, comme pour `qwen3.6:35b-a3b`.
+- Les campagnes `full-20261018`, `admission-20261026` et `lfm3-20261029` sont inchangées : leurs 46 résultats et 27 fiches de modèles sont identiques à ceux de la 0.3.1.
+
+### Limites
+
+- Comparaison entre campagnes : MiniCPM5 15B tourne sous une autre version d'Ollama que `full-20261018` (0.40.21 contre 0.40.5). Son écart avec les autres modèles est indicatif, sans test apparié.
+- Pas d'indice Artificial Analysis daté pour ce modèle dans `references/aa-2026-10-17.json`.
+
 ## 0.3.5 - 2026-11-06
 
 ### Contenu
