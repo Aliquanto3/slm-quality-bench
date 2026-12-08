@@ -21,3 +21,6 @@ htmlcov/
 .env
 .env.*
 !.env.example
+
+# agent-cost-kit : compteur local du contrôle rapide
+.claude/cost-kit/.blocages
