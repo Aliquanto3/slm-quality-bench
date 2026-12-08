@@ -370,7 +370,7 @@ models:
     context_length: 1048576
     capabilities: [chat, tools, thinking]
     sources:
-      - {ref: "ollama show qwen4-ud:35b-a3b-iq2_xxs (tour, Ollama 0.40.21)", date: "2026-12-08", note: "IQ1_S pas encore créé au 2026-12-08 : valeurs de IQ2_XXS reprises, à confirmer par precheck"}
+      - {ref: "ollama show qwen4-ud:35b-a3b-iq1_s (tour, Ollama 0.40.21)", date: "2026-12-08", note: "architecture qwen4exp, 56.4B paramètres déclarés dont la table Engram, IQ1_S, contexte 1048576, renderer et parser qwen4, capacités completion, tools, thinking (niveaux false, low, medium, high, xhigh, max ; défaut high) ; identique à IQ2_XXS hors quantification"}
       - {ref: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF", date: "2026-12-05", note: "GGUF fractionné en deux fichiers (modèle 9,75 Go + table Engram de 11,52 Go) ; mêmes commandes de fusion et de création que IQ2_XXS"}
       - {ref: "décision d'Anaël", date: "2026-12-08", note: "modèle distinct de Qwen4, version 1 bit ajoutée pour comparaison avec la version 2 bits ; campagne qwen4-ud-20261208"}
   lfm2.5:24b-a2b-q4_K_M:
