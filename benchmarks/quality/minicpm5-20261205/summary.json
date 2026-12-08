@@ -1,0 +1,739 @@
+{
+  "aa_reference": {
+    "date": "2026-10-17",
+    "path": "references/aa-2026-10-17.json",
+    "sha256": "14860c29f48f80cb9321905db49e52f812af791891665390732bf9c28a18770b"
+  },
+  "campaign": "minicpm5-20261205",
+  "completeness": {
+    "awaiting_judgment": 0,
+    "config_discordant": false,
+    "expected": 1600,
+    "generation_discordant": 0,
+    "generation_missing": 0,
+    "grading_discordant": 0,
+    "grading_missing": 0,
+    "retained": 1600
+  },
+  "generation_manifest": "be661158551930a40fa636156be7e05ae08b4f5622cc723ee9190f8effd8e365",
+  "judgment_manifest": "b107b762e52141356890599620e10c89df90a9add8fa8e395234c85f6750828c",
+  "k": 1,
+  "method": {
+    "alpha": 0.05,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 20261011,
+    "common_min_coverage": 0.9,
+    "excluded_sources": [
+      {
+        "decided": "2026-10-29",
+        "reason": "la tâche ne mesure plus le modèle : prompts sous-estimés d'environ 27 % par est_prompt_tokens, contexte dépassé pour presque tous les modèles (160 context_exceeded sur 248 lignes dès le palier 8 192, troncature silencieuse d'Ollama aux paliers 16 384 et 32 768)",
+        "source": "oneruler-fr-cwe"
+      }
+    ]
+  },
+  "models": [
+    {
+      "digest": "fb621428938ee74420d0e0e873c528cad1ee4d70e1fa69a50474a009d5bc1ee3",
+      "family": "minicpm",
+      "office_use": null,
+      "silent_truncations": 0,
+      "tag": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+      "tracks": [
+        "think_off",
+        "think_on"
+      ]
+    }
+  ],
+  "partial": false,
+  "schema": "qb.report/1",
+  "set": {
+    "hash": "8081ad7474a1428882631fe98234c85ef8f1a100718efc033960a0d4b8e22e1d",
+    "id": "set-v3"
+  },
+  "tracks": [
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 735,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.724733281535,
+              "ci_low": 0.659076242274,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 1,
+              "graded": 775,
+              "group": 1,
+              "mean": 0.691904761905,
+              "mean_all": 0.691904761905,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 735,
+              "n_all": 735,
+              "rank": 1,
+              "se": 0.0167495524865,
+              "sim_ci_high": 0.724733281535,
+              "sim_ci_low": 0.659076242274,
+              "truncated": 34,
+              "truncation_rate": 0.0438709677419
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 90,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.536359024763,
+              "ci_low": 0.335765725312,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.433333333333,
+              "mean_all": 0.433333333333,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 90,
+              "n_all": 90,
+              "rank": 1,
+              "se": 0.0522340412157,
+              "sim_ci_high": 0.536359024763,
+              "sim_ci_low": 0.335765725312,
+              "truncated": 33,
+              "truncation_rate": 0.253846153846
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.687179487179,
+                "mean_all": 0.687179487179,
+                "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+                "n": 130,
+                "n_all": 130
+              }
+            ]
+          },
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.665707997749,
+              "ci_low": 0.498665584203,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.584615384615,
+              "mean_all": 0.584615384615,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0432203866325,
+              "sim_ci_high": 0.665707997749,
+              "sim_ci_low": 0.498665584203,
+              "truncated": 1,
+              "truncation_rate": 0.00769230769231
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.687378625755,
+              "ci_low": 0.521824114911,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.607692307692,
+              "mean_all": 0.607692307692,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0428236425411,
+              "sim_ci_high": 0.687378625755,
+              "sim_ci_low": 0.521824114911,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 75,
+                "mean": 0.673348521971,
+                "mean_all": 0.673348521971,
+                "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+                "n": 35,
+                "n_all": 35
+              }
+            ]
+          },
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.83328819501,
+              "ci_low": 0.67619227547,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.763636363636,
+              "mean_all": 0.763636363636,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0405076724235,
+              "sim_ci_high": 0.83328819501,
+              "sim_ci_low": 0.67619227547,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 86,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 36,
+                "mean": 0.733179309452,
+                "mean_all": 0.733179309452,
+                "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+                "n": 50,
+                "n_all": 50
+              }
+            ]
+          },
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.74346316452,
+              "ci_low": 0.545935520022,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 86,
+              "group": 1,
+              "mean": 0.651162790698,
+              "mean_all": 0.651162790698,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 86,
+              "n_all": 86,
+              "rank": 1,
+              "se": 0.0513933543243,
+              "sim_ci_high": 0.74346316452,
+              "sim_ci_low": 0.545935520022,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 109,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.968546353686,
+              "ci_low": 0.873342797632,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 1,
+              "graded": 109,
+              "group": 1,
+              "mean": 0.935779816514,
+              "mean_all": 0.935779816514,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 109,
+              "n_all": 109,
+              "rank": 1,
+              "se": 0.0234806091225,
+              "sim_ci_high": 0.968546353686,
+              "sim_ci_low": 0.873342797632,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 80,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.938184266697,
+              "ci_low": 0.875565733303,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 80,
+              "group": 1,
+              "mean": 0.906875,
+              "mean_all": 0.906875,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 80,
+              "n_all": 80,
+              "rank": 1,
+              "se": 0.0159744091951,
+              "sim_ci_high": 0.938184266697,
+              "sim_ci_low": 0.875565733303,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "status": "computed",
+        "variant": "non_reasoning"
+      },
+      "track": "think_off"
+    },
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 735,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.757214322888,
+              "ci_low": 0.692853704323,
+              "context_exceeded_bench": 1,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 1,
+              "graded": 775,
+              "group": 1,
+              "mean": 0.725034013605,
+              "mean_all": 0.725034013605,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 735,
+              "n_all": 735,
+              "rank": 1,
+              "se": 0.0164188268438,
+              "sim_ci_high": 0.757214322888,
+              "sim_ci_low": 0.692853704323,
+              "truncated": 113,
+              "truncation_rate": 0.145806451613
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 90,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.481002359418,
+              "ci_low": 0.284559682386,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.377777777778,
+              "mean_all": 0.377777777778,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 90,
+              "n_all": 90,
+              "rank": 1,
+              "se": 0.0511057431427,
+              "sim_ci_high": 0.481002359418,
+              "sim_ci_low": 0.284559682386,
+              "truncated": 51,
+              "truncation_rate": 0.392307692308
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.692307692308,
+                "mean_all": 0.692307692308,
+                "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+                "n": 130,
+                "n_all": 130
+              }
+            ]
+          },
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.744229683956,
+              "ci_low": 0.584517479947,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.669230769231,
+              "mean_all": 0.669230769231,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0412647126905,
+              "sim_ci_high": 0.744229683956,
+              "sim_ci_low": 0.584517479947,
+              "truncated": 26,
+              "truncation_rate": 0.2
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 129,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.878153051159,
+              "ci_low": 0.746651891039,
+              "context_exceeded_bench": 1,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 1,
+              "graded": 129,
+              "group": 1,
+              "mean": 0.821705426357,
+              "mean_all": 0.821705426357,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 129,
+              "n_all": 129,
+              "rank": 1,
+              "se": 0.0337001850169,
+              "sim_ci_high": 0.878153051159,
+              "sim_ci_low": 0.746651891039,
+              "truncated": 2,
+              "truncation_rate": 0.015503875969
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 77,
+                "mean": 0.599323223321,
+                "mean_all": 0.599323223321,
+                "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+                "n": 33,
+                "n_all": 33
+              }
+            ]
+          },
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.901213476381,
+              "ci_low": 0.766381622868,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.845454545455,
+              "mean_all": 0.845454545455,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0344648908344,
+              "sim_ci_high": 0.901213476381,
+              "sim_ci_low": 0.766381622868,
+              "truncated": 10,
+              "truncation_rate": 0.0909090909091
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 86,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 35,
+                "mean": 0.756263139317,
+                "mean_all": 0.756263139317,
+                "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+                "n": 51,
+                "n_all": 51
+              }
+            ]
+          },
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.774387027974,
+              "ci_low": 0.581795968385,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 86,
+              "group": 1,
+              "mean": 0.686046511628,
+              "mean_all": 0.686046511628,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 86,
+              "n_all": 86,
+              "rank": 1,
+              "se": 0.0500449443943,
+              "sim_ci_high": 0.774387027974,
+              "sim_ci_low": 0.581795968385,
+              "truncated": 2,
+              "truncation_rate": 0.0232558139535
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.901213476381,
+              "ci_low": 0.766381622868,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.845454545455,
+              "mean_all": 0.845454545455,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0344648908344,
+              "sim_ci_high": 0.901213476381,
+              "sim_ci_low": 0.766381622868,
+              "truncated": 4,
+              "truncation_rate": 0.0363636363636
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 80,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.851743286176,
+              "ci_low": 0.670756713824,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 80,
+              "group": 1,
+              "mean": 0.76125,
+              "mean_all": 0.76125,
+              "model": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M",
+              "n": 80,
+              "n_all": 80,
+              "rank": 1,
+              "se": 0.0461708923683,
+              "sim_ci_high": 0.851743286176,
+              "sim_ci_low": 0.670756713824,
+              "truncated": 18,
+              "truncation_rate": 0.225
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "status": "computed",
+        "variant": "reasoning"
+      },
+      "track": "think_on"
+    }
+  ]
+}
