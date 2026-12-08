@@ -1,0 +1,52 @@
+# Campagne qwen4-ud-20261208 : Qwen4-35B-A3B (Alibaba) en versions Unsloth très compressées, UD-IQ2_XXS
+# puis UD-IQ1_S, sur set-v3, préparée le 2026-12-08. Mêmes réglages que minicpm5-20261205 (set, K = 1,
+# plafonds, paliers, contrôle du GPU, juge) hors identifiant et modèles.
+# DÉCISION d'Anaël du 2026-12-08 : ces deux versions sont des MODÈLES DISTINCTS de Qwen4-35B-A3B,
+# pas une mesure de Qwen4 lui-même. À 2 et 1 bits, les experts sont très dégradés ; les scores ne se
+# lisent pas comme ceux du modèle publié. Le tag officiel `qwen4:35b-a3b` (37 Go) reste hors de portée
+# de la tour (docs/deferred-work.md, section du 2026-12-05). La version 1 bit est ajoutée pour comparaison.
+# Provenance : `unsloth/Qwen4-35B-A3B-GGUF` (relu le 2026-12-05). `ollama pull hf.co/...` refusé le
+# 2026-12-08 (400, GGUF fractionné, ollama/ollama#5245) : chaque version est fusionnée par
+# llama-gguf-split puis créée par Anaël avec `ollama create` (Modelfile : FROM, RENDERER qwen4,
+# PARSER qwen4), tags `qwen4-ud:35b-a3b-iq2_xxs` (créé) et `qwen4-ud:35b-a3b-iq1_s` (pas encore créé
+# au 2026-12-08 ; 9,75 Go de modèle + 11,52 Go de table Engram = 21,3 Go). Commandes : LANCER-LA-CAMPAGNE.md.
+# `ollama show` IQ2_XXS (tour, Ollama 0.40.21, 2026-12-08) : architecture qwen4exp, 56.4B paramètres
+# déclarés (table Engram comprise), contexte 1048576, embedding 2048, quantification IQ2_XXS, renderer
+# et parser qwen4, capacités completion, tools, thinking (niveaux false, low, medium, high, xhigh, max ;
+# défaut high). Runner llamacpp. IQ1_S : à confirmer par precheck. Valeurs think ci-dessous aussi.
+# Mesures sur la tour du 2026-12-08 (IQ2_XXS, num_ctx 16 384, prompt de ~4 040 jetons, think false) :
+# chargement 11,4 s ; lecture du prompt 250 tok/s au tout premier appel (1,8 tok/s sur 30 jetons), puis
+# 770 à 887 tok/s ; génération 33 à 36 tok/s. `ollama ps` : 23 GB, 74 % CPU / 26 % GPU. Mémoire (9
+# points, applications de bureau ouvertes) : RAM utilisée 17,8 -> 25,5 Gio sur 31,1 (+7,7) ; mémoire
+# validée 29,4 -> 44,2 Gio (limite de départ 38,6 Gio : fichier d'échange agrandi par Windows) ; cache
+# +0,8 Gio ; VRAM 51 -> 6 293 Mio. Repères : qwen3.6:35b-a3b montait à 27,5 Go de RAM ; minicpm5 pointait
+# à 6 289 Mio de VRAM, jugé utilisable au bureau le 2026-12-08 (experts inactifs sur le CPU tolérés,
+# règle du 2026-10-29).
+# Durée projetée (ESTIMATION, à mesurer par status sur les premières lignes) : qwen3.6:35b-a3b mesuré à
+# 44,8 tok/s, 15,7 h (3,7 think_off + 12,0 think_on) ; à 35 tok/s et longueurs égales, environ 20 h par
+# modèle, donc au plafond de 20 h par modèle ; l'éditeur annonce un raisonnement plus concis, à mesurer.
+# Deux modèles : environ 40 h au total. STOP si la projection dépasse 20 h par modèle.
+# CONTRÔLES après les premières lignes : médianes par piste de tokens.thinking_est, tokens.answer_est
+# et tokens.completion dans generation.jsonl ; STOP et arbitrage avec Anaël si answer_est est nul sur
+# plusieurs lignes d'une piste, si think_off raisonne autant que think_on, ou si think_on ne raisonne
+# pas. Surveiller aussi la mémoire validée (fichier d'échange) pendant les premières heures.
+# Prérequis : `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"` ; `precheck --campaign qwen4-ud-20261208`
+# avant `generate`, dans un terminal à part. Si precheck refuse un modèle ou une piste, corriger ce
+# fichier et le registre par une PR AVANT le premier `generate`.
+set: set-v3
+# Version d'Ollama attendue (precheck et generate refusent une autre version) : 0.40.21.
+ollama_version: "0.40.21"
+generation:
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  # Valeurs think à confirmer par `precheck` (/api/show). num_ctx_max : 32768, palier le plus haut.
+  models:
+    - {tag: "qwen4-ud:35b-a3b-iq2_xxs", family: qwen, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
+    - {tag: "qwen4-ud:35b-a3b-iq1_s", family: qwen, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
+grading:
+  judge: opus
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom, la règle de
+# mémoire à vide continue de s'appliquer.
+gpu_check:
+  allowed_processes: [Overwolf.exe]

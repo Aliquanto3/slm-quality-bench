@@ -351,6 +351,8 @@ WSP = "wsp-20261104"
 WSP_S1 = "wsp-s1-20261105"
 MINICPM5 = "minicpm5-20261205"
 MINICPM5_TAG = "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M"
+QWEN4_UD = "qwen4-ud-20261208"
+QWEN4_UD_TAGS = ["qwen4-ud:35b-a3b-iq2_xxs", "qwen4-ud:35b-a3b-iq1_s"]
 
 
 def _without_models(campaign):
@@ -475,6 +477,23 @@ def test_minicpm5_campaign_shares_the_wsp_s1_settings_with_one_model():
     assert model["tracks"] == ["think_off", "think_on"]
     assert (model["think_off"], model["think_on"]) == (False, True)  # à confirmer par precheck
     assert model["num_ctx_max"] == 32768
+
+
+def test_qwen4_ud_campaign_shares_the_minicpm5_settings_with_two_models():
+    qwen4 = config.load_campaign(paths.campaign_config_path(QWEN4_UD))
+    minicpm5 = config.load_campaign(paths.campaign_config_path(MINICPM5))
+    assert qwen4.set_id == minicpm5.set_id == "set-v3"
+    assert qwen4.grading == minicpm5.grading
+    assert qwen4.gpu_check == minicpm5.gpu_check
+    assert qwen4.ollama_version == minicpm5.ollama_version == "0.40.21"
+    assert _without_models(qwen4) == _without_models(minicpm5)
+    models = qwen4.generation["models"]
+    assert [m["tag"] for m in models] == QWEN4_UD_TAGS
+    for model in models:
+        assert model["family"] == "qwen"
+        assert model["tracks"] == ["think_off", "think_on"]
+        assert (model["think_off"], model["think_on"]) == (False, True)  # à confirmer par precheck
+        assert model["num_ctx_max"] == 32768
 
 
 def test_replay_campaign_is_removed_and_bonsai2_is_out_of_scope():
