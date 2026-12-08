@@ -1,0 +1,51 @@
+# Campagne minicpm5-20261205 : MiniCPM5 15B-A2.5B (OpenBMB) sur set-v3, préparée le 2026-12-05
+# (modèle téléchargé par Anaël le même jour). Mêmes réglages que wsp-s1-20261105 (set, K = 1,
+# plafonds, paliers, contrôle du GPU, juge) hors identifiant, modèle et version d'Ollama.
+# Modèle : `hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M` (fichier MiniCPM5-15B-A2.5B-Q4_K_M.gguf,
+# 9,1 Go), dépôt officiel de l'éditeur, Apache 2.0, publié le 2026-12-03. MoE de 15,0 Md de
+# paramètres, ~2,5 Md actifs (160 experts routés dont 16 par jeton, 1 partagé, première couche
+# dense) ; 28 couches, toutes d'attention, 2 têtes KV x 128 : ~28 Kio de cache f16 par jeton
+# (~0,22 Gio à 8 192, ~0,44 à 16 384, ~0,88 à 32 768). Contexte 524 288. Langues déclarées :
+# anglais et chinois, français NON déclaré (comme K2 Horizon). Indice AA de 11 selon l'éditeur
+# (« premier sous 20 Md »), version de l'indice non précisée : non comparable aux références
+# v4.3.2 du banc (references/aa-2026-10-17.json) sans relevé AA daté.
+# `ollama show` du 2026-12-05 sur la tour (Ollama 0.40.21) : architecture minicpm5_moe, 15B,
+# Q4_K_M, contexte 524288, capacités completion, tools, thinking ; modèle de conversation du GGUF :
+# `enable_thinking` false => bloc <think></think> vide préfixé, true => `<think>` préouvert ;
+# deux pistes think_off et think_on. Famille minicpm (celle de minicpm5:2b-q4_k_m).
+# Règle de mémoire du 2026-10-29 : MoE de 9,1 Go sur ~6 Gio utiles de la RTX 3050 ; les experts
+# inactifs sur le CPU sont tolérés ; la marge d'1 Gio aux paliers 8 192 et 16 384, les couches sur
+# le GPU et la RAM de pointe sont À MESURER (precheck puis memory.jsonl), pas estimés.
+# Durée projetée (ESTIMATION, à mesurer par status sur les premières lignes) : 12 à 20 h pour les
+# deux pistes, au plus ~23 h si presque toutes les lignes think_on atteignent le plafond de 4 096.
+# Références mesurées sur la tour dans full-20261018 : qwen3.6:35b-a3b (MoE, 3 Md actifs,
+# 44,8 tok/s) 3,7 h think_off + 12,0 h think_on ; minicpm5:2b-q4_k_m (106,8 tok/s) 0,6 + 3,8 h.
+# Plafond de 20 h par modèle : STOP si les premières lignes projettent au-delà.
+# CONTRÔLE après les premières lignes (comme K2 et Bolt, comptes seulement) : médianes par piste
+# de tokens.thinking_est, tokens.answer_est et tokens.completion dans generation.jsonl. Le
+# Modelfile du GGUF a `<think>` comme jeton d'arrêt : préouvert en think_on, mais en think_off un
+# modèle qui le rouvrirait serait coupé avec done_reason `stop` (statut ok, réponse vide). STOP et
+# arbitrage avec Anaël si answer_est est nul sur plusieurs lignes d'une piste, si think_off
+# raisonne autant que think_on, ou si think_on ne raisonne pas.
+# Prérequis : `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"` (32 Go de RAM pour les experts sur le
+# CPU, comparaison avec full-20261018 sur la même machine) ; `precheck --campaign
+# minicpm5-20261205` avant `generate`, dans un terminal à part. Si precheck refuse le modèle ou
+# une piste, corriger ce fichier et le registre par une PR AVANT le premier `generate`.
+set: set-v3
+# Version d'Ollama attendue (precheck et generate refusent une autre version) : 0.40.21, installée
+# sur la tour le 2026-12-05 (première à charger minicpm5_moe à vérifier par le premier chargement
+# réel ; les GGUF de l'éditeur demandent llama.cpp b12847 au moins, Ollama 0.40.21 embarque b12973).
+ollama_version: "0.40.21"
+generation:
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  # Valeurs think à confirmer par `precheck` (/api/show). num_ctx_max : 32768, palier le plus haut.
+  models:
+    - {tag: "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M", family: minicpm, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
+grading:
+  judge: opus
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom, la règle de
+# mémoire à vide continue de s'appliquer.
+gpu_check:
+  allowed_processes: [Overwolf.exe]

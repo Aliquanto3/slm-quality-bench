@@ -349,6 +349,8 @@ LFM3_TAG = "lfm3:1.7b-q4_K_M"
 LFM3_OMNI_TAG = "lfm3-omni:2b-q4_K_M"
 WSP = "wsp-20261104"
 WSP_S1 = "wsp-s1-20261105"
+MINICPM5 = "minicpm5-20261205"
+MINICPM5_TAG = "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M"
 
 
 def _without_models(campaign):
@@ -453,6 +455,23 @@ def test_wsp_s1_campaign_shares_the_wsp_settings_with_the_s1_model_only():
     assert _without_models(s1) == _without_models(wsp)
     (model,) = s1.generation["models"]
     assert model["tag"] == "qwen3.5-s1:0.8b" and model["family"] == "qwen"
+    assert model["tracks"] == ["think_off", "think_on"]
+    assert (model["think_off"], model["think_on"]) == (False, True)  # à confirmer par precheck
+    assert model["num_ctx_max"] == 32768
+
+
+def test_minicpm5_campaign_shares_the_wsp_s1_settings_with_one_model():
+    minicpm5 = config.load_campaign(paths.campaign_config_path(MINICPM5))
+    s1 = config.load_campaign(paths.campaign_config_path(WSP_S1))
+    assert minicpm5.set_id == s1.set_id == "set-v3"
+    assert minicpm5.grading == s1.grading
+    assert minicpm5.gpu_check == s1.gpu_check
+    # Seule la version d'Ollama diffère : 0.40.21, installée sur la tour le 2026-12-05.
+    assert s1.ollama_version == "0.40.14"
+    assert minicpm5.ollama_version == "0.40.21"
+    assert _without_models(minicpm5) == _without_models(s1)
+    (model,) = minicpm5.generation["models"]
+    assert model["tag"] == MINICPM5_TAG and model["family"] == "minicpm"
     assert model["tracks"] == ["think_off", "think_on"]
     assert (model["think_off"], model["think_on"]) == (False, True)  # à confirmer par precheck
     assert model["num_ctx_max"] == 32768

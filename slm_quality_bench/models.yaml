@@ -137,6 +137,19 @@ models:
     capabilities: [chat, tools, thinking]
     sources:
       - {ref: "https://ollama.com/library/minicpm5", date: "2026-10-18", note: "fiche non rouverte au relevé : valeurs à confirmer par ollama show"}
+  hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M:
+    name: MiniCPM5 15B-A2.5B
+    editor: OpenBMB
+    family: minicpm
+    moe: true
+    params_total_b: 15.0
+    params_active_b: 2.5
+    context_length: 524288
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "ollama show hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M (tour, Ollama 0.40.21)", date: "2026-12-05", note: "campagne minicpm5-20261205 ; architecture minicpm5_moe, 15B, Q4_K_M, contexte 524288, capacités completion, tools, thinking"}
+      - {ref: "https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B", date: "2026-12-05", note: "MoE 15 002,6 M paramètres, ~2,5 Md actifs (nom du modèle ; 160 experts routés dont 16 par jeton, 1 partagé), 28 couches, 2 têtes KV x 128 ; Apache 2.0 ; langues déclarées anglais et chinois ; indice AA de 11 selon l'éditeur, version de l'indice non précisée"}
+      - {ref: "https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-GGUF", date: "2026-12-05", note: "fichier MiniCPM5-15B-A2.5B-Q4_K_M.gguf, 9,1 Go ; llama.cpp b12847 au moins"}
   LiquidAI/lfm2.5-2.6b:
     name: LFM 2.5 2.6B
     editor: Liquid AI

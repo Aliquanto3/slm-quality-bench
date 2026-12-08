@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="134" viewBox="0 0 760 134" role="img" aria-label="Piste sans réflexion (think_off) : extraction structurée. hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M : 76,4 % (IC à 95 % de 67,6 % à 83,3 %).">
+<title>Piste sans réflexion (think_off) : extraction structurée</title>
+<desc>Piste sans réflexion (think_off) : extraction structurée. hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M : 76,4 % (IC à 95 % de 67,6 % à 83,3 %).</desc>
+<rect width="760" height="134" fill="#FFFFFF"/>
+<text x="16" y="28" font-family="Sora, system-ui, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="600" fill="#1D5BC2">Piste sans réflexion (think_off) : extraction structurée</text>
+<text x="16" y="48" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#4F5A68">Score moyen par unité et IC à 95 % ; point plein : groupe de tête (indiscernable du meneur)</text>
+<line x1="220.0" y1="58" x2="220.0" y2="94" stroke="#CED5DF" stroke-width="1"/>
+<text x="220.0" y="112" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#4F5A68" text-anchor="middle">0 %</text>
+<line x1="327.5" y1="58" x2="327.5" y2="94" stroke="#CED5DF" stroke-width="1"/>
+<text x="327.5" y="112" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#4F5A68" text-anchor="middle">25 %</text>
+<line x1="435.0" y1="58" x2="435.0" y2="94" stroke="#CED5DF" stroke-width="1"/>
+<text x="435.0" y="112" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#4F5A68" text-anchor="middle">50 %</text>
+<line x1="542.5" y1="58" x2="542.5" y2="94" stroke="#CED5DF" stroke-width="1"/>
+<text x="542.5" y="112" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#4F5A68" text-anchor="middle">75 %</text>
+<line x1="650.0" y1="58" x2="650.0" y2="94" stroke="#CED5DF" stroke-width="1"/>
+<text x="650.0" y="112" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="11" fill="#4F5A68" text-anchor="middle">100 %</text>
+<text x="208" y="83.0" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#121821" text-anchor="end">hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M</text>
+<line x1="510.8" y1="79.0" x2="578.3" y2="79.0" stroke="#808A97" stroke-width="4" stroke-linecap="round"/>
+<circle cx="548.4" cy="79.0" r="6" fill="#1D5BC2" stroke="#1D5BC2" stroke-width="2"/>
+<text x="670" y="83.0" font-family="'Atkinson Hyperlegible', system-ui, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#121821">76,4 %</text>
+</svg>
