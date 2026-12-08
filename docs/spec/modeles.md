@@ -112,9 +112,16 @@ Nemotron 3.5 Bolt E4B : décision d'Anaël du 2026-10-24, ajouté alors à `bons
 
 MoE de 15 Md de paramètres, ~2,5 Md actifs, Q4_K_M de 9,1 Go, contexte 524 288, Apache 2.0, langues déclarées anglais et chinois. Indice AA de 11 selon l'éditeur, version de l'indice non précisée. Durée estimée entre 12 et 20 h, mémoire à mesurer (experts inactifs sur le CPU tolérés). Détail et contrôles : `docs/LANCER-LA-CAMPAGNE.md`.
 
-## En attente : Qwen4-35B-A3B (Alibaba)
+## Campagne qwen4-ud-20261208 : Qwen4-35B-A3B en versions Unsloth 2 et 1 bits (préparée le 2026-12-08)
 
-Ajouté à Ollama le 2026-12-04 (0.40.21), non téléchargé, non admis : le tag `qwen4:35b-a3b` pèse 37 Go, au-delà des 31 861 Mio (~31,1 Gio) de RAM de la tour (`qwen3.6:35b-a3b`, 22,5 Go, y montait à 27,5 Go). Raison, mémoire et condition de reprise : `docs/deferred-work.md`, section du 2026-12-05.
+`slm_quality_bench/campaigns/qwen4-ud-20261208.yaml` : mêmes réglages que `minicpm5-20261205` (set-v3, juge `opus`, Ollama 0.40.21), famille `qwen`.
+
+| Modèle | Tag | Pistes |
+|---|---|---|
+| Qwen4 35B-A3B (Unsloth UD-IQ2_XXS) | `qwen4-ud:35b-a3b-iq2_xxs` | `think_off`, `think_on` |
+| Qwen4 35B-A3B (Unsloth UD-IQ1_S) | `qwen4-ud:35b-a3b-iq1_s` | `think_off`, `think_on` |
+
+**Ce sont des versions dégradées, mesurées comme des modèles distincts de Qwen4-35B-A3B** (décision d'Anaël du 2026-12-08, version 1 bit ajoutée pour comparaison), pas comme une mesure de Qwen4 lui-même : à 2 et 1 bits, les experts sont très dégradés. Le tag officiel `qwen4:35b-a3b` (37 Go) reste hors de portée de la tour (31 861 Mio, ~31,1 Gio de RAM) et en attente : `docs/deferred-work.md`, section du 2026-12-05. Alibaba, Apache 2.0, MoE de 35 Md de paramètres (3 Md actifs, 56,4 Md déclarés avec la table Engram), contexte 1 048 576. Les GGUF Unsloth sont fractionnés en deux fichiers, que `ollama pull hf.co/...` refuse (ollama/ollama#5245) : fusion par `llama-gguf-split` puis `ollama create` avec `RENDERER qwen4` et `PARSER qwen4`. Durée estimée à environ 20 h par modèle (40 h au total), mémoire mesurée sur IQ2_XXS. Détail et contrôles : `docs/LANCER-LA-CAMPAGNE.md`.
 
 ## En attente : Olala mini 7A1B (OVHcloud)
 

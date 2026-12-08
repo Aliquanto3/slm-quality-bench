@@ -293,6 +293,60 @@ Relevé en lecture seule (`status`, comptes de `generation.jsonl` et `memory.jso
 
 Jugement et rapport (2026-12-06) : `grade`, `judge --judge opus --max-cost-usd 12`, `grade`, `report`. Un premier `judge` à 5 $ s'est arrêté sans rien envoyer : le plafond doit couvrir l'estimation prudente du lot, sortie comptée au `max_tokens` de chaque critère (`judge/pricing.py`), ici 8,37 $. Un deuxième a été refusé par l'API (statut 401, clé du `.env` refusée), puis rejoué après remplacement de la clé par Anaël. Dépense réelle : 1,56 $ pour 616 critères (581 vrais, 35 faux). Rapport complet (1 600 lignes sur 1 600) dans `benchmarks/quality/minicpm5-20261205/` : score global 69,2 % en `think_off` (5e sur 24 modèles du banc) et 72,5 % en `think_on` (1er sur 18, à égalité avec `gemma4:e4b-it-qat` à 71,7 %), comparaisons entre campagnes sur le même jeu et le même juge, non appariées.
 
+### Qwen4 35B-A3B, versions Unsloth 2 et 1 bits : campagne `qwen4-ud-20261208` (préparée le 2026-12-08)
+
+`slm_quality_bench/campaigns/qwen4-ud-20261208.yaml` : mêmes réglages que `minicpm5-20261205` (set-v3, plafonds, paliers, contrôle du GPU, juge `opus`, Ollama 0.40.21) hors identifiant et modèles. Deux modèles, famille `qwen`, pistes `think_off` et `think_on` (`false`/`true`, à confirmer par `precheck`), `num_ctx_max: 32768`, dans cet ordre :
+- `qwen4-ud:35b-a3b-iq2_xxs` (UD-IQ2_XXS, 11,88 Go + table Engram 11,52 Go) ;
+- `qwen4-ud:35b-a3b-iq1_s` (UD-IQ1_S, 9,75 Go + 11,52 Go = 21,3 Go ; pas encore créé au 2026-12-08).
+
+Ce sont des **modèles distincts** de Qwen4-35B-A3B (décision d'Anaël du 2026-12-08) : versions très dégradées, pas une mesure de Qwen4 lui-même. Le tag officiel `qwen4:35b-a3b` (37 Go) reste hors de portée de la tour.
+
+**Préparation des modèles**, par Anaël, dans un terminal à part. `ollama pull hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-IQ2_XXS` est refusé (400, GGUF fractionné, ollama/ollama#5245) : fusion puis création, dans `E:\modeles\qwen4` :
+
+```powershell
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-IQ2_XXS/*" --local-dir .
+llama-gguf-split.exe --merge .\UD-IQ2_XXS\Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf .\qwen4-iq2_xxs.gguf
+Set-Content -Encoding ascii .\Modelfile "FROM ./qwen4-iq2_xxs.gguf`nRENDERER qwen4`nPARSER qwen4"
+ollama create qwen4-ud:35b-a3b-iq2_xxs -f .\Modelfile
+```
+
+Fait le 2026-12-08 pour IQ2_XXS (fusion de 912 tenseurs, couche `sha256:f6be4da2c6bd4089558684025f2420276162930d6e53738136175ec34d7ec229`). Sans les lignes `RENDERER` et `PARSER`, un GGUF importé n'a pas le format de conversation de la bibliothèque Ollama. Pour UD-IQ1_S, dans le même dossier :
+
+```powershell
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-IQ1_S/*" --local-dir .
+llama-gguf-split.exe --merge .\UD-IQ1_S\Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf .\qwen4-iq1_s.gguf
+Set-Content -Encoding ascii .\Modelfile "FROM ./qwen4-iq1_s.gguf`nRENDERER qwen4`nPARSER qwen4"
+ollama create qwen4-ud:35b-a3b-iq1_s -f .\Modelfile
+```
+
+Lancement, par Anaël, sur la tour, jamais par un agent :
+
+```powershell
+$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"
+.venv\Scripts\python -m slm_quality_bench precheck --campaign qwen4-ud-20261208
+.venv\Scripts\python -m slm_quality_bench generate --campaign qwen4-ud-20261208
+.venv\Scripts\python -m slm_quality_bench status --campaign qwen4-ud-20261208 --watch 60 --notify
+```
+
+Mesures sur la tour du 2026-12-08 (IQ2_XXS, `num_ctx` 16 384, prompt de ~4 040 jetons, `think` false) : chargement 11,4 s ; lecture du prompt 250 tok/s au tout premier appel après chargement (1,8 tok/s sur un prompt de 30 jetons), puis 770 à 887 tok/s ; génération 33 à 36 tok/s. `ollama ps` : 23 GB, 74 % CPU / 26 % GPU. Mémoire (9 relevés, applications de bureau ouvertes) : RAM utilisée 17,8 -> 25,5 Gio sur 31,1 (+7,7) ; mémoire validée 29,4 -> 44,2 Gio (limite de départ 38,6 Gio : fichier d'échange agrandi par Windows) ; VRAM 51 -> 6 293 Mio. Repères : `qwen3.6:35b-a3b` montait à 27,5 Go de RAM ; `minicpm5` pointait à 6 289 Mio de VRAM, jugé utilisable au bureau (experts inactifs sur le CPU tolérés, règle du 2026-10-29).
+
+Points à vérifier :
+- **Valeurs `think`** : `ollama show` annonce les niveaux false, low, medium, high, xhigh, max (défaut high) ; `false` et `true` à confirmer par `precheck` pour les deux tags ; IQ1_S, non encore créé, n'a pas été relu par `ollama show` (capacités du registre reprises de IQ2_XXS).
+- **Mémoire** : surveiller la mémoire validée (fichier d'échange) pendant les premières heures, puis `memory.jsonl`.
+- **Durée** (ESTIMATION) : `qwen3.6:35b-a3b` à 44,8 tok/s, 15,7 h (3,7 `think_off` + 12,0 `think_on`) ; à 35 tok/s et longueurs égales, environ 20 h par modèle, donc au plafond ; l'éditeur annonce un raisonnement plus concis, à mesurer par `status` sur les premières lignes. `STOP` si la projection dépasse 20 h par modèle. Deux modèles : environ 40 h au total.
+- **Contrôle des pistes** après les premières lignes : médianes par piste de `tokens.thinking_est`, `tokens.answer_est` et `tokens.completion` dans `generation.jsonl`. `STOP` et arbitrage avec Anaël si `answer_est` est nul sur plusieurs lignes d'une piste, si `think_off` raisonne autant que `think_on`, ou si `think_on` ne raisonne pas.
+
+Si `precheck` refuse un modèle ou relève d'autres valeurs `think`, capacités ou digest, corriger la campagne et le registre par une PR avant `generate`.
+
+Jugement et rapport : `grade`, `judge --judge opus --max-cost-usd 20`, `grade`, `report`. Le plafond doit couvrir l'estimation prudente du lot (8,37 $ pour un modèle à `minicpm5-20261205`, donc environ 17 $ pour deux) : 20 $ proposés, À VÉRIFIER par l'estimation affichée avant l'envoi.
+
+```powershell
+.venv\Scripts\python -m slm_quality_bench grade --campaign qwen4-ud-20261208
+.venv\Scripts\python -m slm_quality_bench judge --campaign qwen4-ud-20261208 --judge opus --max-cost-usd 20
+.venv\Scripts\python -m slm_quality_bench grade --campaign qwen4-ud-20261208
+.venv\Scripts\python -m slm_quality_bench report --campaign qwen4-ud-20261208
+```
+
 ## Lancer sur le portable (portable-rtx3060)
 
 Second poste (décision d'Anaël du 2026-11-04) : campagnes de petits modèles pendant que la tour sert aux séances d'édition. Une campagne entière sur une seule machine ; ses scores ne se comparent qu'à ceux des modèles mesurés sur le portable.
