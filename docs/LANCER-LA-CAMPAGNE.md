@@ -310,7 +310,14 @@ Set-Content -Encoding ascii .\Modelfile "FROM ./qwen4-iq2_xxs.gguf`nRENDERER qwe
 ollama create qwen4-ud:35b-a3b-iq2_xxs -f .\Modelfile
 ```
 
-Fait le 2026-12-08 pour IQ2_XXS (fusion de 912 tenseurs, couche `sha256:f6be4da2c6bd4089558684025f2420276162930d6e53738136175ec34d7ec229`). Pour UD-IQ1_S, mêmes commandes avec `UD-IQ1_S`, `qwen4-iq1_s.gguf` et le tag `qwen4-ud:35b-a3b-iq1_s`. Sans les lignes `RENDERER` et `PARSER`, un GGUF importé n'a pas le format de conversation de la bibliothèque Ollama.
+Fait le 2026-12-08 pour IQ2_XXS (fusion de 912 tenseurs, couche `sha256:f6be4da2c6bd4089558684025f2420276162930d6e53738136175ec34d7ec229`). Sans les lignes `RENDERER` et `PARSER`, un GGUF importé n'a pas le format de conversation de la bibliothèque Ollama. Pour UD-IQ1_S, dans le même dossier :
+
+```powershell
+hf download unsloth/Qwen4-35B-A3B-GGUF --include "UD-IQ1_S/*" --local-dir .
+llama-gguf-split.exe --merge .\UD-IQ1_S\Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf .\qwen4-iq1_s.gguf
+Set-Content -Encoding ascii .\Modelfile "FROM ./qwen4-iq1_s.gguf`nRENDERER qwen4`nPARSER qwen4"
+ollama create qwen4-ud:35b-a3b-iq1_s -f .\Modelfile
+```
 
 Lancement, par Anaël, sur la tour, jamais par un agent :
 
@@ -324,7 +331,7 @@ $env:QUALITY_BENCH_MACHINE = "tour-rtx3050"
 Mesures sur la tour du 2026-12-08 (IQ2_XXS, `num_ctx` 16 384, prompt de ~4 040 jetons, `think` false) : chargement 11,4 s ; lecture du prompt 250 tok/s au tout premier appel après chargement (1,8 tok/s sur un prompt de 30 jetons), puis 770 à 887 tok/s ; génération 33 à 36 tok/s. `ollama ps` : 23 GB, 74 % CPU / 26 % GPU. Mémoire (9 relevés, applications de bureau ouvertes) : RAM utilisée 17,8 -> 25,5 Gio sur 31,1 (+7,7) ; mémoire validée 29,4 -> 44,2 Gio (limite de départ 38,6 Gio : fichier d'échange agrandi par Windows) ; VRAM 51 -> 6 293 Mio. Repères : `qwen3.6:35b-a3b` montait à 27,5 Go de RAM ; `minicpm5` pointait à 6 289 Mio de VRAM, jugé utilisable au bureau (experts inactifs sur le CPU tolérés, règle du 2026-10-29).
 
 Points à vérifier :
-- **Valeurs `think`** : `ollama show` annonce les niveaux false, low, medium, high, xhigh, max (défaut high) ; `precheck` confirme `false` et `true` pour les deux tags, dont IQ1_S, non encore créé.
+- **Valeurs `think`** : `ollama show` annonce les niveaux false, low, medium, high, xhigh, max (défaut high) ; `false` et `true` à confirmer par `precheck` pour les deux tags ; IQ1_S, non encore créé, n'a pas été relu par `ollama show` (capacités du registre reprises de IQ2_XXS).
 - **Mémoire** : surveiller la mémoire validée (fichier d'échange) pendant les premières heures, puis `memory.jsonl`.
 - **Durée** (ESTIMATION) : `qwen3.6:35b-a3b` à 44,8 tok/s, 15,7 h (3,7 `think_off` + 12,0 `think_on`) ; à 35 tok/s et longueurs égales, environ 20 h par modèle, donc au plafond ; l'éditeur annonce un raisonnement plus concis, à mesurer par `status` sur les premières lignes. `STOP` si la projection dépasse 20 h par modèle. Deux modèles : environ 40 h au total.
 - **Contrôle des pistes** après les premières lignes : médianes par piste de `tokens.thinking_est`, `tokens.answer_est` et `tokens.completion` dans `generation.jsonl`. `STOP` et arbitrage avec Anaël si `answer_est` est nul sur plusieurs lignes d'une piste, si `think_off` raisonne autant que `think_on`, ou si `think_on` ne raisonne pas.
