@@ -63,6 +63,35 @@ _LLAMACPP_MODEL_KEYS = ("gguf", "gguf_sha256")
 _LLAMACPP_KEYS = {"binary", "fork", "build", "ngl", "extra_args", "wait_s", "sampling"}
 _LLAMACPP_REQUIRED = ("binary", "fork", "build", "ngl", "sampling")
 DEFAULT_LLAMACPP_WAIT_S = 600
+# Options de llama-server posées par le client (AD-19) ou qui téléchargent : refusées dans
+# ``extra_args`` (forme ``--opt valeur`` ou ``--opt=valeur``).
+_LLAMACPP_RESERVED_ARGS = frozenset(
+    {
+        "--host",
+        "--port",
+        "-m",
+        "--model",
+        "-mu",
+        "--model-url",
+        "-hf",
+        "-hfr",
+        "--hf-repo",
+        "-hff",
+        "--hf-file",
+        "-dr",
+        "--docker-repo",
+        "-c",
+        "--ctx-size",
+        "-ngl",
+        "--gpu-layers",
+        "--n-gpu-layers",
+        "-np",
+        "--parallel",
+        "--jinja",
+        "--no-jinja",
+        "--reasoning-format",
+    }
+)
 _SAMPLING_KEYS = ("top_k", "top_p", "min_p", "repeat_penalty", "repeat_last_n")
 _CAP_KEYS = {"default", *USAGES}
 
@@ -384,6 +413,15 @@ def _resolve_llamacpp(raw: Any) -> dict[str, Any]:
         isinstance(arg, str) and arg for arg in extra_args
     ):
         raise ConfigError(f"{where}.extra_args : liste de chaînes non vides attendue")
+    for arg in extra_args:
+        option = arg.split("=", 1)[0]
+        if option in _LLAMACPP_RESERVED_ARGS:
+            # Hôte local, port, modèle et contexte sont fixés par le client (AD-19, REVIEW.md) ;
+            # les options de téléchargement feraient sortir le banc de la machine.
+            raise ConfigError(
+                f"{where}.extra_args : option {option} réservée au banc (hôte local, port, "
+                "modèle, contexte, couches GPU et téléchargements sont fixés par le client)"
+            )
     return {
         "binary": _absolute_path(value["binary"], f"{where}.binary"),
         "fork": _config_id(_string(value["fork"], f"{where}.fork"), f"{where}.fork"),

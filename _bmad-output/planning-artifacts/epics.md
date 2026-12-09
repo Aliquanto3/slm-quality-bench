@@ -65,6 +65,18 @@ Premier commit poussé tôt : `common/backend.py` (protocole `Backend`, `ChatRes
 - Given un client simulé qui lève `BackendUnavailableError` service mort deux fois sur la même question, `recover_limit = 1`, When le runner tourne, Then un seul `recover()` est fait, puis `BackendGoneError` sort sans ligne ; avec `recover_limit = None` (Ollama), le comportement actuel est inchangé (tests existants du runner verts sans retouche de leurs attentes).
 - Given une ligne `backend: llamacpp` avec `ollama_version: null`, puis une ligne `backend: ollama` avec `ollama_version: null`, When elles sont validées, Then la première passe et la seconde est refusée.
 
+#### Revue (story 3.1)
+
+##### Passe 1 (2026-12-09, SHA revu b3a5a15, CI absente : la CI ne tourne que sur PR vers `main` ; tests ciblés des stories 2.1 et 3.1 en local, 677 verts)
+Fusion d'`origin/main` (15f1b81) sans conflit : la story 2.1 était déjà dans la base eda2f95.
+- Important, medium, second avis 1 : `generate` et `precheck` passaient une campagne `backend: llamacpp` au client Ollama (refus tardif et trompeur au préflight). Corrigé : `unsupported_backend` refuse ces campagnes avant tout appel (code 2 pour `generate`, refus nommé pour `precheck`), testé sur les deux commandes ; à retirer par 3.3.
+- Rejeté, medium, second avis 2 : `harness_hash` change, donc la reprise d'une campagne existante est refusée. C'est la règle d'AD-8 pour tout changement du harnais, et aucune génération n'est en cours.
+- Rejeté, low, second avis 3 : le commentaire « si et seulement si » porte sur les lignes `qb.generation/1`, dont le schéma l'impose (`if`/`then`/`else`) ; le `blocking` du manifeste garde `ollama_version` nullable comme avant la story.
+- Nit, low, second avis 4 : `make_backend` passe `expected_version=campaign.ollama_version`, éventuellement nul ; non appelée hors tests, et `generate` appelle `configure_recovery` avec la version servie. Reporté à 3.3 : au branchement, garder cet appel.
+- Important, low (invariant d'hôte local de REVIEW.md), second avis 5 : `extra_args` pouvait réécrire `--host`, `--port`, `-m`, `-c`, `-ngl` ou télécharger (`-hf`, `-mu`). Corrigé : options réservées refusées (formes `--opt v` et `--opt=v`), testé.
+- Rejeté, low, second avis 6 : `_capabilities`, `_check_think`, `_tag_candidates` sans appelant externe ni test qui les importe depuis `generation.preflight`.
+- Complexité : aucun constat (compteur `recovers` remis à zéro par question).
+
 ### 3.2 Client `llama-server` et faux serveur
 `llamacpp/client.py` (`LlamaServerBackend`) et `tests/llamacpp_fake.py`. Le client couvre le lancement injecté, `/health`, `/props`, `/v1/chat/completions` en streaming, la réflexion, les outils, `timings`, le 400 de contexte, l'arrêt dans un `finally` et l'hôte local seulement. Branche empilée sur celle de 3.1 dès que `common/backend.py` y est poussé (le client lève les erreurs `Backend*` et rend `ChatResult`) ; développement en parallèle du reste de 3.1. Toutes les traductions d'AD-19 (SSE, `response_format`, `tool_calls` réassemblés, historique rendu en forme OpenAI, `timings`, `sampling`, `--reasoning-format`) et le cycle de vie (Job Object, fichier pid, 503 de chargement, contrôle de `model_path` et `n_ctx` par `/props`).
 - Given un faux serveur SSE qui renvoie `reasoning_content`, des deltas `tool_calls` en morceaux et `timings`, When `chat` est appelé, Then `ChatResult` porte `thinking`, `tool_calls` en forme Ollama (`arguments` objet), `done_reason` et des durées en ns égales aux valeurs écrites en dur.
@@ -122,6 +134,19 @@ Créer une campagne `calib-llamacpp-<date>`. Elle reprend le jeu et les réglage
 ### 5.1 Vérification des candidats (Opus, recherche web)
 Pour chaque candidat, vérifier : le tag Ollama ou le GGUF, la taille, la licence, le français déclaré, le moteur requis, l'indice AA v5.0.2 et la chance d'être sur la frontière. Candidats sous Ollama : Gemma 4 26B A4B, Nanbeige4.1-3B, G9v3-3B, Ternary Bonsai 2.5 27B Q2_0. Candidats sous llama.cpp : Olala mini 7A1B, Inkling 2 Mini, Ternary Bonsai 2 (2B, 4B, 9B). Rendre une liste ordonnée, avec les raisons d'écart, dans `docs/deferred-work.md`. Ajouter les entrées du registre `models.yaml`.
 - Given chaque candidat, When la vérification est écrite, Then chaque champ cite sa source et sa date de relecture, et un candidat écarté porte sa raison.
+
+#### Revue (story 5.1)
+
+##### Passe 1 (2026-12-09, SHA revu 324253f, CI absente : story de docs et de registre, tests du registre lancés en local)
+- Important, high, second avis 1 : « Q2_0 lu par llama.cpp amont, b13097 suffit » contredit par le precheck du 2026-10-29 (tenseurs PQ2_0, type 142, dans les fichiers nommés Q2_0). Corrigé : affirmation marquée non rejouée, Bonsai 2 « retenus sous réserve de chargement » sous `llama-server` b13097 avant 5.3.
+- Important, medium, second avis 2 : doublons Bonsai 2. Corrigé : anciennes entrées `hf.co/prism-ml/...:Q2_0` gardées (lues par `bonsai2-20261023.yaml` et `tests/test_campaign_files.py`), note « remplacée » ; existant cité dans `deferred-work.md`.
+- Rejeté, medium, second avis 3 : pas de KeyError (`_spearman` filtre `entry["model"] in index`), mais un tag AA non aligné exclut le modèle de Spearman sans message. Tags définitifs : `gemma4:26b-a4b-it-qat`, `llamacpp/inkling-2-mini:ud-q4_k_m` ; réalignement du relevé 1.1 par l'orchestrateur, exclusion silencieuse reportée à 1.2.
+- Important, medium, second avis 4 : `thinking` de Nanbeige contraire à la sémantique du registre (champ `think` d'Ollama). Corrigé : retiré, avec motif dans la source.
+- Important, medium, second avis 5 : rangs AA lus par extraction automatique. Corrigé : scores 4 et 20 attribués au relevé 1.1 vérifié, rangs et jetons marqués non vérifiés.
+- Nit, low, second avis 6 : en-tête « une entrée par tag Ollama ». Corrigé (une ligne).
+- Nit, low, second avis 7 : provenance des paramètres Bonsai 2 déjà dans la note (« repris de hf.co/... »). Rejeté.
+- Nit, low, second avis 8 : niveaux de réflexion d'Olala déjà notés dans la source ; champ relevant de 3.1. Rejeté.
+- Nit, low, second avis 9 : PR #32704 et b12611 marqués « non rejoué ». Corrigé.
 
 ### 5.2 Campagne d'admission sous Ollama
 Une campagne, aux réglages de `minicpm5-20261205`, avec les candidats Ollama retenus en 5.1. Téléchargement avant le lancement, puis `precheck`, génération détachée, `grade`, jugement et rapport. Avant de lancer, faire un essai de chargement de Bonsai 2.5 Q2_0 sous Ollama 0.40.21.
