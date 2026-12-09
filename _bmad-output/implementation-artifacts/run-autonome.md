@@ -188,3 +188,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 15:29 · 3.6 · review · passe 2 : 0 Important (rapport Ollama identique à l'octet, vérifié sur rendu synthétique) · 1d06d85
 - 2026-12-09 15:29 · 3.6 · CI · verte · 1d06d85
 - 2026-12-09 15:29 · 3.6 · fusion · PR #70 MERGED ; écart de calibration à remplir dans calibration_gap.yaml après 4.1 · c979c62
+- 2026-12-09 17:32 · run · décision · REVIEW.md §1 : champ facultatif sans incrément de version (option A), PR #71 fusionnée · 9ed4640
