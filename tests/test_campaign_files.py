@@ -521,9 +521,9 @@ def test_nouveaux_slm_campaign_shares_the_minicpm5_settings_with_three_models():
     for model in (g9, gemma):
         assert model["tracks"] == ["think_off", "think_on"]
         assert (model["think_off"], model["think_on"]) == (False, True)
-    # Nanbeige : pas de capacité thinking au registre, donc think null et piste think_off seule.
-    assert nanbeige["tracks"] == ["think_off"]
-    assert (nanbeige["think_off"], nanbeige["think_on"]) == (None, None)
+    # Nanbeige : think: false n'est pas respecté (essai du 2026-12-09), piste think_on seule.
+    assert nanbeige["tracks"] == ["think_on"]
+    assert (nanbeige["think_off"], nanbeige["think_on"]) == (None, True)
     assert (g9["family"], nanbeige["family"], gemma["family"]) == ("g9v3", "nanbeige", "gemma")
     assert all(m["num_ctx_max"] == 32768 for m in new.generation["models"])
 

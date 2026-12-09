@@ -24,6 +24,9 @@
 #    rendant aussi la capacité thinking au registre (models.yaml) et en réalignant
 #    tests/test_campaign_files.py
 #    (décision d'Anaël du 2026-12-09 : à défaut de think_off respecté, la seule piste think_on).
+#    Constaté le 2026-12-09 sous Ollama 0.40.21 : /api/show déclare « thinking » ; avec think: false,
+#    le modèle raisonne quand même, entre balises <think> dans la réponse (446 jetons pour un calcul
+#    simple) ; avec think: true, la réflexion est bien séparée. Piste think_on seule, retenue.
 # 3. Gemma 4 26B A4B QAT : `gemma4:26b-a4b-it-qat`, 16 Go, MoE 25,2B dont 3,8B actifs, Apache 2.0,
 #    capacités thinking et tools d'après la bibliothèque d'Ollama (à confirmer par precheck).
 #    Admission limite sur la durée (très verbeux) : arrêt automatique au-delà de 20 h projetées.
@@ -42,7 +45,7 @@ generation:
   # Valeurs think à confirmer par `precheck` (/api/show). num_ctx_max : 32768, palier le plus haut.
   models:
     - {tag: "hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M", family: g9v3, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
-    - {tag: "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M", family: nanbeige, tracks: [think_off], think_off: null, think_on: null, num_ctx_max: 32768}
+    - {tag: "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M", family: nanbeige, tracks: [think_on], think_off: null, think_on: true, num_ctx_max: 32768}
     - {tag: "gemma4:26b-a4b-it-qat", family: gemma, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
 grading:
   judge: opus

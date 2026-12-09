@@ -533,9 +533,9 @@ models:
     params_total_b: 3.93
     params_active_b: 3.93
     context_length: 262144
-    capabilities: [chat, tools]
+    capabilities: [chat, tools, thinking]
     sources:
-      - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit), d'où thinking non retenu (champ think d'Ollama non confirmé) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show"}
+      - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit), d'où thinking non retenu (champ think d'Ollama non confirmé) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show ; vérifié le 2026-12-09 sous Ollama 0.40.21 : ollama show déclare thinking, think: true sépare la réflexion, think: false ne la coupe pas (balises <think> dans la réponse), d'où la seule piste think_on"}
       - {ref: "https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF", date: "2026-12-09", note: "Q4_K_M de 2,44 Go"}
   llamacpp/inkling-2-mini:iq4_nl:
     name: Inkling 2 Mini (IQ4_NL)
