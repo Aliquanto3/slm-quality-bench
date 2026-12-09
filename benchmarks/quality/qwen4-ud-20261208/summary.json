@@ -35,7 +35,11 @@
     {
       "digest": "140f9f83fdd1f6787f73e293b2d9e68ab43550f75f2884c47cb68b3c3b4dc1cc",
       "family": "qwen",
-      "office_use": null,
+      "office_use": {
+        "decided": "2026-12-09",
+        "fit": false,
+        "reason": "RAM de la machine presque pleine : pointe médiane de 30,0 Gio sur 31,1, jusqu'à 30,8 Gio (23,4 Go de poids, table Engram comprise, surtout en RAM)"
+      },
       "silent_truncations": 0,
       "tag": "qwen4-ud:35b-a3b-iq2_xxs",
       "tracks": [
@@ -46,7 +50,11 @@
     {
       "digest": "3ab96f1b3ec1dbbe28332b525731f3b456516aa13823a1bbabbe3b4cf48bf1c9",
       "family": "qwen",
-      "office_use": null,
+      "office_use": {
+        "decided": "2026-12-09",
+        "fit": false,
+        "reason": "RAM de la machine presque pleine : pointe médiane de 28,6 Gio sur 31,1, jusqu'à 30,7 Gio (21,3 Go de poids, table Engram comprise, surtout en RAM)"
+      },
       "silent_truncations": 0,
       "tag": "qwen4-ud:35b-a3b-iq1_s",
       "tracks": [

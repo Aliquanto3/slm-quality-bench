@@ -23,8 +23,10 @@ Source `oneruler-fr-cwe` exclue du score et de la couverture de tous les modèle
 
 | Modèle | Famille | Pistes | Empreinte | Usage bureautique |
 |---|---|---|---|---|
-| `qwen4-ud:35b-a3b-iq2_xxs` | qwen | think_off, think_on | `140f9f83fdd1` | — |
-| `qwen4-ud:35b-a3b-iq1_s` | qwen | think_off, think_on | `3ab96f1b3ec1` | — |
+| `qwen4-ud:35b-a3b-iq2_xxs` | qwen | think_off, think_on | `140f9f83fdd1` | **hors usage** : RAM de la machine presque pleine : pointe médiane de 30,0 Gio sur 31,1, jusqu'à 30,8 Gio (23,4 Go de poids, table Engram comprise, surtout en RAM) (décision du 2026-12-09) |
+| `qwen4-ud:35b-a3b-iq1_s` | qwen | think_off, think_on | `3ab96f1b3ec1` | **hors usage** : RAM de la machine presque pleine : pointe médiane de 28,6 Gio sur 31,1, jusqu'à 30,7 Gio (21,3 Go de poids, table Engram comprise, surtout en RAM) (décision du 2026-12-09) |
+
+Modèles hors usage (règle du 2026-10-29 : au moins 1 Gio de VRAM libre aux paliers 8 192 et 16 384, au plus 20 h projetées) : `qwen4-ud:35b-a3b-iq1_s`, `qwen4-ud:35b-a3b-iq2_xxs`. Leurs scores sont publiés et classés comme les autres ; ils sont à exclure des recommandations.
 
 ## Piste sans réflexion (think_off)
 
@@ -36,8 +38,8 @@ Méthode : test z sur la différence appariée (erreur-type groupée), intervall
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 72,0 % | [68,8 % ; 75,2 %] | [68,3 % ; 75,7 %] | 0,016 | 732 | 72,0 % (732) | 99,9 % | 4 | 0 / 3 | 2,1 % (16/772) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 71,4 % | [68,2 % ; 74,7 %] | [67,8 % ; 75,1 %] | 0,016 | 732 | 71,3 % (733) | 100,0 % | 3 | 0 / 3 | 3,6 % (28/773) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 72,0 % | [68,8 % ; 75,2 %] | [68,3 % ; 75,7 %] | 0,016 | 732 | 72,0 % (732) | 99,9 % | 4 | 0 / 3 | 2,1 % (16/772) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 71,4 % | [68,2 % ; 74,7 %] | [67,8 % ; 75,1 %] | 0,016 | 732 | 71,3 % (733) | 100,0 % | 3 | 0 / 3 | 3,6 % (28/773) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -57,8 +59,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 90, dont 90 c
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 40,0 % | [30,5 % ; 50,3 %] | [29,3 % ; 51,8 %] | 0,052 | 90 | 40,0 % (90) | 100,0 % | 0 | 0 / 0 | 14,6 % (19/130) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 38,9 % | [29,5 % ; 49,2 %] | [28,3 % ; 50,7 %] | 0,051 | 90 | 38,9 % (90) | 100,0 % | 0 | 0 / 0 | 9,2 % (12/130) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 40,0 % | [30,5 % ; 50,3 %] | [29,3 % ; 51,8 %] | 0,052 | 90 | 40,0 % (90) | 100,0 % | 0 | 0 / 0 | 14,6 % (19/130) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 38,9 % | [29,5 % ; 49,2 %] | [28,3 % ; 50,7 %] | 0,051 | 90 | 38,9 % (90) | 100,0 % | 0 | 0 / 0 | 9,2 % (12/130) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -78,8 +80,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 130, dont 129
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 55,0 % | [46,4 % ; 63,4 %] | [45,2 % ; 64,5 %] | 0,044 | 129 | 55,0 % (129) | 99,2 % | 1 | 0 / 0 | 2,3 % (3/129) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 53,5 % | [44,9 % ; 61,9 %] | [43,7 % ; 63,0 %] | 0,044 | 129 | 53,1 % (130) | 100,0 % | 0 | 0 / 0 | 6,9 % (9/130) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 55,0 % | [46,4 % ; 63,4 %] | [45,2 % ; 64,5 %] | 0,044 | 129 | 55,0 % (129) | 99,2 % | 1 | 0 / 0 | 2,3 % (3/129) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 53,5 % | [44,9 % ; 61,9 %] | [43,7 % ; 63,0 %] | 0,044 | 129 | 53,1 % (130) | 100,0 % | 0 | 0 / 0 | 6,9 % (9/130) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -112,8 +114,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 130, dont 127
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 74,0 % | [65,8 % ; 80,9 %] | [64,5 % ; 81,7 %] | 0,039 | 127 | 74,0 % (127) | 100,0 % | 3 | 0 / 3 | 0,0 % (0/127) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 70,1 % | [61,6 % ; 77,4 %] | [60,3 % ; 78,3 %] | 0,041 | 127 | 70,1 % (127) | 100,0 % | 3 | 0 / 3 | 0,8 % (1/127) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 74,0 % | [65,8 % ; 80,9 %] | [64,5 % ; 81,7 %] | 0,039 | 127 | 74,0 % (127) | 100,0 % | 3 | 0 / 3 | 0,0 % (0/127) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 70,1 % | [61,6 % ; 77,4 %] | [60,3 % ; 78,3 %] | 0,041 | 127 | 70,1 % (127) | 100,0 % | 3 | 0 / 3 | 0,8 % (1/127) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -133,8 +135,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 110, dont 110
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 90,0 % | [83,0 % ; 94,3 %] | [81,7 % ; 94,8 %] | 0,029 | 110 | 90,0 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 87,3 % | [79,8 % ; 92,3 %] | [78,5 % ; 92,8 %] | 0,032 | 110 | 87,3 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 90,0 % | [83,0 % ; 94,3 %] | [81,7 % ; 94,8 %] | 0,029 | 110 | 90,0 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 87,3 % | [79,8 % ; 92,3 %] | [78,5 % ; 92,8 %] | 0,032 | 110 | 87,3 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -167,8 +169,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 86, dont 86 c
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 66,3 % | [55,8 % ; 75,4 %] | [54,2 % ; 76,5 %] | 0,051 | 86 | 66,3 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 66,3 % | [55,8 % ; 75,4 %] | [54,2 % ; 76,5 %] | 0,051 | 86 | 66,3 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 66,3 % | [55,8 % ; 75,4 %] | [54,2 % ; 76,5 %] | 0,051 | 86 | 66,3 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 66,3 % | [55,8 % ; 75,4 %] | [54,2 % ; 76,5 %] | 0,051 | 86 | 66,3 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -201,8 +203,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 110, dont 110
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 91,8 % | [85,2 % ; 95,6 %] | [84,0 % ; 96,0 %] | 0,026 | 110 | 91,8 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 88,2 % | [80,8 % ; 93,0 %] | [79,6 % ; 93,5 %] | 0,031 | 110 | 88,2 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 91,8 % | [85,2 % ; 95,6 %] | [84,0 % ; 96,0 %] | 0,026 | 110 | 91,8 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 88,2 % | [80,8 % ; 93,0 %] | [79,6 % ; 93,5 %] | 0,031 | 110 | 88,2 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -222,8 +224,8 @@ Méthode : test z sur la différence appariée (erreur-type groupée), intervall
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 93,8 % | [91,4 % ; 96,2 %] | [91,1 % ; 96,5 %] | 0,012 | 80 | 93,8 % (80) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/80) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 92,4 % | [89,5 % ; 95,3 %] | [89,1 % ; 95,7 %] | 0,015 | 80 | 92,4 % (80) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/80) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 93,8 % | [91,4 % ; 96,2 %] | [91,1 % ; 96,5 %] | 0,012 | 80 | 93,8 % (80) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/80) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 92,4 % | [89,5 % ; 95,3 %] | [89,1 % ; 95,7 %] | 0,015 | 80 | 92,4 % (80) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/80) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -260,8 +262,8 @@ Méthode : test z sur la différence appariée (erreur-type groupée), intervall
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 75,5 % | [72,4 % ; 78,6 %] | [72,0 % ; 79,0 %] | 0,016 | 729 | 75,6 % (731) | 100,0 % | 5 | 0 / 5 | 10,0 % (77/771) |
-| 2 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 72,3 % | [69,1 % ; 75,5 %] | [68,6 % ; 76,0 %] | 0,016 | 729 | 72,3 % (729) | 99,7 % | 7 | 0 / 6 | 11,4 % (88/769) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 75,5 % | [72,4 % ; 78,6 %] | [72,0 % ; 79,0 %] | 0,016 | 729 | 75,6 % (731) | 100,0 % | 5 | 0 / 5 | 10,0 % (77/771) |
+| 2 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 72,3 % | [69,1 % ; 75,5 %] | [68,6 % ; 76,0 %] | 0,016 | 729 | 72,3 % (729) | 99,7 % | 7 | 0 / 6 | 11,4 % (88/769) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -281,8 +283,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 90, dont 90 c
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 44,4 % | [34,6 % ; 54,7 %] | [33,3 % ; 56,2 %] | 0,052 | 90 | 44,4 % (90) | 100,0 % | 0 | 0 / 0 | 29,2 % (38/130) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 40,0 % | [30,5 % ; 50,3 %] | [29,3 % ; 51,8 %] | 0,052 | 90 | 40,0 % (90) | 100,0 % | 0 | 0 / 0 | 30,0 % (39/130) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 44,4 % | [34,6 % ; 54,7 %] | [33,3 % ; 56,2 %] | 0,052 | 90 | 44,4 % (90) | 100,0 % | 0 | 0 / 0 | 29,2 % (38/130) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 40,0 % | [30,5 % ; 50,3 %] | [29,3 % ; 51,8 %] | 0,052 | 90 | 40,0 % (90) | 100,0 % | 0 | 0 / 0 | 30,0 % (39/130) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -302,8 +304,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 130, dont 129
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 57,4 % | [48,7 % ; 65,6 %] | [47,5 % ; 66,7 %] | 0,044 | 129 | 57,7 % (130) | 100,0 % | 0 | 0 / 0 | 28,5 % (37/130) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 49,6 % | [41,1 % ; 58,1 %] | [39,9 % ; 59,3 %] | 0,044 | 129 | 49,6 % (129) | 99,2 % | 1 | 0 / 0 | 33,3 % (43/129) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 57,4 % | [48,7 % ; 65,6 %] | [47,5 % ; 66,7 %] | 0,044 | 129 | 57,7 % (130) | 100,0 % | 0 | 0 / 0 | 28,5 % (37/130) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 49,6 % | [41,1 % ; 58,1 %] | [39,9 % ; 59,3 %] | 0,044 | 129 | 49,6 % (129) | 99,2 % | 1 | 0 / 0 | 33,3 % (43/129) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -336,8 +338,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 130, dont 124
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 80,6 % | [72,8 % ; 86,6 %] | [71,6 % ; 87,3 %] | 0,035 | 124 | 80,8 % (125) | 100,0 % | 5 | 0 / 5 | 0,0 % (0/125) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 78,2 % | [70,2 % ; 84,6 %] | [68,9 % ; 85,3 %] | 0,037 | 124 | 78,2 % (124) | 99,2 % | 6 | 0 / 6 | 0,0 % (0/124) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 80,6 % | [72,8 % ; 86,6 %] | [71,6 % ; 87,3 %] | 0,035 | 124 | 80,8 % (125) | 100,0 % | 5 | 0 / 5 | 0,0 % (0/125) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 78,2 % | [70,2 % ; 84,6 %] | [68,9 % ; 85,3 %] | 0,037 | 124 | 78,2 % (124) | 99,2 % | 6 | 0 / 6 | 0,0 % (0/124) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -357,8 +359,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 110, dont 110
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 93,6 % | [87,4 % ; 96,9 %] | [86,3 % ; 97,2 %] | 0,023 | 110 | 93,6 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 87,3 % | [79,8 % ; 92,3 %] | [78,5 % ; 92,8 %] | 0,032 | 110 | 87,3 % (110) | 100,0 % | 0 | 0 / 0 | 2,7 % (3/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 93,6 % | [87,4 % ; 96,9 %] | [86,3 % ; 97,2 %] | 0,023 | 110 | 93,6 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 87,3 % | [79,8 % ; 92,3 %] | [78,5 % ; 92,8 %] | 0,032 | 110 | 87,3 % (110) | 100,0 % | 0 | 0 / 0 | 2,7 % (3/110) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -385,8 +387,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 86, dont 86 c
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 73,3 % | [63,1 % ; 81,5 %] | [61,5 % ; 82,4 %] | 0,048 | 86 | 73,3 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 70,9 % | [60,6 % ; 79,5 %] | [59,0 % ; 80,5 %] | 0,049 | 86 | 70,9 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 73,3 % | [63,1 % ; 81,5 %] | [61,5 % ; 82,4 %] | 0,048 | 86 | 73,3 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 70,9 % | [60,6 % ; 79,5 %] | [59,0 % ; 80,5 %] | 0,049 | 86 | 70,9 % (86) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/86) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -419,8 +421,8 @@ Méthode : McNemar exact apparié, intervalle de Wilson. Unités : 110, dont 110
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 90,0 % | [83,0 % ; 94,3 %] | [81,7 % ; 94,8 %] | 0,029 | 110 | 90,0 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 89,1 % | [81,9 % ; 93,6 %] | [80,6 % ; 94,1 %] | 0,030 | 110 | 89,1 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 90,0 % | [83,0 % ; 94,3 %] | [81,7 % ; 94,8 %] | 0,029 | 110 | 90,0 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 89,1 % | [81,9 % ; 93,6 %] | [80,6 % ; 94,1 %] | 0,030 | 110 | 89,1 % (110) | 100,0 % | 0 | 0 / 0 | 0,0 % (0/110) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
@@ -440,8 +442,8 @@ Méthode : test z sur la différence appariée (erreur-type groupée), intervall
 
 | Groupe | Rang | Modèle | Score (unités communes) | IC 95 % | IC simultané | ET groupée | Unités communes | Score (toutes unités définies) | Couverture | Exclues | Contexte dépassé : modèle / banc | Troncature |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` | 92,0 % | [88,1 % ; 95,8 %] | [87,5 % ; 96,4 %] | 0,020 | 80 | 92,0 % (80) | 100,0 % | 0 | 0 / 0 | 2,5 % (2/80) |
-| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` | 91,1 % | [86,5 % ; 95,6 %] | [85,9 % ; 96,3 %] | 0,023 | 80 | 91,1 % (80) | 100,0 % | 0 | 0 / 0 | 3,8 % (3/80) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq2_xxs` (hors usage) | 92,0 % | [88,1 % ; 95,8 %] | [87,5 % ; 96,4 %] | 0,020 | 80 | 92,0 % (80) | 100,0 % | 0 | 0 / 0 | 2,5 % (2/80) |
+| 1 | 1 | `qwen4-ud:35b-a3b-iq1_s` (hors usage) | 91,1 % | [86,5 % ; 95,6 %] | [85,9 % ; 96,3 %] | 0,023 | 80 | 91,1 % (80) | 100,0 % | 0 | 0 / 0 | 3,8 % (3/80) |
 
 Comparaisons au meneur (Holm sur les m − 1 comparaisons au meneur, m modèles du périmètre) :
 
