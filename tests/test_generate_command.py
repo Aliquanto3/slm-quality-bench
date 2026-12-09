@@ -1062,6 +1062,58 @@ def test_confirmed_outage_redoes_question_without_counting(env):
     assert fake.loaded is None
 
 
+def _limited_client(env, monkeypatch, limit):
+    """Client Ollama réel sur le faux service, avec la borne de relances de llama.cpp (AD-19)."""
+
+    def make(url):
+        client = env["fake"].client()
+        client.recover_limit = limit
+        return client
+
+    monkeypatch.setattr(commands, "make_client", make)
+
+
+def test_recover_limit_one_stops_after_a_second_outage_on_the_same_question(env, monkeypatch):
+    _limited_client(env, monkeypatch, 1)
+    state = _fail_question("piaf", env, _outage_then_back, times=2)
+    assert _run() == 1
+    piaf = env["named"]["piaf"]["id"]
+    assert state["failures"] == 2  # question refaite une fois, puis abandon
+    assert not any(line["question_id"] == piaf for line in _lines())
+    assert env["clock"].now == 5  # un seul recover() (une attente simulée de 5 s)
+    log = paths.log_path(CAMPAIGN, "generate").read_text(encoding="utf-8")
+    assert "service perdu de nouveau après 1 relance(s) sur la même question (au plus 1)" in log
+
+
+def test_recover_limit_is_counted_per_question(env, monkeypatch):
+    _limited_client(env, monkeypatch, 1)
+    targets = {env["named"][name]["messages"][0]["content"] for name in ("piaf", "bbeh")}
+    seen = set()
+
+    def responder(body, fake):
+        content = _content(body)
+        if content in targets and content not in seen:
+            seen.add(content)
+            return _outage_then_back(fake)
+        return reply()
+
+    env["fake"].responder = responder
+    assert _run() == 0  # une relance sur chacune de deux questions : sous la borne
+    assert seen == targets
+    assert [line["key"] for line in _lines()] == _expected_keys(env)
+    assert env["clock"].now == 10
+
+
+def test_unbounded_recover_redoes_the_question_after_two_outages(env):
+    # recover_limit = None (Ollama) : comportement d'avant AD-19, aucune borne.
+    _fail_question("piaf", env, _outage_then_back, times=2)
+    assert _run() == 0
+    piaf = env["named"]["piaf"]["id"]
+    line = next(line for line in _lines() if line["question_id"] == piaf)
+    assert (line["status"], line["attempts"]) == ("ok", 1)
+    assert env["clock"].now == 10
+
+
 def test_service_gone_exits_1_without_line(env):
     _write_campaign(env["config_dir"], ollama_wait_s=12)
 
