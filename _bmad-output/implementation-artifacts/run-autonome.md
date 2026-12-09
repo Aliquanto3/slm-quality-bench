@@ -55,6 +55,13 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - Contrat partagé envoyé tôt aux agents de V1 : signature du protocole `Backend` et noms des champs de configuration d'AD-19. Un changement de ces noms passe par l'orchestrateur et touche l'AD dans la même PR.
 - STOP de génération : selon la règle de mémoire de `docs/LANCER-LA-CAMPAGNE.md` et la durée projetée au-delà de 20 h.
 
+## À la reprise (après `/clear`, état du 2026-12-09 21:10)
+
+- En cours : génération détachée de `nouveaux-slm-ollama-20261209b` (Nanbeige `think_on`, puis `gemma4:26b-a4b-it-qat` deux pistes), lancée à 20:30, fin projetée vers le 2026-12-10 après-midi ; `status --watch 60 --notify` détaché. Vérifier par `status --campaign nouveaux-slm-ollama-20261209b --json` (fin : `generator.lock_held` faux, tous les modèles `done`). Checkout principal gelé tant qu'elle tourne.
+- Ensuite (5.2b) : `grade`, `judge --judge opus --max-cost-usd 10` (le plafond doit couvrir l'estimation prudente de 8,4 $ par lot ; dépense réelle ~1 à 2 $ par modèle), `grade`, `report` dans un worktree avec `QUALITY_BENCH_DATA` pointé sur `data/quality_bench` du checkout principal ; PR `bench/`. Puis 5.2 `done`.
+- Puis 5.3 (admissions llama.cpp) : demander à Anaël le créneau (bureautique ouverte pendant la génération). Puis 6.1 (Anaël valide la page publique).
+- Faits : 4.1 fusionnée (#72, écart +0,6 pt [−0,5 ; +1,8]) ; rapport partiel G9v3 fusionné (#73) ; règle de version des schémas précisée (#71).
+
 ## Journal
 
 - 2026-12-09 08:21 · cadrage · décision · AD-19 (marque ‡, une campagne par moteur, version dans le manifeste), REVIEW.md, epics.md et ce fichier écrits · branche docs/cadrage-llamacpp
