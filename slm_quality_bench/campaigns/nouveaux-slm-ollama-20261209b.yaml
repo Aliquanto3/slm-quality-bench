@@ -1,0 +1,26 @@
+# Campagne nouveaux-slm-ollama-20261209b : suite de nouveaux-slm-ollama-20261209 (story 5.2), arrêtée
+# par STOP le 2026-12-09 vers 14:35 pendant G9v3 think_on (boucles de réflexion, troncatures massives,
+# ~6 h restantes pour un score très bas presque certain). G9v3 reste dans la campagne d'origine
+# (think_off complète, think_on partielle, rapport en --partial) ; le YAML d'origine ne bouge pas
+# (figé par le manifeste). Ici : les deux modèles qu'elle n'a pas commencés, entrées recopiées à
+# l'identique, mêmes jeu, réglages, grading et contrôle du GPU. Nanbeige4.1-3B en piste think_on
+# seule (cf. l'en-tête de l'original), Gemma 4 26B A4B QAT en dernier (le plus long attendu).
+# Mêmes règles que l'original : STOP au-delà de 20 h projetées (campaigns\nouveaux-slm-ollama-20261209b\),
+# `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"`, `ollama pull` de chaque tag, `precheck --campaign
+# nouveaux-slm-ollama-20261209b` avant `generate`, dans un terminal à part (generate détaché).
+set: set-v3
+ollama_version: "0.40.21"
+generation:
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  # Valeurs think à confirmer par `precheck` (/api/show). num_ctx_max : 32768, palier le plus haut.
+  models:
+    - {tag: "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M", family: nanbeige, tracks: [think_on], think_off: null, think_on: true, num_ctx_max: 32768}
+    - {tag: "gemma4:26b-a4b-it-qat", family: gemma, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
+grading:
+  judge: opus
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom, la règle de
+# mémoire à vide continue de s'appliquer.
+gpu_check:
+  allowed_processes: [Overwolf.exe]

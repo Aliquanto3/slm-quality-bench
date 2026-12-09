@@ -528,6 +528,24 @@ def test_nouveaux_slm_campaign_shares_the_minicpm5_settings_with_three_models():
     assert all(m["num_ctx_max"] == 32768 for m in new.generation["models"])
 
 
+NOUVEAUX_SLM_B = "nouveaux-slm-ollama-20261209b"
+
+
+def test_nouveaux_slm_b_is_the_original_without_g9v3():
+    original = config.load_campaign(paths.campaign_config_path(NOUVEAUX_SLM))
+    suite = config.load_campaign(paths.campaign_config_path(NOUVEAUX_SLM_B))
+    assert suite.campaign == NOUVEAUX_SLM_B
+    assert suite.set_id == original.set_id == "set-v3"
+    assert suite.grading == original.grading
+    assert suite.gpu_check == original.gpu_check
+    assert suite.ollama_version == original.ollama_version == "0.40.21"
+    assert _without_models(suite) == _without_models(original)
+    # Les modèles sont les entrées de l'original, recopiées à l'identique, sans G9v3, dans l'ordre.
+    assert suite.generation["models"] == original.generation["models"][1:]
+    assert [m["tag"] for m in suite.generation["models"]] == NOUVEAUX_SLM_TAGS[1:]
+    assert suite.generation_hash != original.generation_hash
+
+
 CALIB_LLAMACPP = "calib-llamacpp-20261209"
 CALIB_TAG = "llamacpp/gemma4-e4b-it-qat:q4_0"
 CALIB_SHA = "e8b6a059ba86947a44ace84d6e5679795bc41862c25c30513142588f0e9dba1d"

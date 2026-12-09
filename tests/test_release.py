@@ -166,6 +166,7 @@ def test_shipped_registry_families_match_the_campaign_configuration():
         "minicpm5-20261205",
         "qwen4-ud-20261208",
         "nouveaux-slm-ollama-20261209",
+        "nouveaux-slm-ollama-20261209b",
         "calib-llamacpp-20261209",
     ):
         for model in config.load_campaign(paths.campaign_config_path(name)).generation["models"]:
@@ -585,6 +586,7 @@ def test_schema_catches_faults(campaign, name):
         ("minicpm5-20261205", 1),
         ("qwen4-ud-20261208", 2),
         ("nouveaux-slm-ollama-20261209", 3),
+        ("nouveaux-slm-ollama-20261209b", 2),
         ("admission-20261026", 4),
     ],
 )
