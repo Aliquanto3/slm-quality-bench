@@ -165,6 +165,7 @@ def test_shipped_registry_families_match_the_campaign_configuration():
         "wsp-s1-20261105",
         "minicpm5-20261205",
         "qwen4-ud-20261208",
+        "nouveaux-slm-ollama-20261209",
     ):
         for model in config.load_campaign(paths.campaign_config_path(name)).generation["models"]:
             assert registry[model["tag"]].family == model["family"], model["tag"]
@@ -582,6 +583,7 @@ def test_schema_catches_faults(campaign, name):
         ("wsp-s1-20261105", 1),
         ("minicpm5-20261205", 1),
         ("qwen4-ud-20261208", 2),
+        ("nouveaux-slm-ollama-20261209", 3),
         ("admission-20261026", 4),
     ],
 )

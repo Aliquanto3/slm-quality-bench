@@ -1,0 +1,6 @@
+# Réglage de la colonne de référence AA du rapport (story 1.2), lu par report/inputs.py.
+# reference_version : version de l'indice Artificial Analysis dont le relevé sert à la corrélation de
+# Spearman. Une version plus récente s'affiche à côté, dans la colonne « dernière version », sans
+# jamais se mélanger à la référence. On ne change cette valeur que sur décision d'Anaël, quand la
+# dernière version couvre la majorité des modèles du banc.
+reference_version: "4.3.2"

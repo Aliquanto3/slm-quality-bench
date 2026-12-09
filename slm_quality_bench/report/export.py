@@ -3,7 +3,7 @@ entier, en liste blanche, sans date, octets identiques d'une passe à l'autre.
 
 - ``scores/<modèle>.jsonl`` : une ligne ``qb.score/1`` par ligne retenue, triée par (piste,
   ``question_hash``, seed) ; ni texte ni identifiant de question ;
-- ``summary.json`` : résumé ``qb.report/1`` ;
+- ``summary.json`` : résumé ``qb.report/2`` ;
 - ``manifest.json`` : copie du manifeste de génération, une sélection ``ids`` réduite à son
   effectif et à son empreinte ;
 - ``report.md`` et ``charts/*.svg`` : produits depuis le résumé seul.
@@ -110,7 +110,7 @@ def export_files(
 ) -> dict[str, bytes]:
     """Tous les fichiers du dossier d'export, chemin relatif → octets (validés)."""
     files = score_files(inputs)
-    files["summary.json"] = pretty_bytes(dict(_checked(summary, "qb.report/1")))
+    files["summary.json"] = pretty_bytes(dict(_checked(summary, "qb.report/2")))
     exported = _checked(exported_manifest(inputs.manifest), "qb.manifest/1")
     files["manifest.json"] = pretty_bytes(dict(exported))
     files["report.md"] = report_md.encode("utf-8")
