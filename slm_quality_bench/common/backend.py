@@ -22,6 +22,20 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+# Avertissement du runner quand le moteur ne répond plus (panne, reprise sans compter l'essai),
+# cherché dans ``log-generate.log`` par ``monitor/status.py``, ``monitor/notify.py`` et le
+# rapport du pilote. ``LEGACY_UNRESPONSIVE_MESSAGE`` : libellé d'avant AD-19, encore présent dans
+# les journaux des campagnes existantes.
+UNRESPONSIVE_MESSAGE = "le moteur ne répond plus"
+LEGACY_UNRESPONSIVE_MESSAGE = "Ollama ne répond plus"
+UNRESPONSIVE_MESSAGES = (UNRESPONSIVE_MESSAGE, LEGACY_UNRESPONSIVE_MESSAGE)
+
+
+def is_unresponsive_warning(line: str) -> bool:
+    """Vrai si la ligne de journal est un avertissement « le moteur ne répond plus » (ou son
+    ancien libellé)."""
+    return any(message in line for message in UNRESPONSIVE_MESSAGES)
+
 
 class BackendError(Exception):
     """Erreur d'un moteur de génération."""

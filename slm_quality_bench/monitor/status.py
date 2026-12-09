@@ -46,7 +46,8 @@ local avec décalage (``2026-10-20T14:30:00+02:00``), ``null`` si inconnus ; dur
   ``baseline`` (``"measured"`` si toutes ses pistes sont dans la référence, sinon
   ``"estimated"``), ``tracks`` : liste de ``{track, lines_done,
   lines_expected, planned_h, baseline}``.
-- ``log`` : ``{"ollama_unresponsive_warnings": int, "last_unload": {"model": str, "at": iso}
+- ``log`` : ``{"ollama_unresponsive_warnings": int (avertissements « le moteur ne répond
+  plus », quel que soit le moteur ; nom gardé pour ``qb.status/1``), "last_unload": {"model": str, "at": iso}
   | null}`` (``log-generate.log``).
 - ``memory`` : ``{"ram_available_min_mib": int | null, "ram_available_low": bool}`` : minimum de
   la RAM disponible de la machine entière sur les segments de ``memory.jsonl`` (``null`` sans
@@ -86,8 +87,10 @@ from pathlib import Path
 from typing import Any
 
 from ..common import config, paths
+from ..common.backend import UNRESPONSIVE_MESSAGE, is_unresponsive_warning
 from ..common.config import ConfigError
 from ..common.jsonl import JsonlReadError, iter_jsonl
+from ..common.manifest import engine_label
 from ..common.memory import RAM_AVAILABLE_WARNING, ram_available_low, ram_available_min_of
 from ..common.registry import load_models
 from ..common.schemas import TRACKS
@@ -99,7 +102,9 @@ DEFAULT_BASELINE = "campaigns/pilot-20261017/pilot-report.json"
 DEFAULT_STALL_MINUTES = 30.0
 RECENT_LINES = 50
 ERROR_STATUSES = ("error", "context_exceeded")
-UNRESPONSIVE_MARKER = "Ollama ne répond plus"
+# Avertissement « le moteur ne répond plus » du runner (ancien libellé « Ollama ne répond plus »
+# reconnu aussi : journaux des campagnes d'avant AD-19).
+UNRESPONSIVE_MARKER = UNRESPONSIVE_MESSAGE
 _UNLOAD_RE = re.compile(
     r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}) \S+ \[[^\]]*\] \S+ : (.+?) : modèle déchargé"
 )
@@ -267,14 +272,15 @@ def _campaign_totals(path: Path) -> Totals:
 
 
 def _blocking(folder: Path) -> dict[str, Any]:
-    """Machine, version d'Ollama, empreinte du set et date du manifeste (vide si illisible)."""
+    """Machine, moteur et sa version (``engine_label`` : ``ollama_version`` nul sous llama.cpp),
+    empreinte du set et date du manifeste (vide si illisible)."""
     try:
         with open(folder / "manifest.json", encoding="utf-8") as handle:
             manifest = json.load(handle)
         blocking = manifest["blocking"]
         return {
             "machine": blocking.get("machine"),
-            "ollama": blocking.get("ollama_version"),
+            "engine": engine_label(blocking),
             "set": (blocking.get("set") or {}).get("hash"),
             "created_at": str(manifest.get("created_at") or ""),
         }
@@ -286,7 +292,7 @@ def load_history(campaigns_root: Path, exclude: str) -> History:
     """Durées observées par modèle dans les autres campagnes de ``campaigns_root`` ; vide si le
     dossier est absent. Lecture seule. Une campagne d'une autre machine (``blocking.machine`` des
     deux manifestes) est écartée ; les autres sont rangées de la moins proche à la plus proche :
-    même set, puis même version d'Ollama, puis date du manifeste (une autre version reste
+    même set, puis même moteur en même version, puis date du manifeste (une autre version reste
     acceptée faute de mieux)."""
     history: History = {}
     current = _blocking(campaigns_root / exclude)
@@ -301,7 +307,7 @@ def load_history(campaigns_root: Path, exclude: str) -> History:
         if machine and mine and machine != mine:
             continue
         rank = tuple(
-            bool(current.get(k)) and info.get(k) == current.get(k) for k in ("set", "ollama")
+            bool(current.get(k)) and info.get(k) == current.get(k) for k in ("set", "engine")
         )
         ranked.append((rank, info.get("created_at", ""), folder.name, folder))
     for *_, folder in sorted(ranked):
@@ -343,7 +349,7 @@ def read_log(path: Path) -> LogInfo:
     except OSError:
         return info
     for line in text.splitlines():
-        if UNRESPONSIVE_MARKER in line:
+        if is_unresponsive_warning(line):
             info.unresponsive += 1
         if "modèle déchargé" in line:
             match = _UNLOAD_RE.match(line)

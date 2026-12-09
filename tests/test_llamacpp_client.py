@@ -674,3 +674,29 @@ def test_integration_noms_de_champs_reels(tmp_path):
         assert caught.value.context_size == 512 and caught.value.prompt_tokens > 512
         process = backend._proc
     assert process.poll() is not None  # arrêté à la sortie du bloc
+
+
+def test_serveur_qui_ne_s_arrete_pas_est_une_erreur_du_banc_et_garde_le_pid(tmp_path, models):
+    server = FakeLlamaServer()
+    server.chats.append(sse(content=["x"]))
+    pid_path = tmp_path / "campaign" / "llamacpp.pid"
+    backend = make_backend(tmp_path, server, models)
+    chat(backend)
+    process = server.processes[0]
+
+    def stuck(timeout=None):
+        raise subprocess.TimeoutExpired("llama-server", timeout)
+
+    process.terminate = lambda: None  # sourd à terminate comme à kill
+    process.kill = lambda: None
+    process.wait = stuck
+    # Erreur fatale (ni essai ni relance) : changer de couple ou relancer ne pose jamais un
+    # second serveur sur le premier, et le fichier pid garde le serveur sourd.
+    with pytest.raises(BackendGoneError, match="pid 4000.*ne s'arrête pas en 10 s"):
+        chat(backend, num_ctx=4096)
+    with pytest.raises(BackendGoneError, match="pid 4000"):
+        backend.recover()
+    with pytest.raises(BackendGoneError, match="pid 4000.*ne s'arrête pas en 10 s"):
+        backend.close()
+    assert len(server.processes) == 1
+    assert pid_path.read_text(encoding="utf-8").strip() == "4000"  # arrêté au prochain lancement

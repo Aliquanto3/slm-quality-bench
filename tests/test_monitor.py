@@ -232,6 +232,8 @@ def test_log_and_lock_and_stop(env):
     (env["dir"] / "log-generate.log").write_text(
         "2026-10-20T11:00:00 WARNING [generate] slm_quality_bench.generation.runner : "
         "k : Ollama ne répond plus, attente du service\n"
+        "2026-10-20T11:10:00 WARNING [generate] slm_quality_bench.generation.runner : "
+        "k2 : le moteur ne répond plus pendant la chauffe\n"
         "2026-10-20T11:30:00 INFO [generate] slm_quality_bench.generation.runner : "
         f"{A} : modèle déchargé\n",
         encoding="utf-8",
@@ -239,7 +241,8 @@ def test_log_and_lock_and_stop(env):
     _write(env, _scenario())
     (env["dir"] / "STOP").write_text("", encoding="utf-8")
     status = _status(env)
-    assert status["log"]["ollama_unresponsive_warnings"] == 1
+    # Nouveau libellé et ancien (journaux d'avant AD-19) comptés tous les deux.
+    assert status["log"]["ollama_unresponsive_warnings"] == 2
     assert status["log"]["last_unload"]["model"] == A
     codes = {a["code"] for a in status["alerts"]}
     assert {"ollama_unresponsive", "stop_requested", "generator_stopped"} <= codes
@@ -406,7 +409,7 @@ def test_transitions_first_observation_is_silent_then_each_event_once():
         f"{CAMPAIGN} : campagne bloquée ?"
     ]
     assert [e[0] for e in t.events(_fake(done=(A,), stalled=True, warnings=3))] == [
-        f"{CAMPAIGN} : Ollama ne répond plus"
+        f"{CAMPAIGN} : le moteur ne répond plus"
     ]
     assert [e[0] for e in t.events(_fake(done=(A,), stalled=True, warnings=3, held=False))] == [
         f"{CAMPAIGN} : générateur arrêté"

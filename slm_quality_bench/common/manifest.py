@@ -228,6 +228,16 @@ def build_manifest(
     return manifest
 
 
+def engine_label(blocking: Mapping[str, Any]) -> str | None:
+    """Moteur de génération d'un ``blocking`` : ``"ollama 0.40.21"`` ou
+    ``"llamacpp ovh-b13097"`` (AD-19 : ``ollama_version`` y est nul, la version est dans
+    ``backend_version``) ; ``None`` si la version est absente ou nulle."""
+    backend = blocking.get("backend") or "ollama"
+    key = "ollama_version" if backend == "ollama" else "backend_version"
+    version = blocking.get(key)
+    return f"{backend} {version}" if isinstance(version, str) and version else None
+
+
 def blocking_hash(manifest: Mapping[str, Any]) -> str:
     """Empreinte du ``blocking`` : portée par chaque ligne JSONL qu'il a produite."""
     return sha256_hex(manifest["blocking"])
