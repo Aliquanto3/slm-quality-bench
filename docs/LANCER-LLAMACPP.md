@@ -1,0 +1,52 @@
+# Exploitation de llama.cpp (builds, modèles, essais)
+
+Dernière mise à jour : 2026-12-09 (story 3.5). Aucun binaire ni source tiers dans le dépôt : tout vit sous `C:\tools\`. `llama-server` se lance en processus détaché (`Start-Process`, journal sous `data/`), jamais au premier plan du shell de Claude Code, un seul à la fois (`machine.lock`).
+
+## Builds disponibles
+
+| Build | Dossier | `llama-server --version` | Modèles |
+|---|---|---|---|
+| Amont b13097 | `C:\tools\llama-b13097` | `version: 1.1.1-dev (build 13097, commit 99cb21352)`, Clang 22.1.8 | Bonsai 2 (PQ2_0, tenseurs Q2_0), Inkling 2 Mini, tous les GGUF d'architectures amont |
+| Fork OVHcloud | `C:\tools\llama-ovh-7c8d1e7` | `version: 0.5.0-dev (build 10, commit 7c8d1e7d9)`, MSVC 19.44, CUDA | Olala (architecture `olala`), seul build qui la charge |
+
+Le fork PrismML n'est pas compilé : l'amont b13097 charge Bonsai 2 (voir les essais). L'amont b13097 est téléchargé en binaire officiel, il n'est pas compilé ici.
+
+## Compiler le fork OVHcloud
+
+- Dépôt : `https://github.com/OVHai-LLM/llama.cpp`, branche par défaut `main`, commit épinglé `7c8d1e7d9b1fa76ec29b5cbe11db19c360a6007a` (2026-12-01, fusion de la PR #12 `cuda-mamba3-smem-limit`).
+- Sources hors dépôt : `C:\tools\src\llama-ovh`. Prérequis : CUDA 13.5, VS 2022 Build Tools (MSVC 14.44), cmake 4.4.4, ninja. GPU RTX 3050 (architecture CUDA 86).
+- Script `C:\tools\src\build-ovh.cmd`, lancé en processus détaché :
+
+```bat
+call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat"
+set PATH=C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5\bin;%PATH%
+cd /d C:\tools\src\llama-ovh
+cmake -S . -B build -G Ninja -DGGML_CUDA=ON -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=86
+cmake --build build --target llama-server -j 4
+```
+
+Préalable : `git clone https://github.com/OVHai-LLM/llama.cpp.git C:\tools\src\llama-ovh`, puis `git checkout 7c8d1e7d9b1fa76ec29b5cbe11db19c360a6007a`.
+- Durée constatée : environ 9 minutes (356 étapes, `-j 4`, première compilation), sans échec. Avertissements MSVC sans conséquence ; message « OpenSSL not found » attendu (pas de HTTPS).
+- Installation : copie de `build\bin\*` (`llama-server.exe` et les DLL `ggml*.dll`, `llama*.dll`, `mtmd.dll`) dans `C:\tools\llama-ovh-7c8d1e7`. Le runtime CUDA (`cudart` 13.5) doit être dans le `PATH` (le Toolkit l'y met).
+- Journaux de la compilation et de l'essai : `data/quality_bench/review/build-ovh-20261209/` (hors dépôt).
+
+## Essais de chargement (2026-12-09)
+
+Aucun contenu de réponse n'est consigné.
+
+- **Bonsai 2 2B, amont b13097** : `Ternary-Bonsai-2-2B-Q2_0.gguf` (`prism-ml/Ternary-Bonsai-2-2B-gguf`, sha256 `C2893FA6…0650`) chargé par `llama-server` b13097 : `/health` ok, réponse cohérente, environ 220 tokens/s. Le fork PrismML est donc inutile pour ce fichier.
+- **Olala v1.0 mini 7A1B Q5_K_M, fork OVHcloud 7c8d1e7** : fichier `Olala-v1.0-mini-7A1B-q5_k_m.gguf` (5,99 Go, `OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF`) sous `data/quality_bench/sources/gguf/olala/`. Commande :
+  `llama-server -m <gguf> -c 4096 -ngl 99 --host 127.0.0.1 --port 8099`
+  Résultat : `/health` = `{"status":"ok"}` ; 37/37 couches sur GPU (couche de sortie et 35 couches répétées) ; tampon modèle CUDA 5554 MiB, cache KV 168 MiB, état récurrent 239 MiB, calcul 44 MiB ; VRAM utilisée 6135 MiB sur 8192 (4 MiB au repos). Serveur arrêté ensuite. `-lv 4` est nécessaire pour voir les lignes de déchargement dans le journal.
+- Olala sous l'amont b13097 : non essayé (OVHcloud indique que le fork est requis).
+
+## État de la PR #32704 (Inkling 2 Mini)
+
+`ggml-org/llama.cpp#32704` est fusionnée (2026-11-21, commit de fusion `690b87d88151`) ; b13097 (2026-12-09, commit `99cb21352`) en descend, comparaison GitHub « ahead ». Aucune compilation à part : Inkling se charge avec l'amont b13097. Son GGUF n'a pas été téléchargé ici.
+
+## À vérifier avant chaque campagne
+
+1. Charger sous b13097 `/health` ok, `/props`, couches GPU et VRAM pour Bonsai 2 4B et 9B (non essayés).
+2. Charger Inkling 2 Mini en IQ4_NL sous b13097 (non essayé) ; vérifier la VRAM avec le contexte de la campagne.
+3. Refaire l'essai Olala si le fork ou le contexte (`-c`) change ; relever `--version` de chaque build et le consigner dans le manifeste de campagne (`backend_version`, story 3.6).
+4. Un seul serveur à la fois, aucun téléchargement pendant la campagne.
