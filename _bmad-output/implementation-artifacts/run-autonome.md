@@ -86,3 +86,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 08:43 · 2.1 · review · aucun Important ; tests lisant la RAM réelle corrigés ; PR #60 en CI · 549c56d
 - 2026-12-09 08:52 · 2.1 · CI · verte (qualité, tests Windows) · 549c56d
 - 2026-12-09 08:52 · 2.1 · fusion · PR #60 MERGED · b7f0ea6
+- 2026-12-09 09:14 · run · décision · Anaël : AD-19 validée (qb.generation/1 élargi, chemins dans generation.hash) ; AA en deux colonnes (référence v4.3.2 + dernière version, relevé à chaque campagne), 1.2 réécrite ; Bonsai 2.5 27B écarté ; modèles limites lancés avec arrêt à 20 h ; Inkling en IQ4_NL (la plus fidèle), version plus compressée = autre modèle si trop lourd · —
