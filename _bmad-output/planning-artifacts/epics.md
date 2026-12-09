@@ -226,6 +226,13 @@ Aucun binaire dans le dépôt.
 - Given une campagne llama.cpp et une campagne Ollama, When `report` et `export-release` tournent, Then chaque résultat llama.cpp porte ‡, la note cite l'écart mesuré, et le fichier valide le JSON Schema.
 - Given seulement des campagnes Ollama, When `export-release` tourne, Then le fichier est identique à l'octet près, à part les champs ajoutés.
 
+#### Livraison (story 3.6, 2026-12-09, status: review)
+Tests : `tests/test_llamacpp_mark.py` (réglage, note, rapport, graphiques, export mixte validé par le schéma) et `tests/test_release.py` (non-régression : empreinte du fichier Ollama sans les deux champs, relevée sur le code d'avant). Choix :
+- `campaigns[]` : `backend` toujours écrit ; `backend_version` aussi (version d'Ollama sous Ollama, omis si elle est inconnue). Le schéma publié portait déjà les deux propriétés (facultatives).
+- Source de l'écart de calibration : `slm_quality_bench/calibration_gap.yaml` (même famille que `aa.yaml`, versionné, lu par `report/inputs.load_engine_gap`), plutôt qu'un fichier sous `benchmarks/quality/references/` : la règle « seules les `aa-<date>.json` s'éditent à la main » reste intacte et le fichier suit le code. `gap: null` (livré) donne « écart de calibration non encore mesuré » ; sinon `date`, `model`, `global_points`, `ci_low`, `ci_high` (points, llama.cpp moins Ollama), `source`, validés (ConfigError sinon). À remplir à la main depuis le rapport de 4.1.
+- Rapport : `summary.json` reçoit `engine` (`backend`, `version`, `calibration_gap`) sous llama.cpp seulement (facultatif dans `qb.report/2`, absent sous Ollama : exports Ollama inchangés) ; `‡` après chaque tag des tableaux de modèles et de scores, des graphiques SVG ; note en citation sous le tableau des modèles.
+- Report : la frontière de Pareto et la page publique ne sont pas dans ce dépôt ; elles marquent ‡ les résultats dont `campaigns[].backend` vaut `llamacpp` (chaque `results[].campaign` s'y rattache). La calibration `calib-llamacpp-*` n'entre dans l'export que si elle est nommée à `--campaign` (à décider en 6.1).
+
 ## Epic 4 — Calibration Ollama contre llama.cpp (chantier D)
 
 ### 4.1 `gemma4:e4b-it-qat` sous llama.cpp (génération)

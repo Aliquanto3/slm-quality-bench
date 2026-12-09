@@ -104,6 +104,43 @@ def scope_title(track: str, usage: str | None) -> str:
     return f"{TRACK_LABELS[track]} : {label[0].lower()}{label[1:]}"
 
 
+LLAMACPP_MARK = "‡"
+
+
+def engine_mark(summary: Mapping[str, Any]) -> str:
+    """``‡`` si la campagne est mesurée sous llama.cpp (AD-19), sinon chaîne vide (une campagne
+    Ollama ne porte aucune marque)."""
+    return LLAMACPP_MARK if "engine" in summary else ""
+
+
+def mark_suffix(mark: str) -> str:
+    """Marque à coller après un tag : ``NBSP‡`` ou rien."""
+    return f"{NBSP}{mark}" if mark else ""
+
+
+def engine_note(engine: Mapping[str, Any]) -> str:
+    """Note de la marque ‡ : moteur, avertissement de comparabilité et écart de calibration
+    mesuré par la story 4.1 (ou son absence). Aucun score n'est corrigé."""
+    version = engine["version"]
+    where = "llama.cpp" + (f" (`{version}`)" if version else "")
+    gap = engine["calibration_gap"]
+    if gap is None:
+        measured = "écart de calibration non encore mesuré"
+    else:
+        measured = (
+            f"écart de calibration mesuré sur `{gap['model']}` (même modèle, deux moteurs ; "
+            f"relevé du {gap['date']}, source `{gap['source']}`) : "
+            f"{fr_points(gap['global_points'] / 100)} au score global, IC à 95 % "
+            f"{fr_interval(gap['ci_low'] / 100, gap['ci_high'] / 100, points=True)} "
+            "(llama.cpp moins Ollama)"
+        )
+    return (
+        f"{LLAMACPP_MARK} Résultat mesuré sous {where} et non sous Ollama : à ne comparer aux "
+        f"scores Ollama qu'avec cet écart en tête ; {measured}. Aucun score n'est corrigé par "
+        "cet écart."
+    )
+
+
 def chart_name(track: str, usage: str | None) -> str:
     return f"{track}-{usage or 'global'}.svg"
 
@@ -138,7 +175,9 @@ def _office_cell(model: Mapping[str, Any]) -> str:
     return f"**{OFFICE_UNFIT}** : {office['reason']} (décision du {office['decided']})"
 
 
-def _models_table(scope: Mapping[str, Any], unfit: frozenset[str] = frozenset()) -> list[str]:
+def _models_table(
+    scope: Mapping[str, Any], unfit: frozenset[str] = frozenset(), mark: str = ""
+) -> list[str]:
     entries = sorted(
         scope["models"],
         key=lambda e: (e["group"] is None, e["group"] or 0, -(e["mean"] or 0.0)),
@@ -147,7 +186,8 @@ def _models_table(scope: Mapping[str, Any], unfit: frozenset[str] = frozenset())
         [
             DASH if e["group"] is None else str(e["group"]),
             DASH if e["rank"] is None else str(e["rank"]),
-            f"`{e['model']}`" + (f" ({OFFICE_UNFIT})" if e["model"] in unfit else ""),
+            f"`{e['model']}`{mark_suffix(mark)}"
+            + (f" ({OFFICE_UNFIT})" if e["model"] in unfit else ""),
             fr_percent(e["mean"]),
             fr_interval(e["ci_low"], e["ci_high"]),
             fr_interval(e["sim_ci_low"], e["sim_ci_high"]),
@@ -227,7 +267,7 @@ def _matrix_lines(scope: Mapping[str, Any]) -> list[str]:
     return wins
 
 
-def _continuous_lines(block: Mapping[str, Any]) -> list[str]:
+def _continuous_lines(block: Mapping[str, Any], mark: str = "") -> list[str]:
     label = METRIC_LABELS[block["metric"]]
     lines = [
         f"Métrique continue : {label} (`{block['metric']}`), meneur "
@@ -236,7 +276,7 @@ def _continuous_lines(block: Mapping[str, Any]) -> list[str]:
     ]
     rows = [
         [
-            f"`{e['model']}`",
+            f"`{e['model']}`{mark_suffix(mark)}",
             fr_percent(e["mean"]),
             fr_int(e["n"]),
             f"{fr_percent(e['mean_all'])} ({fr_int(e['n_all'])})",
@@ -272,7 +312,11 @@ def _continuous_lines(block: Mapping[str, Any]) -> list[str]:
 
 
 def _scope_lines(
-    track: str, scope: Mapping[str, Any], level: str, unfit: frozenset[str] = frozenset()
+    track: str,
+    scope: Mapping[str, Any],
+    level: str,
+    unfit: frozenset[str] = frozenset(),
+    mark: str = "",
 ) -> list[str]:
     usage = scope["usage"]
     title = "Score global" if usage is None else f"{USAGE_LABELS[usage]} (`{usage}`)"
@@ -297,7 +341,7 @@ def _scope_lines(
         f"![{scope_title(track, usage)}](charts/{chart_name(track, usage)})",
         "",
     ]
-    lines += _models_table(scope, unfit)
+    lines += _models_table(scope, unfit, mark)
     if scope["comparisons"]:
         lines += [
             "",
@@ -309,7 +353,7 @@ def _scope_lines(
     lines += ["", "Matrice exploratoire « qui bat qui » (BH) :", ""]
     lines += _matrix_lines(scope)
     if scope["continuous"] is not None:
-        lines += [""] + _continuous_lines(scope["continuous"])
+        lines += [""] + _continuous_lines(scope["continuous"], mark)
     return lines + [""]
 
 
@@ -442,9 +486,10 @@ def render(summary: Mapping[str, Any]) -> str:
         ["Configuration", "discordante" if completeness["config_discordant"] else "concordante"],
     ]
     lines += _table(["Contrôle", "Valeur"], rows) + ["", "## Modèles", ""]
+    mark = engine_mark(summary)
     rows = [
         [
-            f"`{m['tag']}`",
+            f"`{m['tag']}`{mark_suffix(mark)}",
             m["family"],
             ", ".join(m["tracks"]),
             f"`{m['digest'].split(':')[-1][:12]}`",
@@ -454,6 +499,8 @@ def render(summary: Mapping[str, Any]) -> str:
     ]
     lines += _table(["Modèle", "Famille", "Pistes", "Empreinte", "Usage bureautique"], rows)
     lines += [""]
+    if mark:
+        lines += [f"> {engine_note(summary['engine'])}", ""]
     silent = [m for m in summary["models"] if m.get("silent_truncations")]
     if silent:
         counts = ", ".join(f"`{m['tag']}` {fr_int(m['silent_truncations'])}" for m in silent)
@@ -476,7 +523,11 @@ def render(summary: Mapping[str, Any]) -> str:
         lines += [f"## {TRACK_LABELS[block['track']]}", ""]
         for scope in block["scopes"]:
             lines += _scope_lines(
-                block["track"], scope, "###" if scope["usage"] is None else "####", unfit
+                block["track"],
+                scope,
+                "###" if scope["usage"] is None else "####",
+                unfit,
+                mark,
             )
         lines += _k_lines(block["k_bonferroni"])
         lines += _spearman_lines(block["spearman"])

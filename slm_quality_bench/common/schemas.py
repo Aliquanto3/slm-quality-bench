@@ -906,7 +906,34 @@ REPORT_V2: dict[str, Any] = _closed(
                 {"type": "null"},
             ]
         },
-    }
+        # AD-19, story 3.6 : moteur de la campagne et écart de calibration cité par la note ‡,
+        # émis sous llama.cpp seulement (absent sous Ollama : ``summary.json`` d'une campagne
+        # Ollama inchangé).
+        "engine": _closed(
+            {
+                "backend": {"const": "llamacpp"},
+                "version": {"oneOf": [_NON_EMPTY, {"type": "null"}]},
+                "calibration_gap": {
+                    "oneOf": [
+                        _closed(
+                            {
+                                "date": _DATE,
+                                "model": _NON_EMPTY,
+                                "global_points": _NUMBER,
+                                "ci_low": _NUMBER,
+                                "ci_high": _NUMBER,
+                                "source": _NON_EMPTY,
+                            }
+                        ),
+                        {"type": "null"},
+                    ]
+                },
+            }
+        ),
+    },
+    required=list(
+        dict.fromkeys([*REPORT_V1["properties"], "tracks", "aa_warnings", "aa_reference"])
+    ),
 )
 
 # Indices Artificial Analysis datés, fournis hors ligne (AD-17) :

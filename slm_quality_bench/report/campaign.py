@@ -49,7 +49,8 @@ from ..stats.multiple import benjamini_hochberg, bonferroni_wins, holm
 from ..stats.spearman import spearman_test
 from ..stats.units import unit_scores
 from ..stats.wilson import wilson_interval, z_value
-from .inputs import CampaignInputs, Row
+from ..common.config import BACKEND_LLAMACPP
+from .inputs import CampaignInputs, Row, campaign_engine, load_engine_gap
 
 WRITING = "writing"
 # Usage → métrique continue publiée à côté du score binaire.
@@ -728,7 +729,7 @@ def build_summary(
         if (block := track_stats(inputs, track, min_coverage=min_coverage)) is not None
     ]
     aa = inputs.aa_reference
-    return {
+    summary: dict[str, Any] = {
         "schema": "qb.report/2",
         "campaign": inputs.campaign,
         "partial": inputs.partial,
@@ -783,6 +784,15 @@ def build_summary(
         ),
         "aa_warnings": aa_warnings(inputs, registry),
     }
+    backend, version = campaign_engine(inputs.manifest)
+    if backend == BACKEND_LLAMACPP:
+        # AD-19 : marque ‡ ; la clé n'existe que sous llama.cpp (summary.json Ollama inchangé).
+        summary["engine"] = {
+            "backend": backend,
+            "version": version,
+            "calibration_gap": load_engine_gap(),
+        }
+    return summary
 
 
 def aa_warnings(inputs: CampaignInputs, registry: Mapping[str, Any]) -> list[str]:

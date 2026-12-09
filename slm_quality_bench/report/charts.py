@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
-from .markdown import chart_name, fr_percent, scope_title
+from .markdown import chart_name, engine_mark, fr_percent, mark_suffix, scope_title
 
 # Jetons v2.1 du thème clair (dépôt charte-generique, skills/charte/dist/charte.css), choisis
 # par usage.
@@ -47,9 +47,9 @@ def _no_score(entry: Mapping[str, Any]) -> str:
     return "sans score" if entry.get("eligible", True) else "hors classement"
 
 
-def scope_chart(track: str, scope: Mapping[str, Any]) -> str:
+def scope_chart(track: str, scope: Mapping[str, Any], mark: str = "") -> str:
     """SVG d'un périmètre : un point (score) et un segment (IC à 95 %) par modèle, dans l'ordre
-    des groupes puis des scores."""
+    des groupes puis des scores. ``mark`` (``‡`` sous llama.cpp) suit le tag de chaque modèle."""
     title = scope_title(track, scope["usage"])
     entries = sorted(
         scope["models"],
@@ -58,11 +58,12 @@ def scope_chart(track: str, scope: Mapping[str, Any]) -> str:
     height = TOP + ROW * max(1, len(entries)) + BOTTOM
     described = []
     for e in entries:
+        name = e["model"] + mark_suffix(mark)
         if e["mean"] is None:
-            described.append(f"{e['model']} : {_no_score(e)}")
+            described.append(f"{name} : {_no_score(e)}")
         else:
             described.append(
-                f"{e['model']} : {fr_percent(e['mean'])} (IC à 95 % de "
+                f"{name} : {fr_percent(e['mean'])} (IC à 95 % de "
                 f"{fr_percent(e['ci_low'])} à {fr_percent(e['ci_high'])})"
             )
     label = f"{title}. " + " ; ".join(described) + "."
@@ -92,7 +93,7 @@ def scope_chart(track: str, scope: Mapping[str, Any]) -> str:
         y = TOP + ROW * index + ROW / 2
         parts.append(
             f'<text x="{LABEL_WIDTH - 12}" y="{_num(y + 4)}" font-family="{FONT}" '
-            f'font-size="12" fill="{TEXT}" text-anchor="end">{escape(e["model"])}</text>'
+            f'font-size="12" fill="{TEXT}" text-anchor="end">{escape(e["model"] + mark_suffix(mark))}</text>'
         )
         if e["mean"] is None:
             parts.append(
@@ -123,7 +124,10 @@ def scope_chart(track: str, scope: Mapping[str, Any]) -> str:
 def charts(summary: Mapping[str, Any]) -> dict[str, str]:
     """Nom de fichier (sous ``charts/``) → SVG, un par périmètre de chaque piste."""
     result = {}
+    mark = engine_mark(summary)
     for block in summary["tracks"]:
         for scope in block["scopes"]:
-            result[chart_name(block["track"], scope["usage"])] = scope_chart(block["track"], scope)
+            result[chart_name(block["track"], scope["usage"])] = scope_chart(
+                block["track"], scope, mark
+            )
     return result

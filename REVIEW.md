@@ -24,6 +24,7 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 | un moteur ou un appel au moteur | `common/backend.py` (protocole, `ChatResult`, erreurs `Backend*`), `generation/backend.py` (fabrique), `precheck.py`, `monitor/` (`status`), `common/memory.py`, `warmups.jsonl`, panne et arrêt (AD-13) |
 | un modèle | `slm_quality_bench/models.yaml` (registre AD-18), famille, `office_use` |
 | un champ publié | `docs/schemas/qb.results-1.schema.json`, `report/release.py`, note de version |
+| une marque de moteur (‡) | `report/markdown.py` (`engine_mark`, `engine_note`), `report/charts.py`, `summary.json` (`engine`, llama.cpp seulement), `slm_quality_bench/calibration_gap.yaml` (écart relevé à la main, jamais deviné) |
 | une commande | `__main__`, aide, `AGENTS.md` ou guide `docs/LANCER-*.md` |
 
 ## 3. Tests exclus de la boucle rapide
