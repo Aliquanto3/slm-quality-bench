@@ -134,3 +134,17 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 10:15 · 5.2 · décision · essai Nanbeige sous Ollama 0.40.21 : thinking déclaré, think false non respecté (réflexion entre balises dans la réponse) → piste think_on seule, capacité rendue au registre (décision d'Anaël 4d) · —
 - 2026-12-09 10:16 · 1.2 · second-avis · 3 medium (ancienneté de la référence, --aa-date contourne aa.yaml, qb.report/1 fermé élargi) · 13fdf04
 - 2026-12-09 10:16 · 1.2 · review · lancé (Opus) · —
+- 2026-12-09 10:17 · 3.3 · second-avis · 3 medium (échec de tasklist lu comme « aucun processus », contrôle du pid par nom seul, STOP non lu pendant une attente de relance) · 6244c4f
+- 2026-12-09 10:17 · 3.3 · review · lancé (Opus) · —
+- 2026-12-09 10:21 · 1.2 · review · passe 1 : 2 Important corrigés (--aa-date refuse une autre version que aa.yaml ; qb.report/2) ; PR #65 ; passe 2 lancée · 6b4670e
+- 2026-12-09 10:23 · 3.3 · review · passe 1 : 1 Important (tasklist en échec) et 3 low corrigés, STOP pendant l'attente rejeté (conforme à AD-13) ; passe 2 lancée · a692747
+- 2026-12-09 10:28 · 5.2 · fusion · PR #64 MERGED · 0122215
+- 2026-12-09 10:28 · 5.2 · attente humaine · precheck refusé : steam.exe occupe le GPU ; contrôles manuels AD-13 à confirmer par Anaël (mises à jour d'Ollama et Windows Update en pause) · —
+- 2026-12-09 10:32 · 1.2 · review · passe 2 : 0 Important · b7dcd91
+- 2026-12-09 10:36 · 3.3 · review · passe 2 : 2 corrigés (serveur qui ne s'arrête pas : plus de second lancement par-dessus ; close() en precheck) ; passe 3 lancée · 83c5c13
+- 2026-12-09 10:38 · 3.3 · review · passe 3 : 0 constat · 1af7c8d
+- 2026-12-09 10:42 · 1.1+1.2 · CI · verte · b7dcd91
+- 2026-12-09 10:42 · 1.1+1.2 · fusion · PR #65 MERGED · d1b013d
+- 2026-12-09 11:00 · 3.3 · CI · verte, sur la branche réunie avec main (1.1+1.2) · 855047f
+- 2026-12-09 11:00 · 3.3 · fusion · PR #66 MERGED · 15d52cb
+- 2026-12-09 11:00 · 3.4 · dev · lancé (Sonnet ; reports de 3.3 inclus) · —
