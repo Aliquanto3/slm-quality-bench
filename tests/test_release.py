@@ -254,10 +254,15 @@ def test_registry_office_use_is_optional_and_published(tmp_path):
 
 
 def test_shipped_registry_marks_the_models_outside_office_use():
-    """Règle du 2026-10-29 : granite4.2:8b et qwen3.5:9b gardés au rapport, « hors usage »."""
+    """Règle du 2026-10-29 : modèles gardés au rapport, « hors usage » (Qwen4 UD le 2026-12-09)."""
     registry = load_models()
     unfit = sorted(tag for tag, info in registry.items() if info.office_unfit)
-    assert unfit == ["granite4.2:8b", "qwen3.5:9b"]
+    assert unfit == [
+        "granite4.2:8b",
+        "qwen3.5:9b",
+        "qwen4-ud:35b-a3b-iq1_s",
+        "qwen4-ud:35b-a3b-iq2_xxs",
+    ]
     assert all(registry[tag].office_use["decided"] == "2026-10-29" for tag in unfit)
 
 
