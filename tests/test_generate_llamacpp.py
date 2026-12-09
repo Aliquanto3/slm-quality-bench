@@ -384,9 +384,10 @@ def test_precheck_runs_the_llamacpp_preflight_and_stops_a_leftover_server(env, m
     _pid_file().parent.mkdir(parents=True, exist_ok=True)
     _pid_file().write_text("7777\n", encoding="utf-8")
     env["system"].alive[7777] = "llama-server.exe"
+    env["server"].chats.append(sse(content=["1"]))  # appel de mesure du débit (story 3.4)
     assert run_checks(CAMPAIGN, None, "http://127.0.0.1:11434") == []
-    assert env["events"] == [("kill", 7777), ("launch", 2048)]
-    assert env["server"].processes[0].terminated
+    assert env["events"] == [("kill", 7777), ("launch", 2048), ("launch", 2048)]
+    assert all(process.terminated for process in env["server"].processes)
 
 
 def test_precheck_refuses_while_a_generation_holds_the_machine(env):

@@ -43,6 +43,7 @@ from slm_quality_bench.common.backend import (
 )
 from slm_quality_bench.common.canonical import plain_json
 from slm_quality_bench.common.preflight import LaunchError, resolve_model
+from slm_quality_bench.llamacpp import serverlog
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 PID_FILE = "llamacpp.pid"
@@ -433,6 +434,9 @@ class LlamaServerBackend:
         self._key: tuple[str, int] | None = None  # couple (modèle, num_ctx) servi
         self._last_key: tuple[str, int] | None = None  # pour recover()
         self._launches = 0
+        # (modèle, num_ctx, journal) de chaque serveur lancé par ce processus : `precheck` y lit
+        # les couches sur le GPU.
+        self.launch_logs: list[tuple[str, int, Path]] = []
         self._load_ns = 0  # temps de lancement, rendu une fois par le premier appel
         self._vram_baseline = 0
 
@@ -494,6 +498,18 @@ class LlamaServerBackend:
         self._stop()
         port = self._port_factory()
         self._launches += 1
+        self.campaign_dir.mkdir(parents=True, exist_ok=True)
+        # Numéro libre, réservé par création exclusive : une reprise ne réécrit pas les journaux
+        # de l'exécution précédente.
+        while True:
+            log_path = self.campaign_dir / serverlog.log_name(
+                serverlog.next_log_number(self.campaign_dir)
+            )
+            try:
+                log_path.open("xb").close()
+                break
+            except FileExistsError:
+                continue
         argv = [
             str(self._cfg["binary"]),
             "-m",
@@ -514,10 +530,10 @@ class LlamaServerBackend:
         self._vram_baseline = (self._vram_used() if self._vram_used else None) or 0
         started = self._clock()
         self._base = f"http://{self.host}:{port}"
-        self.campaign_dir.mkdir(parents=True, exist_ok=True)
         self._last_key = (model, num_ctx)
         try:
-            self._proc = self._factory(argv, self.campaign_dir / f"llamacpp-{self._launches}.log")
+            self._proc = self._factory(argv, log_path)
+            self.launch_logs.append((model, num_ctx, log_path))
             self._pid_path.write_text(f"{self._proc.pid}\n", encoding="utf-8")
             self._wait_ready(started)
             props = self._get_json("/props")

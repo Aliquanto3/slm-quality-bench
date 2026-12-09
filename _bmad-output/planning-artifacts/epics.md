@@ -188,6 +188,18 @@ Pour llama.cpp, `precheck` lit les capacités dans `/props` et les couches sur l
 - Given une campagne llama.cpp, un faux serveur et une fixture de journal de serveur écrite à la main, When `precheck` tourne, Then il affiche les capacités, `context_length`, les couches sur le GPU, le débit et la durée projetée, et signale « STOP » au-delà de 20 h.
 - Given une campagne en cours sous llama.cpp, When `status --json` tourne, Then la sortie contient `backend` et `backend_version`.
 
+#### Revue (story 3.4)
+
+##### Passe 1 (2026-12-09, SHA revu c761a69, CI absente : la CI ne tourne que sur PR vers `main` ; branche à jour sur `origin/main` 15d52cb ; 164 tests ciblés verts en local, ruff, black, isort)
+- Important · medium · second avis 1 · corrigé (docs) : le débit est mesuré sur 64 tokens au contexte de préflight (2048), sans préremplissage ; la durée projetée n'est pas une « borne haute » et peut sous-estimer. Docstrings, libellé (« estimation indicative, à confirmer par status sur les premières lignes ») et guide corrigés ; mesure inchangée (pas plus coûteuse).
+- Important · medium · second avis 2 · corrigé (docs), écart de spec assumé : « STOP » au-delà de 20 h reste un avertissement (code 0). La spec de 3.4 dit « signale STOP » (tenu) ; celle de 5.2/5.3 dit « n'est pas lancé ». Refuser une campagne sur une estimation à 64 tokens serait abusif : la règle des 20 h s'applique, comme sous Ollama, par `STOP` au vu de `status` sur les premières lignes réelles, le precheck ne fait qu'avertir. Écrit dans `docs/LANCER-LA-CAMPAGNE.md` et dans la docstring de `precheck.py`.
+- Nit · low · second avis 3 · corrigé : le numéro de `llamacpp-<n>.log` est réservé par création exclusive (`"xb"`, numéro suivant sur `FileExistsError`) dans `_launch`, avant la fabrique (course théorique : `machine.lock` sérialise déjà les lanceurs).
+- Nit · low · second avis 4 · corrigé : plan vide (jeu en refus) : « débit …, durée non projetée (plan vide) » au lieu de « 0.0 h » (essai ad hoc).
+- Nit · low · second avis 5 · corrigé : tests avec chemins Windows à antislashes (`served_pair`, et `status` qui rend l'étiquette du registre) ; le remplacement du test de `status` était sans effet (même chaîne des deux côtés). Aucun journal réel disponible sur le poste, ligne écrite à la main (forme seulement).
+- Nit · low · second avis 6 · rejeté : `llamacpp_version` ne rend `None` que hors llama.cpp ; `config` exige le bloc `llamacpp` (`fork`, `build`) sous ce moteur, et le rejeu ne compare les versions llama.cpp que si les deux campagnes sont sous llama.cpp. `tasklist` à chaque rafraîchissement de `status --watch` : un appel borné par minute, seulement sous llama.cpp avec fichier pid, coût négligeable.
+- Vérifié sans constat : sens des imports (`llamacpp/serverlog.py` n'importe rien du paquet) ; RAM disponible (2.1) contrôlée quel que soit le moteur ; `machine.lock` détenu pendant la mesure ; serveur arrêté (`unload`, `close` en `ExitStack`) ; aucun contenu de réponse journalisé.
+- Complexité : 0 constat (`list_logs` parcourt le dossier à chaque lancement et à chaque `status`, quelques fichiers).
+
 ### 3.5 Compilation des forks et guide d'exploitation
 Ce qu'il faut faire :
 - compiler llama.cpp en CUDA depuis les forks OVHcloud (`OVHai-LLM/llama.cpp`, architecture `olala`) et PrismML (PQ2_0, PTQ1_0), à des commits épinglés, sous `C:\tools\llama-<fork>-<commit>` ;
