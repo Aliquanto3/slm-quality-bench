@@ -32,7 +32,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -57,6 +57,28 @@ class Reading:
     vram_used: int | None = None
     gpu_power_w: float | None = None
     gpu_power_source: str | None = None
+    ram_available: int | None = None  # RAM disponible de la machine entière (story 2.1)
+
+
+# Règle bureautique (décision du 2026-12-09) : au moins 2 Gio de RAM disponibles à la pointe de
+# la génération, machine entière. La RAM *utilisée* est faussée par le mmap (pages de fichier
+# comptées ou non selon le moteur) ; la RAM disponible dit ce qui reste aux autres programmes.
+RAM_AVAILABLE_MIN_MIB = 2048
+RAM_AVAILABLE_WARNING = "RAM disponible < 2 Gio à la pointe"
+
+
+def ram_available_low(minimum_mib: int | None) -> bool:
+    """``True`` si le minimum de RAM disponible observé est sous le seuil de 2 Gio ; une
+    valeur inconnue (``None``, lignes ``qb.memory/1``) n'avertit pas."""
+    return minimum_mib is not None and minimum_mib < RAM_AVAILABLE_MIN_MIB
+
+
+def ram_available_min_of(records: Iterable[Mapping[str, Any]]) -> int | None:
+    """Minimum des valeurs connues de ``ram_available_min_mib`` des segments ``records`` (champ
+    absent des lignes ``qb.memory/1`` : inconnu) ; ``None`` si aucune."""
+    known = [r.get("ram_available_min_mib") for r in records]
+    known = [value for value in known if value is not None]
+    return min(known) if known else None
 
 
 class _MemoryStatusEx(ctypes.Structure):
@@ -74,27 +96,29 @@ class _MemoryStatusEx(ctypes.Structure):
 
 
 def _ram_windows() -> tuple[int, int] | None:
+    """``(total, disponible)`` en MiB."""
     status = _MemoryStatusEx()
     status.dwLength = ctypes.sizeof(_MemoryStatusEx)
     kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
     if not kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         return None
-    return status.ullTotalPhys // _MIB, (status.ullTotalPhys - status.ullAvailPhys) // _MIB
+    return status.ullTotalPhys // _MIB, status.ullAvailPhys // _MIB
 
 
 def _ram_linux() -> tuple[int, int] | None:
+    """``(total, disponible)`` en MiB."""
     values: dict[str, int] = {}
     with open("/proc/meminfo", encoding="utf-8") as handle:
         for line in handle:
             name, _, rest = line.partition(":")
             values[name] = int(rest.split()[0])  # ko
     total, available = values["MemTotal"], values["MemAvailable"]
-    return total // 1024, (total - available) // 1024
+    return total // 1024, available // 1024
 
 
-def read_ram() -> tuple[int | None, int | None]:
-    """``(total, utilisée)`` en MiB, ``(None, None)`` si le système n'est pas géré ou en cas
-    d'erreur."""
+def read_ram_available() -> tuple[int | None, int | None]:
+    """``(total, disponible)`` en MiB de la machine entière, ``(None, None)`` si le système
+    n'est pas géré ou en cas d'erreur. Indépendant de tout moteur de génération."""
     try:
         if sys.platform == "win32":
             found = _ram_windows()
@@ -105,6 +129,15 @@ def read_ram() -> tuple[int | None, int | None]:
     except Exception:  # noqa: BLE001 (la mesure ne doit jamais faire échouer la génération)
         found = None
     return found if found is not None else (None, None)
+
+
+def read_ram() -> tuple[int | None, int | None]:
+    """``(total, utilisée)`` en MiB (total moins disponible), ``(None, None)`` si le système
+    n'est pas géré ou en cas d'erreur."""
+    total, available = read_ram_available()
+    if total is None or available is None:
+        return None, None
+    return total, total - available
 
 
 def _watts(text: str) -> float | None:
@@ -216,7 +249,8 @@ class SystemProbe:
         self._samples_w: float | None = None
 
     def __call__(self) -> Reading:
-        ram_total, ram_used = read_ram()
+        ram_total, ram_available = read_ram_available()
+        ram_used = None if ram_total is None or ram_available is None else ram_total - ram_available
         vram_total, vram_used, power = read_gpu()
         source = SOURCE_DRAW if power is not None else None
         if power is None and vram_total is not None:  # nvidia-smi répond, sans power.draw
@@ -226,7 +260,7 @@ class SystemProbe:
                 self._samples_w = read_power_samples()
             power = self._samples_w
             source = SOURCE_SAMPLES if power is not None else None
-        return Reading(ram_total, ram_used, vram_total, vram_used, power, source)
+        return Reading(ram_total, ram_used, vram_total, vram_used, power, source, ram_available)
 
 
 system_probe = SystemProbe()
@@ -270,6 +304,7 @@ class MemorySampler:
         self.vram_total: int | None = None
         self.ram_peak: int | None = None
         self.vram_peak: int | None = None
+        self.ram_available_min: int | None = None
         self.tiers: dict[int, dict[str, Any]] = {}
         self._reset_power()
 
@@ -329,6 +364,12 @@ class MemorySampler:
                 self.vram_total = reading.vram_total
             self.ram_peak = _peak(self.ram_peak, reading.ram_used)
             self.vram_peak = _peak(self.vram_peak, reading.vram_used)
+            if reading.ram_available is not None:
+                self.ram_available_min = (
+                    reading.ram_available
+                    if self.ram_available_min is None
+                    else min(self.ram_available_min, reading.ram_available)
+                )
             if self._tier is not None:
                 tier = self.tiers.setdefault(
                     self._tier,
@@ -373,7 +414,7 @@ class MemorySampler:
         with self._lock:
             summary = self._summary()
             self.samples = 0
-            self.ram_peak = self.vram_peak = None
+            self.ram_peak = self.vram_peak = self.ram_available_min = None
             self.tiers = {}
             self.base = Reading()
             self._reset_power()
@@ -390,6 +431,7 @@ class MemorySampler:
             "ram_total_mib": self.ram_total,
             "ram_baseline_mib": self.base.ram_used,
             "ram_peak_mib": self.ram_peak,
+            "ram_available_min_mib": self.ram_available_min,
             "vram_total_mib": self.vram_total,
             "vram_baseline_mib": self.base.vram_used,
             "vram_peak_mib": self.vram_peak,

@@ -35,10 +35,14 @@ Cadrage du 2026-12-09. Source : `docs/deferred-work.md` (section « Deux chantie
 - Given les pages AA des modèles, When le relevé est écrit, Then chaque entrée a `tag`, `index`, `status` (`measured` ou `estimated`) et `variant`, et un modèle absent d'AA est cité dans `source`.
 - Given l'ancien fichier, When le nouveau est ajouté, Then `aa-2026-10-17.json` reste inchangé.
 
-### 1.2 Version de l'indice dans le rapport
-Le rapport n'affiche jamais ensemble des indices de deux versions. Il prend le relevé le plus récent et affiche sa version. Si un champ de version est ajouté, `qb.aa_reference` passe à `/2` et le lecteur accepte `/1`, version lue dans `source`.
-- Given deux relevés (v4.3.2 et v5.0.2), When `report` tourne, Then seules les valeurs v5.0.2 sont affichées et la version est écrite dans la légende.
-- Given un modèle absent du relevé récent, When `report` tourne, Then sa valeur est vide : pas de reprise de la valeur v4.3.2.
+### 1.2 Deux colonnes AA : version de référence et dernière version (décision d'Anaël, 2026-12-09)
+Le rapport garde une **version de référence** de l'indice AA (aujourd'hui v4.3.2), qui seule sert à la corrélation de Spearman, et ajoute une colonne **dernière version** (aujourd'hui v5.0.2), affichée à côté, avec sa propre corrélation si au moins 3 modèles y ont une valeur. Les deux versions ne se mélangent jamais dans une même colonne. Chaque relevé porte un champ `version` : `qb.aa_reference` passe à `/2`, le lecteur accepte `/1` (`aa-2026-10-17.json` = v4.3.2, déduit de `source`). La version de référence est un réglage versionné (pas un argument de ligne de commande) ; on ne la change que par décision d'Anaël, quand la dernière version couvre la majorité des modèles du banc. Un relevé daté est refait par le navigateur avant le rapport de chaque nouvelle campagne et avant chaque release (étape ajoutée à `docs/LANCER-LA-CAMPAGNE.md` et à la story 6.1), validé par Anaël.
+- Given les relevés v4.3.2 (2026-10-17) et v5.0.2 (2026-12-09), When `report` tourne, Then la colonne de référence montre les valeurs v4.3.2, la colonne « dernière version » les valeurs v5.0.2, et la légende nomme chaque version et la date de son relevé.
+- Given un modèle absent du relevé de la dernière version, When `report` tourne, Then sa case « dernière version » est vide : pas de reprise de la valeur v4.3.2.
+- Given une dernière version avec moins de 3 modèles appariés, When `report` tourne, Then sa corrélation est remplacée par « trop peu de modèles notés », sans erreur.
+- Given un relevé plus ancien que la fin de la campagne, When `report` tourne, Then un avertissement demande un nouveau relevé.
+- Given un tag du relevé absent du registre `models.yaml`, When `report` tourne, Then un avertissement le nomme (aujourd'hui, un tag mal aligné sort de la corrélation sans message).
+- La story 1.1 (relevé v5.0.2) se fusionne avec celle-ci, jamais avant : seule, elle viderait la corrélation actuelle.
 
 ## Epic 2 — Règle de RAM bureautique
 

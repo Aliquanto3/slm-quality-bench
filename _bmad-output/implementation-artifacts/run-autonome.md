@@ -69,3 +69,21 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 08:27 · 1.1 · dev · fini : 4 entrées seulement, AA v5.0.2 affiche N/A pour 13 modèles du banc ; validation d'Anaël attendue · 2f097f8
 - 2026-12-09 08:27 · 1.1 · attente humaine · valeurs AA et sort de la story 1.2 (indice v5 quasi vide) · —
 - 2026-12-09 08:31 · AD-19 · review · 11 constats retenus et corrigés dans la spec, 2 décisions pour Anaël (qb.generation/1 élargi sans incrément ; chemins binary et gguf dans generation.hash) · 23055e0
+- 2026-12-09 08:32 · cadrage · décision · PR #58 ouverte, fusion après les 2 décisions d'Anaël sur AD-19 · 850026a
+- 2026-12-09 08:32 · 2.1 · dev · lancé (Sonnet, worktree, feat/ram-bureautique), avancée car sans dépendance · —
+- 2026-12-09 08:32 · 3.1 · attente humaine · décisions AD-19 (qb.generation/1, chemins dans generation.hash) · —
+- 2026-12-09 08:33 · 5.1 · dev · fini : 7 candidats retenus sur 8 (Bonsai 2.5 27B écarté), fork PrismML inutile, Inkling sur llama.cpp amont ; 4 décisions pour Anaël · 4397e0f
+- 2026-12-09 08:33 · 5.1 · second-avis · lancé · 4397e0f
+- 2026-12-09 08:35 · 5.1 · second-avis · 9 constats (1 high : lecture de Q2_0 par llama.cpp amont non rejouée, contredite par le precheck du 2026-10-29) · 4397e0f
+- 2026-12-09 08:35 · 5.1 · review · lancé (Opus) · —
+- 2026-12-09 08:38 · 2.1 · dev · fini, 306 tests ciblés verts ; office_use appliqué en avertissement (décision humaine dans models.yaml) · 1d5ab6e
+- 2026-12-09 08:38 · 2.1 · second-avis · lancé · 1d5ab6e
+- 2026-12-09 08:40 · 5.1 · review · 4 Important corrigés (Bonsai 2 sous réserve de chargement, Nanbeige sans thinking) ; PR #59 empilée sur #58 · a355a13
+- 2026-12-09 08:40 · 1.1 · décision · tags réalignés sur le registre de 5.1 ; second-avis lancé · c0d6c7b
+- 2026-12-09 08:40 · 2.1 · second-avis · 3 medium (règle office_use non appliquée, minimum sans filtre de manifeste) + tests lisant la RAM réelle · 1d5ab6e
+- 2026-12-09 08:40 · 2.1 · review · lancé (Opus) · —
+- 2026-12-09 08:41 · 1.1 · second-avis · 1 medium : le lecteur prend le relevé le plus récent, fusionner 1.1 seul viderait la corrélation AA des rapports ; 1.1 ne se fusionne qu'avec 1.2 ou après décision d'Anaël · c0d6c7b
+- 2026-12-09 08:43 · 2.1 · review · aucun Important ; tests lisant la RAM réelle corrigés ; PR #60 en CI · 549c56d
+- 2026-12-09 08:52 · 2.1 · CI · verte (qualité, tests Windows) · 549c56d
+- 2026-12-09 08:52 · 2.1 · fusion · PR #60 MERGED · b7f0ea6
+- 2026-12-09 09:14 · run · décision · Anaël : AD-19 validée (qb.generation/1 élargi, chemins dans generation.hash) ; AA en deux colonnes (référence v4.3.2 + dernière version, relevé à chaque campagne), 1.2 réécrite ; Bonsai 2.5 27B écarté ; modèles limites lancés avec arrêt à 20 h ; Inkling en IQ4_NL (la plus fidèle), version plus compressée = autre modèle si trop lourd · —
