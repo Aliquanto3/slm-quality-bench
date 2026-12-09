@@ -29,6 +29,16 @@ LLAMACPP_CFG: dict[str, Any] = {
         "repeat_last_n": 64,
     },
 }
+# Journal d'un llama-server b13097 lancé avec -lv 4 : seules les lignes lues par le banc
+# (chemin du GGUF, contexte, couches sur le GPU), écrites à la main, aucun contenu de réponse.
+SERVER_LOG = """\
+build: 13097 (99cb21352) with MSVC 19.44 for x64
+srv    load_model: loading model 'C:/models/olala.gguf'
+llama_context: n_ctx         = 2048
+load_tensors: offloading output layer to GPU
+load_tensors: offloaded 37/37 layers to GPU
+main: server is listening on http://127.0.0.1:8099
+"""
 TIMINGS = {
     "cache_n": 3,
     "prompt_n": 14,
@@ -120,6 +130,7 @@ class FakeLlamaServer:
         self.template = "{{ enable_thinking }}"
         self.n_ctx_train = 262144
         self.exit_on_launch = False
+        self.log_text = ""  # contenu du journal de chaque serveur lancé (fixture écrite à la main)
         self._served: tuple[str, int] = ("", 0)
         self._health_calls = 0
 
@@ -131,6 +142,9 @@ class FakeLlamaServer:
         process = FakeProcess(argv, pid=4000 + len(self.processes))
         self.processes.append(process)
         self._served = (argv[argv.index("-m") + 1], int(argv[argv.index("-c") + 1]))
+        # Le vrai lanceur crée le journal du serveur ; ``log_text`` en est le contenu simulé.
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_text(self.log_text, encoding="utf-8")
         self._health_calls = 0
         if self.exit_on_launch:
             process.die(3)

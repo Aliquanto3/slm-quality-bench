@@ -49,6 +49,8 @@ $env:QUALITY_BENCH_MACHINE = "tour-rtx3050"
 
 `precheck` est en lecture seule et liste tous les refus d'un coup (modèles installés, valeurs `think` et pistes possibles selon `/api/show`, contexte déclaré, GPU, version d'Ollama). Corriger le YAML ou la machine avant `generate`.
 
+Sous llama.cpp (AD-19, story 3.4), `precheck` lance brièvement chaque modèle (`machine.lock` détenu) et affiche capacités, `context_length`, couches sur le GPU (lues dans `llamacpp-<n>.log` : exige `-lv 4` dans `generation.llamacpp.extra_args`, sinon « non lisibles »), débit mesuré par un appel court de 64 tokens et durée projetée au plafond `num_predict` (borne haute) ; « STOP » au-delà de 20 h (avertissement). Le rejeu est comparé sur le moteur et `backend_version`. `status` affiche `backend`, `backend_version` et le serveur actif (`--json` : clés `backend`, `backend_version`, `server`). Les journaux `llamacpp-<n>.log` sont numérotés à la suite de ceux qui existent déjà.
+
 ## Suivre l'avancement
 
 Dans un second terminal (le générateur n'est pas touché) :

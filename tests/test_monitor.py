@@ -307,6 +307,17 @@ def test_status_is_read_only(env, capsys):
     assert not paths.generation_lock_path(CAMPAIGN).exists()
 
 
+def test_ollama_status_json_has_backend_and_no_server(env, capsys):
+    """Sous Ollama (campagne sans ``backend``) : clés facultatives seulement, sans serveur."""
+    _write(env, _scenario())
+    assert commands._run(_args(env, ["--json"])) == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert (doc["backend"], doc["backend_version"], doc["server"]) == ("ollama", None, None)
+    text_args = _args(env, [])
+    assert commands._run(text_args) == 0
+    assert "Moteur        ollama ?" in capsys.readouterr().out
+
+
 def _args(env, extra):
     import argparse
 

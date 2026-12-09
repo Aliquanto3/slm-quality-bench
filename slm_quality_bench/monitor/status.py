@@ -52,6 +52,14 @@ local avec décalage (``2026-10-20T14:30:00+02:00``), ``null`` si inconnus ; dur
 - ``memory`` : ``{"ram_available_min_mib": int | null, "ram_available_low": bool}`` : minimum de
   la RAM disponible de la machine entière sur les segments de ``memory.jsonl`` (``null`` sans
   mesure) ; sous 2 048 Mio, ``ram_available_low`` est vrai et l'alerte du même nom est levée.
+- ``backend``, ``backend_version`` (clés facultatives, story 3.4) : moteur de la campagne
+  (``"ollama"`` ou ``"llamacpp"``) et sa version, lus dans le ``blocking`` du manifeste, sinon
+  dans le YAML (``ollama_version``, ou ``<fork>-<build>`` sous llama.cpp) ; ``null`` si inconnue.
+- ``server`` (facultatif) : sous llama.cpp seulement et si ``llamacpp.pid`` existe,
+  ``{"pid", "alive", "model", "num_ctx", "log"}`` ; ``alive`` : processus de ce pid, ``null`` si la
+  liste des processus est illisible ; ``model`` (étiquette du registre de la campagne, sinon nom du
+  GGUF) et ``num_ctx`` : lus dans le dernier journal ``llamacpp-<n>.log`` du serveur (``null`` si
+  illisibles) ; ``null`` sous Ollama ou sans fichier pid.
 - ``alerts`` : liste de ``{"code", "message"}``. Codes : ``stalled`` (dernière ligne plus
   ancienne que ``--stall-minutes`` alors que la campagne n'est pas complète),
   ``generator_stopped`` (verrou libre, campagne incomplète, au moins une ligne),
@@ -94,8 +102,11 @@ from ..common.manifest import engine_label
 from ..common.memory import RAM_AVAILABLE_WARNING, ram_available_low, ram_available_min_of
 from ..common.registry import load_models
 from ..common.schemas import TRACKS
+from ..generation.backend import backend_name, expected_version
 from ..generation.commands import load_set
 from ..generation.runner import build_plan
+from ..llamacpp import client as llamacpp_client
+from ..llamacpp import serverlog
 
 SCHEMA = "qb.status/1"
 DEFAULT_BASELINE = "campaigns/pilot-20261017/pilot-report.json"
@@ -286,6 +297,50 @@ def _blocking(folder: Path) -> dict[str, Any]:
         }
     except OSError, ValueError, KeyError, TypeError, AttributeError:
         return {}
+
+
+def engine_info(campaign: str, cfg: config.CampaignConfig) -> dict[str, Any]:
+    """``backend`` et ``backend_version`` : ``blocking`` du manifeste (moteur réellement utilisé),
+    sinon la configuration de la campagne."""
+    backend, version = backend_name(cfg), expected_version(cfg)
+    try:
+        with open(paths.campaign_dir(campaign) / "manifest.json", encoding="utf-8") as handle:
+            blocking = json.load(handle)["blocking"]
+        used = blocking.get("backend") or config.BACKEND_OLLAMA
+        key = "ollama_version" if used == config.BACKEND_OLLAMA else "backend_version"
+        if isinstance(blocking.get(key), str) and blocking[key]:
+            backend, version = used, blocking[key]
+    except OSError, ValueError, KeyError, TypeError, AttributeError:
+        pass
+    return {"backend": backend, "backend_version": version or None}
+
+
+def server_info(campaign: str, cfg: config.CampaignConfig) -> dict[str, Any] | None:
+    """Serveur actif sous llama.cpp (lecture seule : fichier pid, liste des processus, dernier
+    journal) ; ``None`` sous Ollama ou sans fichier pid lisible."""
+    if backend_name(cfg) != config.BACKEND_LLAMACPP:
+        return None
+    folder = paths.campaign_dir(campaign)
+    try:
+        pid = int((folder / llamacpp_client.PID_FILE).read_text(encoding="utf-8").strip())
+    except OSError, ValueError:
+        return None
+    try:
+        alive: bool | None = llamacpp_client.process_name(pid) is not None
+    except llamacpp_client.BackendUnavailableError:
+        alive = None
+    logs = serverlog.list_logs(folder)
+    gguf = ctx = None
+    log_name = None
+    if logs:
+        log_name = logs[-1][1].name
+        gguf, ctx = serverlog.served_pair(logs[-1][1])
+    model = Path(gguf.replace("\\", "/")).name if gguf else None
+    for entry in cfg.generation.get("models", ()):
+        if model and Path(str(entry.get("gguf", "")).replace("\\", "/")).name == model:
+            model = str(entry["tag"])
+            break
+    return {"pid": pid, "alive": alive, "model": model, "num_ctx": ctx, "log": log_name}
 
 
 def load_history(campaigns_root: Path, exclude: str) -> History:
@@ -861,6 +916,8 @@ def compute_status(
         "generated_at": _iso(now, tz),
         "baseline": {"path": str(baseline_path), "found": bool(baseline)},
         "generator": {"lock_held": held, "stop_requested": stop},
+        **engine_info(campaign, cfg),
+        "server": server_info(campaign, cfg),
         "overall": {
             "state": "complete" if complete else "running" if rows else "not_started",
             "complete": complete,
@@ -1011,6 +1068,19 @@ def _health(status: Mapping[str, Any], paint: _Paint) -> str | None:
     return f"   💓 {text}"
 
 
+def _engine_line(status: Mapping[str, Any]) -> str:
+    """Moteur, sa version et, sous llama.cpp, le serveur actif (pid, modèle, ``num_ctx``)."""
+    text = f"   ⚙️  Moteur        {status['backend']} {status['backend_version'] or '?'}"
+    server = status.get("server")
+    if server:
+        state = {True: "actif", False: "arrêté", None: "état inconnu"}[server["alive"]]
+        pair = server["model"] or "modèle illisible"
+        if server["num_ctx"]:
+            pair += f", num_ctx {server['num_ctx']}"
+        text += f" · serveur {state} (pid {server['pid']}, {pair})"
+    return text
+
+
 def _summary(status: Mapping[str, Any], paint: _Paint) -> list[str]:
     o = status["overall"]
     models = status["models"]
@@ -1060,6 +1130,7 @@ def _summary(status: Mapping[str, Any], paint: _Paint) -> list[str]:
             now_text = f"{paint(current['tag'], 'bold')} ({_num(current['percent'], 0)} %)"
         after = f" · ensuite {following['tag']}" if following else ""
         lines.append(f"   ▶️  En cours      {now_text}{after}")
+    lines.append(_engine_line(status))
     health = _health(status, paint)
     if health:
         lines.append(health)
