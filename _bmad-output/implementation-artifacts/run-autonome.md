@@ -167,3 +167,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 11:53 · 4.1 · PR · #68 ouverte · 09dd983
 - 2026-12-09 11:55 · 3.0 · clôture · terminée sans PR (étape humaine, installation vérifiée le 2026-12-09 09:31) · —
 - 2026-12-09 11:55 · run · décision · vagues numérotées V0 à V6 sur tout le run (le script avancement-run du kit 0.24.0 écrase les vagues de même nom d'un sprint à l'autre) ; correction du kit dans une session dédiée · —
+- 2026-12-09 12:03 · 4.1 · CI · verte · 09dd983
+- 2026-12-09 12:03 · 4.1 · fusion · PR #68 MERGED (YAML ; génération après 5.2 et essai de chargement) · 546c51e
