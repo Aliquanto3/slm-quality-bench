@@ -230,7 +230,7 @@ Correctif proposé, après `admission-20261026`, avant le rapport final (`set-v3
 
 ## Deux chantiers décidés le 2026-12-09 : nouveaux petits modèles et moteur llama.cpp
 
-À cadrer dans une conversation dédiée (fiche courte, décision d'architecture, stories, `_bmad-output/implementation-artifacts/run-autonome.md`), puis à exécuter en run autonome.
+Cadrés le 2026-12-09 : AD-19 (`docs/architecture/ARCHITECTURE-SPINE.md`), fiche et stories dans `_bmad-output/planning-artifacts/epics.md`, vagues dans `_bmad-output/implementation-artifacts/run-autonome.md`. Marque ‡ retenue pour les résultats sous llama.cpp (même frontière, écart de calibration en note, aucun score corrigé).
 
 - **Chantier A, relevé Artificial Analysis daté** (préalable) : nouveau `benchmarks/quality/references/aa-<date>.json` sur l'indice v5.0.2 (les références actuelles sont en v4.3.2, non comparables), relevé à la main.
 - **Chantier B, nouveaux petits modèles** qui ont une chance d'être sur la frontière de Pareto du banc (temps de réponse, VRAM, débit). Candidats relevés le 2026-12-09 sur artificialanalysis.ai (pages « tiny », « small » et sorties), non vérifiés (tag, taille, licence, français) : Gemma 4 26B A4B (Google, 25,2B dont 3,8B actifs), Nanbeige4.1-3B, G9v3-3B (AI9Stars), Ternary Bonsai 2.5 27B en Q2_0 (lisible par llama.cpp amont, peut-être par Ollama 0.40.21 : essai de chargement à faire), puis, par le chantier C, Olala mini 7A1B, Inkling 2 Mini et Ternary Bonsai 2 (2B, 4B, 9B). Écartés d'avance : K2 Horizon MoVA 36B A4B (~20 Go, cas de Qwen4), Exaone 4.0 1.2B (licence à vérifier, faible).

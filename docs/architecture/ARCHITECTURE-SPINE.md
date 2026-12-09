@@ -61,7 +61,8 @@ flowchart LR
 ```mermaid
 flowchart TD
   main["__main__"] --> questions & generation & grading & judge & report & common
-  generation --> ollama & envs & questions & common
+  generation --> ollama & llamacpp & envs & questions & common
+  llamacpp --> common
   grading --> envs & questions & common
   judge --> ollama & questions & common
   report --> stats & questions & common
@@ -298,7 +299,7 @@ grading:
 
 - **Binds:** CAP-2
 - **Prevents:** des requêtes construites à plusieurs endroits avec des paramètres implicites différents, ou une requête qui quitte la machine.
-- **Rule:** seul `ollama/client.py` construit les requêtes.
+- **Rule:** seul `ollama/client.py` construit les requêtes. Amendée par AD-19 : `llamacpp/client.py` construit celles de `llama-server`, sous ses propres règles de transport.
   - **Transport :** `httpx2` synchrone, `POST /api/chat` en streaming, jamais `/v1`, jamais la bibliothèque `ollama`. URL de base limitée à `localhost` ou `127.0.0.1`.
   - **Paramètres :** chaque requête fixe explicitement `options.seed`, `options.temperature = 0`, `options.num_ctx`, `options.num_predict` (plafond de la piste et de l'usage) et `format` (schéma, ou `null` explicite).
   - **Préflight par modèle :**
@@ -493,6 +494,24 @@ Amendement du 2026-10-18 (décision d'Anaël : projets séparés, Frugal AI Work
   - **Compatibilité :** ajouter un champ facultatif garde `qb.results/1` ; renommer, retirer ou changer le sens d'un champ impose `qb.results/2` et une note de version.
   - **Release :** une release SemVer du projet par publication (campagne complète, ou partielle pour livrer vite les premiers modèles, `status: partial`). Le fichier y est joint sous `slm-quality-results.json` (URL stable `https://github.com/Aliquanto3/slm-quality-bench/releases/latest/download/slm-quality-results.json`) et sous `slm-quality-results-vX.Y.Z.json`.
   - Rien de privé (AD-6) : aucun texte de question, aucune sortie de modèle, aucun identifiant ni empreinte de question dans ce fichier ; seulement des agrégats par modèle.
+
+### AD-19 — Second moteur : `llama-server` de llama.cpp, à côté d'Ollama
+
+Amendement du 2026-12-09 (décisions d'Anaël : chantiers C et D de `docs/deferred-work.md` ; marque ‡ choisie au cadrage). Modifie AD-7, AD-8, AD-9, AD-13, AD-14 et AD-18 aux seuls points listés ici.
+
+- **Binds:** CAP-2, CAP-3, CAP-8, CAP-9
+- **Prevents:** des modèles qu'Ollama ne lit pas (architectures `olala`, `inkling2_loop`, formats PQ2_0 et PTQ1_0) laissés hors du banc ; des scores llama.cpp mêlés sans marque à ceux d'Ollama ; des requêtes construites hors d'un client ; un serveur oublié qui garde la VRAM ; une reprise qui mêle deux moteurs ou deux builds.
+- **Rule:**
+  - **Un moteur par campagne :** la campagne déclare `generation.backend: ollama | llamacpp` (défaut `ollama`, les campagnes existantes ne changent pas d'empreinte). `generation/` ne parle qu'au protocole `Backend` de `generation/backend.py` : `version()`, `preflight(model)`, `load(model, num_ctx)`, `chat(...) -> ChatResult`, `unload(model)`, `loaded_memory()`. `OllamaClient` l'implémente tel quel ; `llamacpp/client.py` (nouveau sous-paquet, n'importe que `common/`) fournit `LlamaServerBackend`.
+  - **Bloc de campagne `llamacpp` :** `{binary, fork: amont | ovhcloud | prismml, build, ngl, extra_args}` ; par modèle, `gguf` (chemin absolu sous `data/` ou blob Ollama) et `gguf_sha256`. Un fichier de plusieurs parties est fusionné avant (`llama-gguf-split --merge`). Le `tag` d'un modèle llama.cpp s'écrit `llamacpp/<nom>:<quantification>` et figure dans le registre (AD-18).
+  - **Transport :** `httpx2` synchrone vers `http://127.0.0.1:<port>` seulement ; `POST /v1/chat/completions` en streaming, `GET /health`, `GET /props`. Le `jamais /v1` d'AD-9 ne vaut que pour Ollama. Chaque requête fixe `seed`, `temperature: 0`, `max_tokens` (= `num_predict`) et `cache_prompt: false`. `tools` seulement si le gabarit de chat les déclare (`/props`), réflexion par `chat_template_kwargs` (`enable_thinking` ou valeur déclarée du modèle) ; le contenu de `reasoning_content` va dans `thinking` (AD-7). Les noms exacts sont vérifiés sur le build installé par un test d'intégration marqué `integration`.
+  - **Cycle de vie du serveur :** le contexte est fixé au lancement (`-c`). Le runner lance un `llama-server` par couple (modèle, `num_ctx`), détaché, avec `--jinja`, `-c`, `-ngl`, `--parallel 1`, `--port` libre et le journal du serveur sous `campaigns/<c>/llamacpp-<n>.log` ; il attend `/health` (borne `llamacpp_wait_s`), puis l'arrête à la fin du couple, à l'arrêt propre et dans un `finally` (pas de processus orphelin). Le chargement remplace la chauffe d'Ollama : la requête de chauffe d'AD-14 reste, `warmups.jsonl` prend `size_vram` de `nvidia-smi` (delta sur la référence au repos), `load_ns` = lancement → `/health` prêt.
+  - **Version et manifeste (AD-8) :** `backend_version` = `<fork>-<build>` lu dans `/props` (ou `--version`), contrôlé à chaque lancement de serveur ; un changement arrête la campagne. `blocking` prend `backend`, `backend_version` et, pour llama.cpp, `gguf_sha256` à la place du `digest` Ollama. `harness_hash` couvre aussi `llamacpp/`.
+  - **Ligne `qb.generation/1` (AD-7), inchangée en structure :** `backend` vaut `ollama` ou `llamacpp` ; sous llama.cpp, `ollama_version` est `null` et la version du moteur se lit dans le manifeste désigné par `manifest`. Les lecteurs qui supposent `ollama_version` non nul sont réalignés dans la même story. `durations_ns` est rempli depuis `timings` de `llama-server` (ms × 10⁶), `tokens.prompt_cached` depuis `timings.cache_n`.
+  - **Préflight (AD-9) :** capacités tirées de `/props` (gabarit, contexte d'entraînement `n_ctx_train` comme `context_length`) après un lancement court ; mêmes refus et mêmes causes de palier écarté. Dépassement de contexte : réponse 400 de `llama-server` traduite en `context_exceeded`, cause calculée comme en AD-7.
+  - **Panne (AD-13) :** serveur mort ou `/health` muet → un seul relancement du serveur, puis toute la question refaite ; second échec : sortie non nulle sans écrire de ligne. `max_consecutive_errors` inchangé.
+  - **Publication (AD-18) :** `campaigns[]` prend `backend` et `backend_version` (champs facultatifs ajoutés, `qb.results/1` gardé). Le rapport et la page publique marquent **‡** tout résultat mesuré sous llama.cpp, sur la même frontière de Pareto, avec en note l'écart de calibration mesuré sur `gemma4:e4b-it-qat` (même blob, deux moteurs). Aucun score n'est corrigé par cet écart.
+  - **Tests :** `tests/llamacpp_fake.py` simule `/health`, `/props` et `/v1/chat/completions` par `httpx2.MockTransport` ; le lancement du processus est injecté (aucun binaire lancé dans les tests).
 
 ## Consistency Conventions
 

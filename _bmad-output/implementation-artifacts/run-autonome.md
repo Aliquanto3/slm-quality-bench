@@ -1,0 +1,60 @@
+# Run autonome : nouveaux petits modèles et moteur llama.cpp
+
+Stories : `_bmad-output/planning-artifacts/epics.md`. Architecture : AD-19 de `docs/architecture/ARCHITECTURE-SPINE.md`. Relecture : `REVIEW.md`. Modèle de run : `modeles/run-autonome.md` d'agent-cost-kit.
+
+## Périmètre
+
+| Périmètre | Epics | Note |
+|---|---|---|
+| Dans le run | Epics 1 à 6 | chantiers A à E du 2026-12-09 |
+| Hors run | — | tag officiel `qwen4:35b-a3b`, Qwen4 sous llama.cpp, `set-v4` |
+
+Au plus 3 stories en développement à la fois ; au plus 2 pendant une génération (voir Règles).
+
+## Sprint 1 — Contrats, règle de RAM, moteur, premières mesures sous Ollama
+
+| Vague | Stories en parallèle | Après |
+|---|---|---|
+| V0 | 1.1 (mixte) · 3.0 (humaine) · 5.1 · relecture de la spec AD-19 (second-avis puis reviewer, sans code) | PR #57 fusionnée |
+| V1 | 3.1★ · 3.2 · 2.1 | 3.1 ← relecture AD-19 ; 3.2 ← AD-19 |
+| V2 | 1.2 · 3.3 · 5.2 (génération, mixte) | 1.2 ← 1.1 ; 3.3 ← 3.1, 3.2 ; 5.2 ← 5.1, 2.1 |
+| V3 | 3.4 · 3.5 | 3.4 ← 3.3, 2.1 ; 3.5 ← 3.0 |
+
+## Sprint 2 — Calibration et modèles sous llama.cpp
+
+| Vague | Stories en parallèle | Après |
+|---|---|---|
+| V0 | 4.1 (génération) | 4.1 ← 3.4 ; machine libre (5.2 finie) |
+| V1 | 3.6 · 5.3 (génération, mixte) | 3.6 ← 4.1 ; 5.3 ← 3.5, 4.1 |
+
+## Sprint 3 — Publication
+
+| Vague | Stories en parallèle | Après |
+|---|---|---|
+| V0 | 6.1 (mixte) | 6.1 ← 1.2, 3.6, 5.2, 5.3 |
+
+## Étapes humaines (Anaël)
+
+- **3.0** : installation, en administrateur, de Visual Studio Build Tools (C++ desktop, CMake) et du CUDA Toolkit compatible avec CUDA 13.5 et le pilote. À faire dès le début : seule 3.5 en dépend, le reste avance.
+- **1.1** : validation des valeurs AA relevées avant la fusion.
+- **RAM au bureau** : pendant au moins une partie de chaque génération de 5.2 et 5.3, travailler avec les applications de bureau ouvertes, pour que `ram_available_min_mib` mesure l'usage réel. Verdict `office_use` à valider pour les cas limites (entre 2 et 3 Gio).
+- **Admissions limites** : un modèle proche des 20 h projetées ou de la marge de VRAM attend une décision ; on n'en lance pas d'autre à sa place sans accord.
+- **6.1** : validation avant de republier la page publique et de publier la release.
+
+Chaque attente se signale par notification. Le run avance pendant ce temps sur ce qui n'en dépend pas.
+
+## Règles du run
+
+- Chaîne par story : `dev-story` (Sonnet ; Opus pour 3.1 et 3.3) → `second-avis` → `reviewer` (Opus, rebasé avant de juger). Les stories de génération (4.1, 5.2, 5.3) sont conduites par l'orchestrateur : campagne YAML par `dev-story`, revue, fusion, puis lancement.
+- **Générations** : processus détaché (`Start-Process`, journal sous `data/`), une seule à la fois (`machine.lock`), suivie par `status --campaign <c> --watch 60 --notify`. Aucun téléchargement pendant une campagne : modèles et GGUF récupérés avant le lancement.
+- **Checkout figé pendant une génération** : la génération tourne depuis le checkout principal, installé en mode éditable. Tant qu'elle court, interdiction d'y faire `git switch`, `pull` ou une édition : le code chargé et `harness_hash` doivent rester ceux du lancement. Les stories avancent dans des worktrees ; le checkout principal n'est mis à jour qu'entre deux campagnes.
+- **Agents pendant une génération** : au plus 2 en développement, ruff et tests ciblés seulement. La RAM de la machine entière est mesurée, et une suite de tests lourde fausserait la pointe. Consigner au journal tout pic dû à un agent.
+- Suite complète : par la CI de branche, jamais en local pendant le run ; `gh run watch <id> --interval 60`.
+- Fichier d'état hors des PR de story : PR `chore/etat-run` à part. Après `gh pr merge`, vérifier `MERGED`, puis `git log -1` sur `main`.
+- Branches : `feat/llamacpp-<sujet>`, `feat/ram-bureautique`, `bench/<campagne>` (seulement `benchmarks/quality/` et les YAML de campagne), `docs/…`. Fusion par merge commit.
+- Contrat partagé envoyé tôt aux agents de V1 : signature du protocole `Backend` et noms des champs de configuration d'AD-19. Un changement de ces noms passe par l'orchestrateur et touche l'AD dans la même PR.
+- STOP de génération : selon la règle de mémoire de `docs/LANCER-LA-CAMPAGNE.md` et la durée projetée au-delà de 20 h.
+
+## Journal
+
+- 2026-12-09 08:21 · cadrage · décision · AD-19 (marque ‡, une campagne par moteur, version dans le manifeste), REVIEW.md, epics.md et ce fichier écrits · branche docs/cadrage-llamacpp
