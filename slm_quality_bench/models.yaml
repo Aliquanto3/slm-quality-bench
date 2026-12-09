@@ -360,6 +360,7 @@ models:
       - {ref: "ollama show qwen4-ud:35b-a3b-iq2_xxs (tour, Ollama 0.40.21)", date: "2026-12-08", note: "architecture qwen4exp, 56.4B paramètres déclarés dont la table Engram, IQ2_XXS, renderer et parser qwen4, contexte 1048576, capacités completion, tools, thinking"}
       - {ref: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF", date: "2026-12-05", note: "GGUF fractionné en deux fichiers (modèle + table Engram de 11,52 Go) ; fusionné par llama-gguf-split puis créé par ollama create avec RENDERER et PARSER qwen4"}
       - {ref: "décision d'Anaël", date: "2026-12-08", note: "modèle distinct de Qwen4, pas une mesure de Qwen4 lui-même ; campagne qwen4-ud-20261208"}
+    office_use: {fit: false, reason: "RAM de la machine presque pleine : pointe médiane de 30,0 Gio sur 31,1, jusqu'à 30,8 Gio (23,4 Go de poids, table Engram comprise, surtout en RAM)", decided: "2026-12-09"}
   qwen4-ud:35b-a3b-iq1_s:
     name: Qwen4 35B-A3B (Unsloth UD-IQ1_S)
     editor: Alibaba
@@ -373,6 +374,7 @@ models:
       - {ref: "ollama show qwen4-ud:35b-a3b-iq1_s (tour, Ollama 0.40.21)", date: "2026-12-08", note: "architecture qwen4exp, 56.4B paramètres déclarés dont la table Engram, IQ1_S, contexte 1048576, renderer et parser qwen4, capacités completion, tools, thinking (niveaux false, low, medium, high, xhigh, max ; défaut high) ; identique à IQ2_XXS hors quantification"}
       - {ref: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF", date: "2026-12-05", note: "GGUF fractionné en deux fichiers (modèle 9,75 Go + table Engram de 11,52 Go) ; mêmes commandes de fusion et de création que IQ2_XXS"}
       - {ref: "décision d'Anaël", date: "2026-12-08", note: "modèle distinct de Qwen4, version 1 bit ajoutée pour comparaison avec la version 2 bits ; campagne qwen4-ud-20261208"}
+    office_use: {fit: false, reason: "RAM de la machine presque pleine : pointe médiane de 28,6 Gio sur 31,1, jusqu'à 30,7 Gio (21,3 Go de poids, table Engram comprise, surtout en RAM)", decided: "2026-12-09"}
   lfm2.5:24b-a2b-q4_K_M:
     name: LFM 2.5 24B-A2B
     editor: Liquid AI
