@@ -5,7 +5,7 @@
   "entries": [
     {"tag": "gemma4:e4b-it-qat", "index": 5, "status": "measured", "variant": "reasoning"},
     {"tag": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M", "index": 11, "status": "measured", "variant": "reasoning"},
-    {"tag": "gemma4:26b-a4b", "index": 4, "status": "measured", "variant": "reasoning"},
-    {"tag": "inkling-2-mini", "index": 20, "status": "measured", "variant": "reasoning"}
+    {"tag": "gemma4:26b-a4b-it-qat", "index": 4, "status": "measured", "variant": "reasoning"},
+    {"tag": "llamacpp/inkling-2-mini:ud-q4_k_m", "index": 20, "status": "measured", "variant": "reasoning"}
   ]
 }
