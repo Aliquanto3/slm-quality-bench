@@ -312,3 +312,47 @@ Relecture du 2026-12-09 pour toutes les sources citées (fiches Hugging Face, bi
   - Réexaminable avec une carte de plus de VRAM.
 
 **Champs non trouvés :** score AA v5.0.2 de G9v3-3B, Nanbeige4.1-3B, Olala, Ternary Bonsai 2 et 2.5 (relevé 1.1). Français non déclaré pour Gemma 4 26B A4B, G9v3, Nanbeige, Inkling et les Bonsai. Contexte exact d'Inkling (« jusqu'à 1M »). Débit, RAM de pointe et durée sur la tour pour tous les candidats.
+
+## Calibration Ollama contre llama.cpp (story 4.1, 2026-12-09)
+
+Campagne `calib-llamacpp-20261209` : `gemma4:e4b-it-qat`, même blob GGUF (Q4_0) que dans `full-20261018`, rejoué sous llama.cpp mainline b13097 (Ollama 0.40.5 embarque b11669), mêmes 1 600 lignes (deux pistes de 800), température 0 des deux côtés. Rapport : `benchmarks/quality/calib-llamacpp-20261209/`. L'écart mesure le moteur complet (version de llama.cpp, rendu du gabarit par `--jinja` contre le renderer Go d'Ollama, analyse de la réflexion), pas le seul calcul.
+
+**Écart de score, llama.cpp moins Ollama**, en points de pourcentage. Différence appariée par unité, erreur-type groupée (AD-17), IC à 95 % :
+
+| Périmètre | n | llama.cpp | Ollama | Écart | IC à 95 % |
+|---|---|---|---|---|---|
+| Global, deux pistes | 1 472 | 70,6 | 70,0 | +0,6 | [−0,5 ; +1,8] |
+| `think_off` global | 736 | 69,8 | 68,3 | +1,5 | [+0,2 ; +2,9] |
+| `think_on` global | 736 | 71,4 | 71,7 | −0,3 | [−2,2 ; +1,6] |
+| `think_off` abstention | 110 | 93,6 | 92,7 | +0,9 | [−0,9 ; +2,7] |
+| `think_off` extraction | 110 | 78,2 | 77,3 | +0,9 | [−0,9 ; +2,7] |
+| `think_off` instructions | 130 | 66,2 | 63,8 | +2,3 | [−1,7 ; +6,3] |
+| `think_off` RAG | 86 | 55,8 | 54,7 | +1,2 | [−1,1 ; +3,4] |
+| `think_off` raisonnement | 90 | 37,8 | 34,4 | +3,3 | [−2,4 ; +9,1] |
+| `think_off` outils | 130 | 62,3 | 61,5 | +0,8 | [−3,2 ; +4,8] |
+| `think_off` rédaction | 80 | 94,8 | 93,1 | +1,7 | [+0,2 ; +3,2] |
+| `think_on` abstention | 110 | 94,5 | 95,5 | −0,9 | [−2,7 ; +0,9] |
+| `think_on` extraction | 110 | 85,5 | 85,5 | 0,0 | [−5,0 ; +5,0] |
+| `think_on` instructions | 130 | 66,9 | 68,5 | −1,5 | [−6,8 ; +3,7] |
+| `think_on` RAG | 86 | 59,3 | 58,1 | +1,2 | [−6,4 ; +8,7] |
+| `think_on` raisonnement | 90 | 32,2 | 33,3 | −1,1 | [−6,9 ; +4,6] |
+| `think_on` outils | 130 | 64,6 | 63,8 | +0,8 | [−4,2 ; +5,8] |
+| `think_on` rédaction | 80 | 95,4 | 95,8 | −0,3 | [−1,8 ; +1,1] |
+
+Lecture : aucun écart global entre les deux moteurs, à la précision du banc. Seule la piste `think_off` montre un léger avantage de llama.cpp (+1,5 point, IC tout juste au-dessus de zéro), surtout en rédaction ; aucun usage ne s'écarte de plus de quelques points. Les scores llama.cpp sont donc comparables aux scores Ollama ; la note ‡ du rapport cite l'écart global (`slm_quality_bench/calibration_gap.yaml`).
+
+**Débit, durée, mémoire et énergie** (lignes de génération et `memory.jsonl` des deux campagnes) :
+
+| | llama.cpp b13097 | Ollama 0.40.5 |
+|---|---|---|
+| Débit de génération (tokens de complétion / temps d'évaluation) | 56,2 tok/s | 56,2 tok/s |
+| Durée cumulée des 1 600 appels | 5,86 h | 6,22 h |
+| VRAM de pointe | 3 541 Mio | 4 691 Mio |
+| RAM de pointe au-dessus du niveau de départ | 12 207 Mio | 11 705 Mio |
+| Énergie GPU / puissance moyenne | 641 Wh / 109,0 W | 688 Wh / 110,4 W |
+
+Même débit ; llama.cpp prend environ 1,1 Gio de VRAM de moins et finit 6 % plus vite. La RAM de pointe dépend surtout de ce qui tourne à côté sur la tour : à ne pas lire comme un écart de moteur.
+
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 4.1)
+  summary: Refaire la calibration pour le fork OVHcloud (5.3) si ses résultats doivent être comparés finement aux scores Ollama : l'écart ci-dessus vaut pour llama.cpp mainline b13097 et un modèle Gemma 4.
+  evidence: Une seule paire moteur-modèle mesurée ; le rendu du gabarit et l'analyse de la réflexion dépendent du modèle et du build.
