@@ -149,6 +149,10 @@ def test_flux_coupe_avant_done(tmp_path, models):
         (sse(content=["x"], timings=None), "timings"),
         (sse(content=["x"], finish=None), "finish_reason"),
         (sse(content=["x"], finish="content_filter"), "content_filter"),
+        (
+            b'data: {"choices": [{"delta": {}, "finish_reason": ["stop"]}]}\n\n',
+            "finish_reason",
+        ),
         (b'data: {"error": {"message": "boum"}}\n\n', "boum"),
         (b"data: {tronqu\n\n", "illisible"),
         (b"data: [1, 2]\n\n", "pas un objet"),
@@ -168,8 +172,9 @@ def test_flux_coupe_avant_done(tmp_path, models):
     ],
 )
 def test_anomalie_du_flux_est_une_erreur_du_banc(tmp_path, models, stream, message):
-    """Anomalie du serveur ou du protocole : erreur du banc (relance puis arrêt), jamais un
-    refus imputable au modèle qui écrirait une ligne (REVIEW.md, AD-13)."""
+    """Anomalie du serveur ou du protocole : ``BackendUnavailableError``, jamais un refus de
+    l'entrée. Le runner relance un serveur muet (puis arrête sans ligne), et compte un essai à un
+    serveur vivant (ligne ``error`` après ``max_attempts``, retirée des scores : AD-13)."""
     server = FakeLlamaServer()
     server.chats.append(stream)
     with (

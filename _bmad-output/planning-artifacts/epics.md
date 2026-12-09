@@ -107,6 +107,13 @@ Fusion d'`origin/feat/llamacpp-contrat` (491d2fe, story 3.1 revue) sans conflit.
 - Pre-existing, medium, revue : `ollama/client.py` classe encore une erreur ou un fragment illisible dans le flux en `OllamaRequestError` (docstring de `BackendRequestError` dans `common/backend.py` aussi). Hors story ; à trancher pour Ollama (changement de comportement d'une campagne existante).
 - Complexité : aucun constat (fragments accumulés en listes, jointure unique en fin de flux).
 
+##### Passe 2 (2026-12-09, SHA revu 99979dd, CI absente : la CI ne tourne que sur PR vers `main` ; 348 tests ciblés verts en local)
+Fusion d'`origin/main` (story 3.5, docs seules) sans conflit. Correctifs de passe 1 relus avec le runner : un serveur muet mène à `recover()` puis `BackendGoneError` sans ligne (`recover_limit = 1`, compteur remis à zéro par question) ; un serveur vivant compte un essai, borné par `max_attempts` (ligne `error`, score `None` à la correction) ; aucune boucle sans borne. `ValueError` (modèle absent) : relancée par le runner (`ChatFailedError` dont la cause n'est pas `BackendRequestError`), non attrapée par la chauffe ni par `recover()` ; jamais un essai. `tool_calls` → `stop` : conforme à `conversation.py`, qui ne lit que `length` puis `tool_calls`. Job Object refusé : enfant tué et attendu avant que `_launch` écrive le pid, `_stop` du `except` efface le fichier ; handle du job fermé dans `_assign_kill_on_close_job`. AD-19 cohérent avec AD-13 (5xx serveur vivant = essai) et AD-7.
+- Nit, low, revue : `finish_reason` non hachable (liste) levait `TypeError` au lieu de `BackendUnavailableError`. Corrigé (type contrôlé), cas ajouté au test paramétré.
+- Nit, low, revue : la passe 1 et la docstring du test d'anomalies disaient « seul un refus 4xx écrit une ligne » ; un serveur vivant écrit aussi une ligne `error` après `max_attempts` (AD-13, inchangé). Docstring corrigée.
+- Nit, low, revue : `test_job_object_refuse_tue_l_enfant` ne vérifie pas que l'enfant est mort (pas de pid exposé par l'exception). Non corrigé : `popen.wait()` dans le code le garantit.
+- Complexité : aucun constat nouveau.
+
 ### 3.3 Génération sous llama.cpp
 Le runner et `generate` passent par le moteur de la campagne. Ce qu'il faut faire :
 - la fabrique `make_backend` branchée dans `generate` et `precheck` ;

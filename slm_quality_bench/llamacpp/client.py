@@ -652,7 +652,7 @@ class LlamaServerBackend:
                             slot["arguments"].append(arguments)
                     reason = choice.get("finish_reason")
                     if reason is not None:
-                        if reason not in FINISH_REASONS:
+                        if not isinstance(reason, str) or reason not in FINISH_REASONS:
                             raise BackendUnavailableError(
                                 f"{endpoint} : finish_reason inattendu ({reason!r})"
                             )
