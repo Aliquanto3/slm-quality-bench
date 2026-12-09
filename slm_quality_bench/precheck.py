@@ -217,6 +217,10 @@ def run_checks(
     if campaign not in loaded:
         return failures
     campaign_config = loaded[campaign]
+    if not record(
+        "moteur de génération pris en charge", generation.unsupported_backend(campaign_config)
+    ):
+        return failures
     if expected_version is None:
         expected_version = campaign_config.ollama_version
         if expected_version is None:

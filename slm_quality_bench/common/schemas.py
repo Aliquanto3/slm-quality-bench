@@ -25,6 +25,7 @@ from jsonschema_specifications import REGISTRY as _METASCHEMAS
 from referencing import Registry
 from referencing.exceptions import NoSuchResource
 
+BACKENDS = ("ollama", "llamacpp")
 USAGES = ("reasoning", "instructions", "tools", "extraction", "rag", "abstention", "writing")
 TRACKS = ("think_off", "think_on")
 GENERATION_STATUSES = ("ok", "truncated", "context_exceeded", "error")
@@ -86,8 +87,10 @@ _GENERATION_PROPERTIES: dict[str, Any] = {
     "seed": _COUNT,
     "epoch": _COUNT,
     "think": _THINK_VALUE,
-    "backend": {"const": "ollama"},
-    "ollama_version": _NON_EMPTY,
+    # AD-19 : domaines élargis sans changer de version (décision d'Anaël du 2026-12-09) ;
+    # ``ollama_version`` est nul si et seulement si ``backend = llamacpp`` (voir plus bas).
+    "backend": {"enum": list(BACKENDS)},
+    "ollama_version": {"type": ["string", "null"], "minLength": 1},
     "num_ctx": {"type": "integer", "minimum": 1},
     "num_predict": {"type": "integer", "minimum": 1},
     "status": {"enum": list(GENERATION_STATUSES)},
@@ -133,9 +136,21 @@ GENERATION_V1: dict[str, Any] = {
         _GENERATION_PROPERTIES,
         required=[name for name in _GENERATION_PROPERTIES if name != "context_limit"],
     ),
-    "if": {"properties": {"status": {"const": "context_exceeded"}}, "required": ["status"]},
-    "then": {"required": ["context_limit"]},
-    "else": {"not": {"required": ["context_limit"]}},
+    "allOf": [
+        {
+            "if": {
+                "properties": {"status": {"const": "context_exceeded"}},
+                "required": ["status"],
+            },
+            "then": {"required": ["context_limit"]},
+            "else": {"not": {"required": ["context_limit"]}},
+        },
+        {
+            "if": {"properties": {"backend": {"const": "llamacpp"}}, "required": ["backend"]},
+            "then": {"properties": {"ollama_version": {"type": "null"}}},
+            "else": {"properties": {"ollama_version": _NON_EMPTY}},
+        },
+    ],
 }
 
 _MODEL_RESOLVED = _closed(
@@ -195,8 +210,30 @@ MANIFEST_V1: dict[str, Any] = {
                     "harness_hash": _HASH,
                     "judge": {"oneOf": [_JUDGE, {"type": "null"}]},
                     "generation_manifest": {"oneOf": [_HASH, {"type": "null"}]},
-                }
-            ),
+                    # AD-19 : facultatives, émises sous llama.cpp seulement (absentes sous
+                    # Ollama : le blocking d'une campagne Ollama ne change pas).
+                    "backend": {"const": "llamacpp"},
+                    "backend_version": _NON_EMPTY,
+                },
+                required=[
+                    "set",
+                    "generation",
+                    "models_resolved",
+                    "ollama_version",
+                    "machine",
+                    "harness_hash",
+                    "judge",
+                    "generation_manifest",
+                ],
+            )
+            | {
+                "dependentRequired": {
+                    "backend": ["backend_version"],
+                    "backend_version": ["backend"],
+                },
+                "if": {"required": ["backend"]},
+                "then": {"properties": {"ollama_version": {"type": "null"}}},
+            },
             "informative": _closed(
                 {
                     "python": _NON_EMPTY,

@@ -171,3 +171,15 @@ def test_label_outside_public_machines_skips_the_gpu_name_check(ready, monkeypat
     monkeypatch.setenv(manifest.MACHINE_ENV, "poste-de-test")
     assert _checks(ready) == []
     assert not any("--query-gpu=name" in command for command in smi.commands)
+
+
+def test_llamacpp_campaign_is_refused_without_calling_ollama(ready):
+    from .test_generate_command import write_llamacpp_campaign
+
+    write_llamacpp_campaign(ready["config_dir"])
+    failures = run_checks(CAMPAIGN, None, "http://127.0.0.1:11434")
+    assert failures == [
+        "moteur de génération pris en charge : generation.backend: llamacpp pas encore pris en "
+        "charge par generate ni precheck (seul ollama l'est)"
+    ]
+    assert ready["fake"].requests == []

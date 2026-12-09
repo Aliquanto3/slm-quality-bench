@@ -18,48 +18,62 @@ import logging
 import re
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
 
+from ..common.backend import (
+    BackendContextExceededError,
+    BackendError,
+    BackendGoneError,
+    BackendRequestError,
+    BackendUnavailableError,
+    BackendVersionChangedError,
+    ChatResult,
+)
+from ..common.preflight import find_tag, resolve_model
+
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "DEFAULT_BASE_URL",
+    "ChatResult",  # déplacé dans common/backend.py (AD-19), réexporté ici
+    "OllamaClient",
+    "OllamaContextExceededError",
+    "OllamaError",
+    "OllamaGoneError",
+    "OllamaRequestError",
+    "OllamaUnavailableError",
+    "OllamaVersionChangedError",
+    "check_local_base_url",
+    "wait_for_ollama",
+]
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 VERSION_TIMEOUT_S = 10.0
+DEFAULT_WAIT_S = 600.0  # ollama_wait_s par défaut (AD-8, common/config.py)
 
 
-class OllamaError(Exception):
+class OllamaError(BackendError):
     """Erreur du client Ollama."""
 
 
-class OllamaUnavailableError(OllamaError):
+class OllamaUnavailableError(OllamaError, BackendUnavailableError):
     """Le service ne répond pas (connexion refusée, coupure avant ``done``, 5xx)."""
 
 
-class OllamaRequestError(OllamaError):
+class OllamaRequestError(OllamaError, BackendRequestError):
     """Requête refusée ou échouée, service vivant (4xx, erreur ou flux illisible)."""
 
-    def __init__(self, message: str, status_code: int | None = None) -> None:
-        self.status_code = status_code
-        super().__init__(message)
 
-
-class OllamaContextExceededError(OllamaRequestError):
+class OllamaContextExceededError(OllamaRequestError, BackendContextExceededError):
     """Refus 400 d'un prompt plus long que ``num_ctx`` (Ollama 0.40.5 ne tronque plus).
 
     ``prompt_tokens`` et ``context_size`` sont les nombres annoncés par Ollama.
     """
-
-    def __init__(
-        self, message: str, status_code: int | None, prompt_tokens: int, context_size: int
-    ) -> None:
-        self.prompt_tokens = prompt_tokens
-        self.context_size = context_size
-        super().__init__(message, status_code)
 
 
 # « request (18857 tokens) exceeds the available context size (16384 tokens), try increasing it »
@@ -68,33 +82,12 @@ _CONTEXT_REFUSAL = re.compile(
 )
 
 
-class OllamaGoneError(OllamaError):
+class OllamaGoneError(OllamaError, BackendGoneError):
     """Le service est resté absent pendant toute l'attente (``ollama_wait_s``)."""
 
 
-class OllamaVersionChangedError(OllamaError):
+class OllamaVersionChangedError(OllamaError, BackendVersionChangedError):
     """Le service est revenu dans une autre version : la campagne s'arrête (AD-8)."""
-
-
-@dataclass
-class ChatResult:
-    """Réponse agrégée d'un appel ``/api/chat`` en streaming."""
-
-    content: str = ""
-    thinking: str = ""
-    tool_calls: list[dict[str, Any]] = field(default_factory=list)
-    # Fragments du flux comptés par champ : estimations des tokens (issue Ollama #17843).
-    chunks: dict[str, int] = field(
-        default_factory=lambda: {"content": 0, "thinking": 0, "tool_calls": 0}
-    )
-    done_reason: str | None = None
-    prompt_eval_count: int = 0
-    prompt_eval_cached_count: int = 0
-    eval_count: int = 0
-    durations_ns: dict[str, int] = field(
-        default_factory=lambda: {"total": 0, "load": 0, "prompt_eval": 0, "eval": 0}
-    )
-    wall_s: float = 0.0
 
 
 def check_local_base_url(base_url: str) -> str:
@@ -133,7 +126,16 @@ def _error_message(response: httpx2.Response) -> str:
 
 
 class OllamaClient:
-    """Client synchrone de l'API native d'Ollama, sur une URL locale."""
+    """Client synchrone de l'API native d'Ollama, sur une URL locale.
+
+    Satisfait le protocole ``Backend`` (``common/backend.py``, AD-19) par de minces
+    adaptateurs, sans changer une requête : ``resolve_models`` (préflight par ``/api/tags`` et
+    ``/api/show``), ``loaded_models`` (``/api/ps``) et ``recover`` (``wait_for_ollama``, jamais
+    de redémarrage ; nombre de relances non borné, ``recover_limit = None``).
+    """
+
+    name = "ollama"
+    recover_limit: int | None = None
 
     def __init__(
         self,
@@ -142,7 +144,14 @@ class OllamaClient:
         *,
         connect_timeout_s: float = 10.0,
         read_timeout_s: float = 900.0,
+        wait_s: float = DEFAULT_WAIT_S,
+        expected_version: str | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        self.configure_recovery(
+            wait_s=wait_s, expected_version=expected_version, sleep=sleep, clock=clock
+        )
         self.base_url = check_local_base_url(base_url)
         self._http = httpx2.Client(
             base_url=self.base_url,
@@ -157,6 +166,43 @@ class OllamaClient:
 
     def close(self) -> None:
         self._http.close()
+
+    def configure_recovery(
+        self,
+        *,
+        wait_s: float,
+        expected_version: str | None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        """Réglages de ``recover`` : attente bornée (``ollama_wait_s``), version exigée au
+        retour (celle du lancement), horloge et attente (injectées par les tests)."""
+        self.wait_s = wait_s
+        self.expected_version = expected_version
+        self.sleep = sleep
+        self.clock = clock
+
+    def recover(self) -> str:
+        """Attend le retour du service (``wait_for_ollama``, sans redémarrage) ; rend la
+        version. ``OllamaGoneError`` ou ``OllamaVersionChangedError`` sinon."""
+        return wait_for_ollama(
+            self, self.wait_s, self.expected_version, sleep=self.sleep, clock=self.clock
+        )
+
+    def resolve_models(self, models: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        """``models_resolved`` dans l'ordre de la configuration (préflight d'AD-9 par
+        ``/api/tags`` puis ``/api/show`` de chaque modèle) ; ``LaunchError`` au premier refus."""
+        tags = self.tags()
+        resolved = []
+        for model in models:
+            if find_tag(tags, model["tag"]) is None:
+                resolve_model(model, {}, tags)  # lève LaunchError (modèle absent de /api/tags)
+            resolved.append(resolve_model(model, self.show(model["tag"]), tags))
+        return resolved
+
+    def loaded_models(self) -> list[dict[str, Any]]:
+        """Modèles chargés (``/api/ps``)."""
+        return self.ps()
 
     def __enter__(self) -> OllamaClient:
         return self
