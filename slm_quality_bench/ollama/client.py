@@ -18,48 +18,60 @@ import logging
 import re
 import time
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
 from types import TracebackType
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
 
+from ..common.backend import (
+    BackendContextExceededError,
+    BackendError,
+    BackendGoneError,
+    BackendRequestError,
+    BackendUnavailableError,
+    BackendVersionChangedError,
+    ChatResult,
+)
+
 logger = logging.getLogger(__name__)
+
+__all__ = [
+    "DEFAULT_BASE_URL",
+    "ChatResult",  # déplacé dans common/backend.py (AD-19), réexporté ici
+    "OllamaClient",
+    "OllamaContextExceededError",
+    "OllamaError",
+    "OllamaGoneError",
+    "OllamaRequestError",
+    "OllamaUnavailableError",
+    "OllamaVersionChangedError",
+    "check_local_base_url",
+    "wait_for_ollama",
+]
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 VERSION_TIMEOUT_S = 10.0
 
 
-class OllamaError(Exception):
+class OllamaError(BackendError):
     """Erreur du client Ollama."""
 
 
-class OllamaUnavailableError(OllamaError):
+class OllamaUnavailableError(OllamaError, BackendUnavailableError):
     """Le service ne répond pas (connexion refusée, coupure avant ``done``, 5xx)."""
 
 
-class OllamaRequestError(OllamaError):
+class OllamaRequestError(OllamaError, BackendRequestError):
     """Requête refusée ou échouée, service vivant (4xx, erreur ou flux illisible)."""
 
-    def __init__(self, message: str, status_code: int | None = None) -> None:
-        self.status_code = status_code
-        super().__init__(message)
 
-
-class OllamaContextExceededError(OllamaRequestError):
+class OllamaContextExceededError(OllamaRequestError, BackendContextExceededError):
     """Refus 400 d'un prompt plus long que ``num_ctx`` (Ollama 0.40.5 ne tronque plus).
 
     ``prompt_tokens`` et ``context_size`` sont les nombres annoncés par Ollama.
     """
-
-    def __init__(
-        self, message: str, status_code: int | None, prompt_tokens: int, context_size: int
-    ) -> None:
-        self.prompt_tokens = prompt_tokens
-        self.context_size = context_size
-        super().__init__(message, status_code)
 
 
 # « request (18857 tokens) exceeds the available context size (16384 tokens), try increasing it »
@@ -68,33 +80,12 @@ _CONTEXT_REFUSAL = re.compile(
 )
 
 
-class OllamaGoneError(OllamaError):
+class OllamaGoneError(OllamaError, BackendGoneError):
     """Le service est resté absent pendant toute l'attente (``ollama_wait_s``)."""
 
 
-class OllamaVersionChangedError(OllamaError):
+class OllamaVersionChangedError(OllamaError, BackendVersionChangedError):
     """Le service est revenu dans une autre version : la campagne s'arrête (AD-8)."""
-
-
-@dataclass
-class ChatResult:
-    """Réponse agrégée d'un appel ``/api/chat`` en streaming."""
-
-    content: str = ""
-    thinking: str = ""
-    tool_calls: list[dict[str, Any]] = field(default_factory=list)
-    # Fragments du flux comptés par champ : estimations des tokens (issue Ollama #17843).
-    chunks: dict[str, int] = field(
-        default_factory=lambda: {"content": 0, "thinking": 0, "tool_calls": 0}
-    )
-    done_reason: str | None = None
-    prompt_eval_count: int = 0
-    prompt_eval_cached_count: int = 0
-    eval_count: int = 0
-    durations_ns: dict[str, int] = field(
-        default_factory=lambda: {"total": 0, "load": 0, "prompt_eval": 0, "eval": 0}
-    )
-    wall_s: float = 0.0
 
 
 def check_local_base_url(base_url: str) -> str:
