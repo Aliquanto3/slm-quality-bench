@@ -179,3 +179,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 14:49 · 5.2 · second-avis · 1 medium (chiffres de l'arrêt faux : think_on 241 lignes, 132 tronquées) et 1 low (verrou machine), corrigés ; revue Opus non lancée (YAML seul, égalité prouvée par test) · 78a8bd4
 - 2026-12-09 14:49 · 5.2 · CI · verte · 78a8bd4
 - 2026-12-09 14:49 · 5.2 · fusion · PR #69 MERGED (nouveaux-slm-ollama-20261209b) ; checkout principal laissé à 546c51e tant que 4.1 génère · 26b86f2
+- 2026-12-09 14:49 · 3.6 · dev · lancé (Sonnet, worktree, feat/llamacpp-marque), avancée pendant la génération 4.1 ; écart de calibration en source configurable, rempli après 4.1 · —
