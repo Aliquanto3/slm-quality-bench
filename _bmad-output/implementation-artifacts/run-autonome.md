@@ -87,3 +87,8 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 08:52 · 2.1 · CI · verte (qualité, tests Windows) · 549c56d
 - 2026-12-09 08:52 · 2.1 · fusion · PR #60 MERGED · b7f0ea6
 - 2026-12-09 09:14 · run · décision · Anaël : AD-19 validée (qb.generation/1 élargi, chemins dans generation.hash) ; AA en deux colonnes (référence v4.3.2 + dernière version, relevé à chaque campagne), 1.2 réécrite ; Bonsai 2.5 27B écarté ; modèles limites lancés avec arrêt à 20 h ; Inkling en IQ4_NL (la plus fidèle), version plus compressée = autre modèle si trop lourd · —
+- 2026-12-09 09:17 · run · décision · Anaël : valeurs AA v5.0.2 validées (1.1) ; Nanbeige réduit à think_on si think_off non respecté ; Bonsai 2 : question posée sur l'intérêt · —
+- 2026-12-09 09:18 · run · décision · Anaël : Bonsai 2 (2B, 4B, 9B) mesurés sous llama.cpp, après un essai de chargement sous b13097 ; fork PrismML à reposer si l'essai échoue · —
+- 2026-12-09 09:23 · 5.3 · décision · essai de chargement Bonsai 2 2B Q2_0 sous llama-server b13097 réussi (réponse cohérente en français, réflexion séparée) : fork PrismML inutile pour le fichier Q2_0 ; journal sous data/quality_bench/review/essai-bonsai2-20261209 · —
+- 2026-12-09 09:25 · cadrage · fusion · PR #58 MERGED ; PR #59 reciblée sur main · eda2f95
+- 2026-12-09 09:25 · 3.1 · dev · lancé (Opus, worktree, feat/llamacpp-contrat) · —
