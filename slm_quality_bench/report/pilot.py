@@ -66,7 +66,7 @@ class CampaignData:
     grading_status: dict[str, str]
     warmups: tuple[Warmup, ...]
     log_retries: int | None
-    memory: tuple[Mapping[str, Any], ...] = ()  # lignes qb.memory/1 concordantes
+    memory: tuple[Mapping[str, Any], ...] = ()  # lignes qb.memory/1 ou /2 concordantes
 
 
 @dataclass(frozen=True)

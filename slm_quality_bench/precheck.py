@@ -49,15 +49,16 @@ COMMAND = "precheck"
 
 def ram_available_notes(
     campaign: str,
-    read_available: Callable[[], tuple[int | None, int | None]] = memory.read_ram_available,
+    read_available: Callable[[], tuple[int | None, int | None]] | None = None,
 ) -> list[str]:
     """Informations sur la RAM disponible (règle bureautique de 2 Gio à la pointe, story 2.1,
     indépendante du moteur) : mesure instantanée de la machine, puis minimum déjà consigné dans
     ``memory.jsonl`` de la campagne. Un seuil franchi est un avertissement, pas un refus : la
     mesure instantanée dépend des programmes ouverts et la règle porte sur la pointe de la
-    génération. ``read_available`` est injectable (tests)."""
+    génération. ``read_available`` est injectable (tests) ; ``None`` :
+    ``memory.read_ram_available``, résolu à l'appel (remplaçable par ``monkeypatch``)."""
     notes = []
-    _, now = read_available()
+    _, now = (read_available or memory.read_ram_available)()
     if now is None:
         notes.append("RAM disponible : mesure indisponible sur ce système")
     else:

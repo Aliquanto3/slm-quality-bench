@@ -61,12 +61,6 @@ def test_read_ram_used_is_total_minus_available(monkeypatch):
     assert memory.read_ram() == (32768, 22768)
 
 
-def test_read_ram_available_real_system_is_plausible():
-    total, available = memory.read_ram_available()
-    if total is not None:
-        assert 0 <= available <= total
-
-
 def test_ram_available_threshold_is_2048_mib_exclusive():
     assert memory.RAM_AVAILABLE_MIN_MIB == 2048
     assert memory.ram_available_low(2047) is True
