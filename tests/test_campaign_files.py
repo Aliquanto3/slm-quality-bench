@@ -353,6 +353,12 @@ MINICPM5 = "minicpm5-20261205"
 MINICPM5_TAG = "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M"
 QWEN4_UD = "qwen4-ud-20261208"
 QWEN4_UD_TAGS = ["qwen4-ud:35b-a3b-iq2_xxs", "qwen4-ud:35b-a3b-iq1_s"]
+NOUVEAUX_SLM = "nouveaux-slm-ollama-20261209"
+NOUVEAUX_SLM_TAGS = [
+    "hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M",
+    "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+    "gemma4:26b-a4b-it-qat",
+]
 
 
 def _without_models(campaign):
@@ -494,6 +500,32 @@ def test_qwen4_ud_campaign_shares_the_minicpm5_settings_with_two_models():
         assert model["tracks"] == ["think_off", "think_on"]
         assert (model["think_off"], model["think_on"]) == (False, True)  # à confirmer par precheck
         assert model["num_ctx_max"] == 32768
+
+
+def test_nouveaux_slm_campaign_shares_the_minicpm5_settings_with_three_models():
+    new = config.load_campaign(paths.campaign_config_path(NOUVEAUX_SLM))
+    minicpm5 = config.load_campaign(paths.campaign_config_path(MINICPM5))
+    assert new.campaign == NOUVEAUX_SLM
+    assert new.set_id == minicpm5.set_id == "set-v3"
+    assert new.grading == minicpm5.grading
+    assert new.gpu_check == minicpm5.gpu_check
+    assert new.ollama_version == minicpm5.ollama_version == "0.40.21"
+    assert _without_models(new) == _without_models(minicpm5)
+    # generation.hash ne diffère que par la liste des modèles : avec celle de minicpm5, il égale
+    # celui de la référence.
+    same_models = {**new.generation, "models": minicpm5.generation["models"]}
+    assert config.sha256_hex(same_models) == minicpm5.generation_hash
+    assert new.generation_hash != minicpm5.generation_hash
+    g9, nanbeige, gemma = new.generation["models"]
+    assert [m["tag"] for m in (g9, nanbeige, gemma)] == NOUVEAUX_SLM_TAGS
+    for model in (g9, gemma):
+        assert model["tracks"] == ["think_off", "think_on"]
+        assert (model["think_off"], model["think_on"]) == (False, True)
+    # Nanbeige : pas de capacité thinking au registre, donc think null et piste think_off seule.
+    assert nanbeige["tracks"] == ["think_off"]
+    assert (nanbeige["think_off"], nanbeige["think_on"]) == (None, None)
+    assert (g9["family"], nanbeige["family"], gemma["family"]) == ("g9v3", "nanbeige", "gemma")
+    assert all(m["num_ctx_max"] == 32768 for m in new.generation["models"])
 
 
 def test_replay_campaign_is_removed_and_bonsai2_is_out_of_scope():

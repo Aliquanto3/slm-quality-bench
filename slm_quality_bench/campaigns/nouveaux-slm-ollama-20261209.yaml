@@ -1,0 +1,47 @@
+# Campagne nouveaux-slm-ollama-20261209 : admission des trois candidats Ollama retenus en story 5.1
+# (docs/deferred-work.md, « Candidats vérifiés le 2026-12-09 »), sur set-v3. Mêmes réglages de
+# génération que minicpm5-20261205 (set, K = 1, plafonds, paliers, contrôle du GPU, juge, version
+# d'Ollama) ; seule la liste des modèles diffère, donc aussi generation.hash. Ordre : du plus court
+# au plus long projeté.
+# Bonsai 2.5 27B écarté (décision d'Anaël du 2026-12-09) : pas d'essai de chargement sous Ollama.
+# Modèles limites lancés avec l'arrêt automatique au-delà de 20 h projetées (STOP si les premières
+# lignes projettent plus ; fichier STOP dans campaigns\nouveaux-slm-ollama-20261209\).
+# 1. G9v3-3B (AI9Stars) : `hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M`, 1,90 Go, dense ~3B,
+#    Apache 2.0, français non déclaré. Capacité thinking déduite du gabarit (enable_thinking) :
+#    deux pistes think_off / think_on, à confirmer par precheck (/api/show).
+# 2. Nanbeige4.1-3B : `hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M`, 2,44 Go, dense 3,9B,
+#    Apache 2.0. Modèle qui raisonne toujours, sans enable_thinking dans son gabarit : la capacité
+#    « thinking » a été retirée du registre en 5.1. Or precheck (common/preflight.py) lit /api/show :
+#    sans « thinking » déclaré, la piste think_on est REFUSÉE et think doit valoir null. Donc la
+#    piste think_on seule n'est pas faisable sans cette capacité. Écrit ici : think_off seule avec
+#    think null (aucun paramètre think envoyé, comme K2 Horizon et Bolt), le modèle raisonnant de
+#    lui-même dans sa réponse ; plafond 4 096 : troncature probable (fiche : 131 072 jetons de
+#    sortie recommandés). Si /api/show déclare « thinking » (precheck le dira), passer à
+#    tracks: [think_on], think_off: null, think_on: true par une PR AVANT le premier generate
+#    (décision d'Anaël du 2026-12-09 : à défaut de think_off respecté, la seule piste think_on).
+# 3. Gemma 4 26B A4B QAT : `gemma4:26b-a4b-it-qat`, 16 Go, MoE 25,2B dont 3,8B actifs, Apache 2.0,
+#    capacités thinking et tools d'après la bibliothèque d'Ollama (à confirmer par precheck).
+#    Admission limite sur la durée (très verbeux) : arrêt automatique au-delà de 20 h projetées.
+# Durées : ESTIMATIONS à mesurer par status sur les premières lignes. Prérequis :
+# `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"` ; `ollama pull` de chaque tag ; `precheck --campaign
+# nouveaux-slm-ollama-20261209` avant `generate`, dans un terminal à part (generate détaché).
+# CONTRÔLE après les premières lignes de chaque piste (comptes seulement) : médianes de
+# tokens.thinking_est, tokens.answer_est et tokens.completion ; STOP si answer_est est nul sur
+# plusieurs lignes, si think_off raisonne autant que think_on, ou si think_on ne raisonne pas.
+set: set-v3
+ollama_version: "0.40.21"
+generation:
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  # Valeurs think à confirmer par `precheck` (/api/show). num_ctx_max : 32768, palier le plus haut.
+  models:
+    - {tag: "hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M", family: g9v3, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
+    - {tag: "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M", family: nanbeige, tracks: [think_off], think_off: null, think_on: null, num_ctx_max: 32768}
+    - {tag: "gemma4:26b-a4b-it-qat", family: gemma, tracks: [think_off, think_on], think_off: false, think_on: true, num_ctx_max: 32768}
+grading:
+  judge: opus
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom, la règle de
+# mémoire à vide continue de s'appliquer.
+gpu_check:
+  allowed_processes: [Overwolf.exe]
