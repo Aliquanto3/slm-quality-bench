@@ -537,6 +537,17 @@ models:
     sources:
       - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit), d'où thinking non retenu (champ think d'Ollama non confirmé) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show ; vérifié le 2026-12-09 sous Ollama 0.40.21 : ollama show déclare thinking, think: true sépare la réflexion, think: false ne la coupe pas (balises <think> dans la réponse), d'où la seule piste think_on"}
       - {ref: "https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF", date: "2026-12-09", note: "Q4_K_M de 2,44 Go"}
+  llamacpp/gemma4-e4b-it-qat:q4_0:
+    name: Gemma 4 E4B (QAT, llama.cpp)
+    editor: Google
+    family: gemma
+    moe: false
+    params_total_b: 8.0
+    params_active_b: 4.0
+    context_length: 131072
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "gemma4:e4b-it-qat", date: "2026-12-09", note: "story 4.1, calibration Ollama contre llama.cpp : MÊMES poids que gemma4:e4b-it-qat (blob Ollama sha256 e8b6a059..., 5,15 Go, texte seul : projecteur vision écarté) ; champs recopiés de l'entrée gemma4:e4b-it-qat, hors vision et audio ; quantification Q4_0 supposée (QAT), à lire par /props"}
   llamacpp/inkling-2-mini:iq4_nl:
     name: Inkling 2 Mini (IQ4_NL)
     editor: Thinking Machines Lab

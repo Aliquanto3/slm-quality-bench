@@ -1,0 +1,49 @@
+# Campagne calib-llamacpp-20261209 (story 4.1) : calibration Ollama contre llama.cpp. Rejoue
+# gemma4:e4b-it-qat de full-20261018 (même jeu set-v3, K = 1, plafonds, paliers, pistes think_off et
+# think_on, juge) sous llama-server amont b13097, avec LES MÊMES POIDS que sous Ollama (blob du
+# tag gemma4:e4b-it-qat, sha256 e8b6a059..., 5,15 Go ; le second FROM du modelfile, sha256-c6398448...,
+# est le projecteur vision, inutile en texte). L'écart mesuré vient donc du moteur, pas des poids.
+# Référence : slm_quality_bench/campaigns/full-20261018.yaml (Ollama 0.40.5).
+# ÉCHANTILLONNAGE (AD-19 : explicite, relevé d'Ollama). `ollama show gemma4:e4b-it-qat` (Ollama 0.40.21,
+# 2026-12-09) : paramètres du modèle temperature 1, top_k 64, top_p 0.95 (renderer gemma4-small,
+# parser gemma4). Le banc fixe temperature 0 et la graine dans chaque requête Ollama (ollama/client.py) ;
+# llamacpp/client.py envoie de même temperature 0 : la temperature du modèle ne joue pas. top_k 64 et
+# top_p 0.95 viennent des paramètres du modèle. Défauts d'Ollama (api/types.go, tags v0.40.5 et v0.40.21)
+# pour le reste : RepeatLastN 64, RepeatPenalty 1.0, MinP absent (0). Depuis 0.40.21, Ollama ne
+# fait plus tourner un moteur Go à part : llm/llama_server.go lance llama-server et lui transmet
+# top_k, top_p, min_p, repeat_penalty et repeat_last_n de la requête (RepeatLastN -1 devient num_ctx) ;
+# la pénalité est donc réellement appliquée, mais sa valeur par défaut est 1.0 (neutre) : repeat_penalty
+# 1.0 ici (et non le 1.1 de la vieille documentation). repeat_last_n 64 est inerte à 1.0.
+# Réserve : full-20261018 a tourné sous Ollama 0.40.5 (moteur d'alors, non relu) ; les défauts d'API
+# y sont identiques (TopK 40, RepeatLastN 64, RepeatPenalty 1.0), seul le moteur d'échantillonnage peut différer.
+# RÉFLEXION : sous llama.cpp, think vaut booléen ou null ; le client le transmet par
+# chat_template_kwargs {"enable_thinking": <bool>} (llamacpp/client.py). false = think_off, true = think_on.
+set: set-v3
+generation:
+  backend: llamacpp
+  # Build amont b13097 (docs/LANCER-LLAMACPP.md) : version attendue "mainline-b13097" (/props build_info
+  # b13097-99cb21352). -lv 4 : couches sur le GPU lisibles par precheck (docs/LANCER-LA-CAMPAGNE.md).
+  llamacpp:
+    binary: "C:\\tools\\llama-b13097\\llama-server.exe"
+    fork: mainline
+    build: b13097
+    ngl: 99
+    wait_s: 600
+    extra_args: ["-lv", "4"]
+    sampling: {top_k: 64, top_p: 0.95, min_p: 0.0, repeat_penalty: 1.0, repeat_last_n: 64}
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  models:
+    - tag: "llamacpp/gemma4-e4b-it-qat:q4_0"
+      family: gemma
+      tracks: [think_off, think_on]
+      think_off: false
+      think_on: true
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\.ollama\\models\\blobs\\sha256-e8b6a059ba86947a44ace84d6e5679795bc41862c25c30513142588f0e9dba1d"
+      gguf_sha256: "e8b6a059ba86947a44ace84d6e5679795bc41862c25c30513142588f0e9dba1d"
+grading:
+  judge: opus
+gpu_check:
+  allowed_processes: [Overwolf.exe]
