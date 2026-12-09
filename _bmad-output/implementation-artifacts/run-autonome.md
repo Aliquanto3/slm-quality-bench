@@ -169,3 +169,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 11:55 · run · décision · vagues numérotées V0 à V6 sur tout le run (le script avancement-run du kit 0.24.0 écrase les vagues de même nom d'un sprint à l'autre) ; correction du kit dans une session dédiée · —
 - 2026-12-09 12:03 · 4.1 · CI · verte · 09dd983
 - 2026-12-09 12:03 · 4.1 · fusion · PR #68 MERGED (YAML ; génération après 5.2 et essai de chargement) · 546c51e
+- 2026-12-09 14:35 · 5.2 · décision · Anaël : arrêt et scission. G9v3 think_on tourne en boucle (~180 tronquées sur ~230, ~6 h restantes pour un score très bas) ; aucun moyen de sauter une piste dans une campagne commencée (pistes dans le manifeste bloquant) ; STOP posé, G9v3 reste dans la campagne d'origine (rapport --partial), Nanbeige et Gemma 4 26B dans nouveaux-slm-ollama-20261209b · —
+- 2026-12-09 14:35 · 5.2 · dev · lancé (Sonnet, worktree, bench/nouveaux-slm-ollama-20261209b) · —
