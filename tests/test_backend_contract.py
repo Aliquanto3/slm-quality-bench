@@ -25,7 +25,8 @@ from slm_quality_bench.common.manifest import (
     ensure_manifest,
 )
 from slm_quality_bench.common.schemas import SchemaValidationError, validate
-from slm_quality_bench.generation.backend import BackendNotAvailableError, make_backend
+from slm_quality_bench.generation.backend import make_backend
+from slm_quality_bench.llamacpp.client import LlamaServerBackend
 from slm_quality_bench.ollama import client as ollama
 
 from .factories import generation_record, manifest
@@ -410,11 +411,23 @@ def test_make_backend_builds_ollama_client_for_an_ollama_campaign():
         client.close()
 
 
-def test_make_backend_refuses_llamacpp_until_its_client_exists(tmp_path):
+def test_make_backend_builds_llama_server_backend_for_a_llamacpp_campaign(tmp_path):
     test_llamacpp_campaign_file_loads(tmp_path)
     config = load_campaign(tmp_path / "olala-20261210.yaml")
-    with pytest.raises(BackendNotAvailableError, match="moteur llamacpp non disponible"):
-        make_backend(config)
+    launched = []
+    client = make_backend(
+        config,
+        llamacpp_options={"process_factory": lambda argv, log: launched.append(argv)},
+    )
+    try:
+        assert isinstance(client, LlamaServerBackend)
+        assert (client.name, client.recover_limit) == ("llamacpp", 1)
+        assert client.expected_version == "ovh-b13097"
+        assert client.campaign_dir.name == "olala-20261210"
+        assert client.loaded_models() == []  # rien lancé à la construction
+        assert launched == []
+    finally:
+        client.close()
 
 
 @pytest.mark.parametrize(

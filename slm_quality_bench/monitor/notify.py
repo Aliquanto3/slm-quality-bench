@@ -158,7 +158,7 @@ class Transitions:
         if warnings > previous["log"]["ollama_unresponsive_warnings"]:
             out.append(
                 (
-                    f"{campaign} : Ollama ne répond plus",
+                    f"{campaign} : le moteur ne répond plus",
                     f"{warnings} avertissement(s) au journal.",
                 )
             )

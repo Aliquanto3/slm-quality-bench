@@ -130,6 +130,15 @@ Fichiers : `generation/runner.py`, `generation/commands.py`, lecteurs.
 - Given une campagne Ollama, When `generate` tourne, Then les lignes sont identiques à celles d'avant la story (test existant `test_generate_command.py`).
 - Given un fichier `llamacpp.pid` qui désigne un `llama-server` vivant (processus simulé), When `generate` démarre, Then il est arrêté et journalisé avant tout lancement.
 
+#### Livraison (story 3.3, 2026-12-09, status: review)
+Tests : `tests/test_generate_llamacpp.py` (critères ci-dessus, `STOP`, version, binaire absent, pid repris par un autre programme, `precheck`). Choix et écarts :
+- `make_backend` prend `ollama_factory` (point d'injection `make_client` des tests Ollama gardé) et `llamacpp_options` (frontières de `LlamaServerBackend`, `commands.LLAMACPP_OPTIONS` dans les tests) ; `configure_recovery` reste appelé avec la version servie.
+- Sous llama.cpp, la version de campagne est `<fork>-<build>` (contrôlée par `/props` à chaque lancement, préflight compris) ; binaire absent : code 2.
+- Fichier pid : arrêt seulement si le pid désigne un `llama-server` (nom de `tasklist`/`ps` comparé à `llama-server` ou au nom du binaire configuré) ; sinon fichier effacé sans rien arrêter. Échec de l'arrêt : code 1, fichier gardé.
+- `precheck` sous llama.cpp prend `machine.lock` le temps des contrôles (refus si une génération tourne) et écrit les journaux `llamacpp-<n>.log` des serveurs du préflight ; sous Ollama, inchangé (n'écrit rien).
+- Message du runner « le moteur ne répond plus » ; `status`, `notify` et le rapport du pilote comptent aussi l'ancien libellé. Clés `ollama_unresponsive*` de `qb.status/1` gardées. Historique de `status` rangé par moteur et version (`engine_label`).
+- Reports : à 3.4, contrôle de rejeu de `precheck` comparé au moteur (il ne compare que `ollama_version`, nul des deux côtés sous llama.cpp), affichage du moteur dans `status` ; `llamacpp-<n>.log` renuméroté à chaque processus (une reprise réécrit les journaux de la précédente) ; à 3.6, `backend` dans `campaigns[]` de `release.py` (qui tolère déjà `ollama_version` nul).
+
 ### 3.4 `precheck` et `status` sous llama.cpp
 Pour llama.cpp, `precheck` lit les capacités dans `/props` et les couches sur le GPU dans le journal du serveur. Il mesure aussi le débit et la durée projetée au regard du plafond de 20 h, et la RAM disponible (2.1). `status` affiche le moteur, sa version et le serveur actif. Fichiers : `precheck.py`, `monitor/`.
 - Given une campagne llama.cpp, un faux serveur et une fixture de journal de serveur écrite à la main, When `precheck` tourne, Then il affiche les capacités, `context_length`, les couches sur le GPU, le débit et la durée projetée, et signale « STOP » au-delà de 20 h.

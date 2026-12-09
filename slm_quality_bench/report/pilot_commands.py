@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..common import config, paths
+from ..common.backend import UNRESPONSIVE_MESSAGE, is_unresponsive_warning
 from ..common.canonical import pretty_bytes, sha256_bytes, sha256_hex
 from ..common.jsonl import JsonlReadError, read_jsonl
 from ..common.logs import setup_logging
@@ -47,7 +48,9 @@ if TYPE_CHECKING:  # import tardif à l'exécution : numpy, scipy et statsmodels
 logger = logging.getLogger(__name__)
 
 COMMAND = "pilot"
-RETRY_MESSAGE = "Ollama ne répond plus"
+# Avertissement de reprise du runner ; l'ancien libellé (« Ollama ne répond plus ») est compté
+# aussi, pour les journaux des campagnes d'avant AD-19.
+RETRY_MESSAGE = UNRESPONSIVE_MESSAGE
 
 
 # -- Lecture --------------------------------------------------------------------------------
@@ -97,7 +100,7 @@ def _retries_in_log(campaign: str) -> int | None:
     if not path.exists():
         return None
     with open(path, encoding="utf-8", errors="replace") as handle:
-        return sum(1 for line in handle if RETRY_MESSAGE in line)
+        return sum(1 for line in handle if is_unresponsive_warning(line))
 
 
 def campaign_data(inputs: CampaignInputs) -> CampaignData:

@@ -1476,13 +1476,3 @@ def write_llamacpp_campaign(config_dir):
     _write_campaign(
         config_dir, models=[LLAMACPP_MODEL], backend="llamacpp", llamacpp=LLAMACPP_BLOCK
     )
-
-
-def test_llamacpp_campaign_is_refused_before_any_call(env, capsys):
-    """Tant que le client llama-server n'est pas branché, generate refuse (code 2) sans
-    interroger Ollama ni rien écrire."""
-    write_llamacpp_campaign(env["config_dir"])
-    assert _run() == 2
-    assert "generation.backend: llamacpp pas encore pris en charge" in capsys.readouterr().err
-    assert env["fake"].requests == []
-    assert not paths.generation_path(CAMPAIGN).exists()

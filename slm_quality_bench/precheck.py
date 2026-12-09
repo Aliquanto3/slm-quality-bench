@@ -2,9 +2,13 @@
 contrôles d'avant campagne en lecture seule, pour ne pas découvrir après des heures de
 génération qu'une étape suivante (correction, rapport du pilote) sera refusée.
 
-Elle n'écrit rien (ni verrou, ni journal, ni manifeste), n'enchaîne aucune phase et ne lance
-aucun modèle : elle interroge Ollama (``/api/version``, ``/api/tags``, ``/api/show``, ``/api/ps``)
-et ``nvidia-smi``. Contrôles, tous exécutés (les refus sont listés ensemble) :
+Sous Ollama, elle n'écrit rien (ni verrou, ni journal, ni manifeste), n'enchaîne aucune phase
+et ne lance aucun modèle : elle interroge Ollama (``/api/version``, ``/api/tags``,
+``/api/show``, ``/api/ps``) et ``nvidia-smi``. Sous llama.cpp (AD-19), le préflight lance
+brièvement chaque modèle (``/props``) : ``machine.lock`` est alors détenu le temps des contrôles
+(refus si une génération tourne), un ``llama-server`` resté vivant de la campagne
+(``llamacpp.pid``) est arrêté et journalisé avant tout lancement, et les journaux
+``llamacpp-<n>.log`` des serveurs restent sous ``campaigns/<c>/``. Contrôles, tous exécutés (les refus sont listés ensemble) :
 
 1. racine des données (``QUALITY_BENCH_DATA`` si défini, sinon ``data/quality_bench`` du
    dépôt) existante ;
@@ -13,7 +17,8 @@ et ``nvidia-smi``. Contrôles, tous exécutés (les refus sont listés ensemble)
 4. données NLTK de la correction (``fetch-nltk``) ;
 5. fichiers de Frugal AI Workbench lus par ``pilot`` (ancien banc, catalogue) lisibles ;
 6. Ollama joignable, en version attendue (``ollama_version`` du YAML de campagne, ou
-   ``--ollama-version``) ; préflight des modèles de la campagne ;
+   ``--ollama-version``), ou binaire de ``llama-server`` présent (version contrôlée à chaque
+   lancement) ; préflight des modèles de la campagne ;
 7. GPU libre (``nvidia-smi``, AD-13) ;
 8. libellé public de la machine (``$QUALITY_BENCH_MACHINE``) cohérent avec le GPU lu par
    ``nvidia-smi --query-gpu=name`` (libellé hors de ``PUBLIC_MACHINES`` : contrôle sauté) ;
@@ -30,14 +35,17 @@ import argparse
 import logging
 import os
 from collections.abc import Callable
+from contextlib import ExitStack
 
 from .common import config, gpu, manifest, memory, paths
+from .common.backend import Backend, BackendError
 from .common.jsonl import JsonlReadError, iter_jsonl
+from .common.locks import FileLock, LockBusyError
 from .common.logs import setup_logging
 from .generation import commands as generation
 from .generation.preflight import LaunchError, check_launch
 from .generation.runner import SetError, build_plan
-from .ollama.client import DEFAULT_BASE_URL, OllamaError, check_local_base_url
+from .ollama.client import DEFAULT_BASE_URL, check_local_base_url
 from .report.release import PUBLIC_MACHINES
 
 logger = logging.getLogger(__name__)
@@ -172,7 +180,7 @@ def run_checks(
             LaunchError,
             SetError,
             generation.GenerateError,
-            OllamaError,
+            BackendError,
             OSError,
         ) as exc:
             return record(label, str(exc))
@@ -217,11 +225,10 @@ def run_checks(
     if campaign not in loaded:
         return failures
     campaign_config = loaded[campaign]
-    if not record(
-        "moteur de génération pris en charge", generation.unsupported_backend(campaign_config)
-    ):
-        return failures
-    if expected_version is None:
+    llamacpp = campaign_config.generation.get("backend") == config.BACKEND_LLAMACPP
+    if llamacpp:
+        expected_version = ""  # ollama_version et --ollama-version : sans objet sous llama.cpp
+    elif expected_version is None:
         expected_version = campaign_config.ollama_version
         if expected_version is None:
             logger.warning(
@@ -242,8 +249,36 @@ def run_checks(
             len(plan["think_on"]),
         )
 
-    client = generation.make_client(base_url)
-    try:
+    with ExitStack() as stack:
+        if llamacpp:
+            # Le préflight lance des serveurs : une seule génération à la fois sur la machine.
+            try:
+                stack.enter_context(FileLock(paths.machine_lock_path()))
+            except (LockBusyError, OSError) as exc:
+                record("machine libre (machine.lock)", f"{exc} : génération en cours ?")
+                return failures
+
+            def leftover_check() -> str | None:
+                generation.stop_leftover_server(campaign_config)  # journalisé s'il y en avait un
+                return None
+
+            if not guarded("aucun llama-server resté vivant (llamacpp.pid)", leftover_check):
+                return failures
+        client = generation.open_backend(campaign_config, base_url)
+        stack.callback(client.close)
+        _engine_checks(client, campaign_config, plan, expected_version, guarded)
+    return failures
+
+
+def _engine_checks(
+    client: Backend,
+    campaign_config: config.CampaignConfig,
+    plan: dict,
+    expected_version: str | None,
+    guarded: Callable[[str, Callable[[], str | None]], bool],
+) -> None:
+    """Moteur joignable (ou binaire présent), préflight des modèles et GPU libre."""
+    if client.name == config.BACKEND_OLLAMA:
 
         def ollama_check() -> str | None:
             version = client.version()
@@ -254,22 +289,30 @@ def run_checks(
                 )
             return None
 
-        def models_check() -> str | None:
-            resolved = generation.preflight(client, campaign_config.generation["models"])
-            if plan:
-                check_launch(resolved, plan)
+        label, engine_check = "Ollama joignable, version attendue", ollama_check
+    else:
+
+        def llamacpp_check() -> str | None:
+            generation.engine_version(client, campaign_config)
             return None
 
-        def gpu_check() -> str | None:
-            generation.check_gpu_free(client, campaign_config.gpu_check)
-            return None
+        label, engine_check = "llama-server présent (version contrôlée au lancement)", (
+            llamacpp_check
+        )
 
-        if guarded("Ollama joignable, version attendue", ollama_check):
-            guarded("modèles installés et pistes (préflight)", models_check)
-            guarded("GPU libre (nvidia-smi)", gpu_check)
-    finally:
-        client.close()
-    return failures
+    def models_check() -> str | None:
+        resolved = generation.preflight(client, campaign_config.generation["models"])
+        if plan:
+            check_launch(resolved, plan)
+        return None
+
+    def gpu_check() -> str | None:
+        generation.check_gpu_free(client, campaign_config.gpu_check)
+        return None
+
+    if guarded(label, engine_check):
+        guarded("modèles installés et pistes (préflight)", models_check)
+        guarded("GPU libre (nvidia-smi)", gpu_check)
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
@@ -321,7 +364,7 @@ def _run(args: argparse.Namespace) -> int:
 
 PRECHECK = (
     COMMAND,
-    "Contrôles d'avant campagne en lecture seule (données, NLTK, jeu, Ollama, GPU) ; n'écrit rien",
+    "Contrôles d'avant campagne (données, NLTK, jeu, moteur, GPU) ; sous Ollama, n'écrit rien",
     _configure,
     _run,
 )

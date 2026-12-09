@@ -17,6 +17,7 @@ protocole ``Backend`` (``common/backend.py``) : ``name = "llamacpp"``, ``recover
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -83,6 +84,97 @@ def free_port(host: str = "127.0.0.1") -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind((host, 0))
         return int(sock.getsockname()[1])
+
+
+# Commandes des processus du système (``tasklist``/``taskkill`` sous Windows, ``ps``/``kill``
+# ailleurs) : frontière remplacée par les tests, qui simulent le processus resté vivant.
+RUN: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+SERVER_NAME = "llama-server"
+
+
+def _run_system(command: list[str]) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return RUN(  # noqa: S603 (commande fixe, sans shell)
+            command,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=STOP_TIMEOUT_S,
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+
+
+def process_name(pid: int) -> str | None:
+    """Nom de programme du processus ``pid`` ; ``None`` s'il n'existe pas ou si la commande
+    échoue."""
+    windows = sys.platform == "win32"
+    command = (
+        ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]
+        if windows
+        else ["ps", "-p", str(pid), "-o", "comm="]
+    )
+    result = _run_system(command)
+    if result is None or result.returncode != 0:
+        return None
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if not windows:
+            return os.path.basename(line)
+        fields = next(csv.reader([line]), [])
+        if len(fields) >= 2 and fields[1].strip() == str(pid):
+            return fields[0]
+    return None
+
+
+def _is_server(name: str, binary: str) -> bool:
+    stem = Path(name.replace("\\", "/")).name.lower().removesuffix(".exe")
+    expected = Path(str(binary).replace("\\", "/")).name.lower().removesuffix(".exe")
+    return stem in {SERVER_NAME, expected}
+
+
+def kill_process(pid: int) -> None:
+    """Arrête le processus ``pid`` (arbre compris sous Windows) ; ``BackendUnavailableError``
+    si la commande échoue."""
+    command = (
+        ["taskkill", "/PID", str(pid), "/T", "/F"]
+        if sys.platform == "win32"
+        else ["kill", "-KILL", str(pid)]
+    )
+    result = _run_system(command)
+    if result is None or result.returncode != 0:
+        detail = "" if result is None else (result.stderr or result.stdout or "").strip()
+        raise BackendUnavailableError(
+            f"llama-server resté vivant (pid {pid}) : arrêt impossible ({detail or 'échec'})"
+        )
+
+
+def stop_stale_server(campaign_dir: Path, binary: str) -> str | None:
+    """Au lancement de ``generate`` ou ``precheck``, ``machine.lock`` détenu (AD-19) : arrête le
+    ``llama-server`` vivant que désigne ``campaigns/<c>/llamacpp.pid`` (laissé par un banc tué
+    sans ``finally``) et efface le fichier. Rend le message à journaliser, ``None`` sans
+    fichier. Un pid repris par un autre programme n'est jamais arrêté."""
+    path = Path(campaign_dir) / PID_FILE
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    try:
+        pid = int(text)
+    except ValueError:
+        path.unlink(missing_ok=True)
+        return f"fichier {PID_FILE} illisible ({text[:20]!r}) effacé, rien d'arrêté"
+    name = process_name(pid)
+    if name is None or not _is_server(name, binary):
+        path.unlink(missing_ok=True)
+        found = "aucun processus" if name is None else name
+        return f"fichier {PID_FILE} périmé (pid {pid} : {found}) effacé, rien d'arrêté"
+    kill_process(pid)
+    path.unlink(missing_ok=True)
+    return f"llama-server resté vivant ({name}, pid {pid}) arrêté avant tout lancement"
 
 
 class _JobProcess:

@@ -111,7 +111,7 @@ class FakeLlamaServer:
         self.build_info = build_info
         self.props_response: httpx2.Response | None = None  # remplace /props si donné
         self.loading_503 = 0  # nombre de /health à répondre 503 avant le premier 200
-        self.chats: list[bytes | httpx2.Response] = []
+        self.chats: list[Any] = []  # bytes SSE, httpx2.Response ou scénario appelable
         self.requests: list[tuple[str, str, Any]] = []
         self.processes: list[FakeProcess] = []
         self.model_path: str | None = None  # surcharge de /props.model_path
@@ -171,12 +171,29 @@ class FakeLlamaServer:
             )
         if path == "/v1/chat/completions":
             reply = self.chats.pop(0)
+            if callable(reply):  # scénario (mort du serveur...) : rend la réponse ou lève
+                reply = reply(self, request)
             if isinstance(reply, httpx2.Response):
                 return reply
             return httpx2.Response(
                 200, content=reply, headers={"content-type": "text/event-stream"}
             )
         return httpx2.Response(404, json={"error": {"message": "inconnu", "code": 404}})
+
+    def die_after(self, reply: bytes) -> Any:
+        """Réponse de chat complète, puis mort du serveur (pour l'appel suivant)."""
+
+        def scenario(server: FakeLlamaServer, request: httpx2.Request) -> bytes:
+            server.processes[-1].die()
+            return reply
+
+        return scenario
+
+    @staticmethod
+    def die_now(server: FakeLlamaServer, request: httpx2.Request) -> bytes:
+        """Mort du serveur pendant la requête : connexion coupée."""
+        server.processes[-1].die()
+        raise httpx2.ConnectError("connexion coupée", request=request)
 
     def chat_bodies(self) -> list[dict[str, Any]]:
         return [body for _, path, body in self.requests if path == "/v1/chat/completions"]

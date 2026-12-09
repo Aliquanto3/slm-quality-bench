@@ -367,7 +367,7 @@ class Runner:
                     return
                 if isinstance(cause, BackendUnavailableError):
                     if not self._alive():
-                        logger.warning("%s : Ollama ne répond plus, attente du service", key)
+                        logger.warning("%s : le moteur ne répond plus, attente du service", key)
                         self._recover()
                         self._ensure_warm(model, num_ctx, think)
                         continue  # question refaite en entier, essai non compté
@@ -576,7 +576,7 @@ class Runner:
                 if self._alive():
                     self._warmup_failed(tag, num_ctx, exc)
                     return
-                logger.warning("%s : Ollama ne répond plus pendant la chauffe", tag)
+                logger.warning("%s : le moteur ne répond plus pendant la chauffe", tag)
                 self._recover()
             except BackendRequestError as exc:
                 self._warmup_failed(tag, num_ctx, exc)
