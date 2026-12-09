@@ -49,6 +49,8 @@ PREFLIGHT_NUM_CTX = 2048  # plus petit palier : lancement bref du préflight (AD
 HEALTH_POLL_S = 1.0
 STOP_TIMEOUT_S = 10.0
 SAMPLING_KEYS = ("top_k", "top_p", "min_p", "repeat_penalty", "repeat_last_n")
+# finish_reason de llama-server → done_reason ; toute autre valeur est une anomalie du serveur.
+FINISH_REASONS = {"stop": "stop", "tool_calls": "stop", "length": "length"}
 _CONTEXT_TOKENS = re.compile(r"\((\d+) tokens\) exceeds the available context size \((\d+)")
 
 
@@ -87,11 +89,11 @@ class _JobProcess:
     """``Popen`` rattaché à un Job Object Windows à arrêt automatique : le serveur meurt avec le
     banc, même tué ou en veille prolongée. Hors Windows, simple enveloppe."""
 
-    def __init__(self, popen: subprocess.Popen[bytes], log: Any) -> None:
+    def __init__(self, popen: subprocess.Popen[bytes], log: Any, job: int | None = None) -> None:
         self._popen = popen
         self._log = log
         self.pid = popen.pid
-        self._job = _assign_kill_on_close_job(popen) if sys.platform == "win32" else None
+        self._job = job
 
     def poll(self) -> int | None:
         return self._popen.poll()
@@ -182,7 +184,16 @@ def popen_process_factory(argv: Sequence[str], log_path: Path) -> ServerProcess:
     except BaseException:
         log.close()
         raise
-    return _JobProcess(popen, log)
+    job = _assign_kill_on_close_job(popen) if sys.platform == "win32" else None
+    if sys.platform == "win32" and job is None:
+        # Sans Job Object, le serveur survivrait au banc et garderait la VRAM : on refuse.
+        popen.kill()
+        popen.wait()
+        log.close()
+        raise BackendUnavailableError(
+            "llama-server arrêté : rattachement au Job Object Windows impossible"
+        )
+    return _JobProcess(popen, log, job)
 
 
 def _same_path(left: str, right: str) -> bool:
@@ -347,7 +358,7 @@ class LlamaServerBackend:
         Tout échec arrête le processus."""
         gguf = self._ggufs.get(model)
         if gguf is None:
-            raise BackendRequestError(f"{model} : modèle absent de la configuration")
+            raise ValueError(f"{model} : modèle absent de la configuration")
         self._stop()
         port = self._port_factory()
         self._launches += 1
@@ -418,11 +429,12 @@ class LlamaServerBackend:
             self._sleep(HEALTH_POLL_S)
 
     def _version_from(self, props: Mapping[str, Any]) -> str:
-        """``<fork>-<build>`` si ``build_info`` (ex. ``b13097-99cb21352``) contient le build
-        attendu, sinon ``<fork>-<build_info>`` (écart visible)."""
+        """``<fork>-<build>`` si le premier segment de ``build_info`` (ex. ``b13097`` dans
+        ``b13097-99cb21352``) est le build attendu, sinon ``<fork>-<build_info>`` (écart
+        visible)."""
         info = props.get("build_info")
         info = info if isinstance(info, str) else ""
-        if self._cfg["build"] in info and info:
+        if info.split("-", 1)[0] == self._cfg["build"]:
             return self.expected_version
         return f"{self._cfg['fork']}-{info}"
 
@@ -433,16 +445,16 @@ class LlamaServerBackend:
             response = self._http.get(f"{self._base}{path}")
         except httpx2.TransportError as exc:
             raise BackendUnavailableError(f"{path} : serveur injoignable ({exc})") from exc
-        if response.status_code >= 500:
-            raise BackendUnavailableError(f"{path} : HTTP {response.status_code}")
+        # Une lecture (GET) ne dépend ni du modèle ni de l'entrée : toute anomalie est une erreur
+        # du banc, jamais un échec du modèle.
         if response.status_code >= 400:
-            raise BackendRequestError(f"{path} : HTTP {response.status_code}", response.status_code)
+            raise BackendUnavailableError(f"{path} : HTTP {response.status_code}")
         try:
             payload = response.json()
         except ValueError as exc:
-            raise BackendRequestError(f"{path} : réponse illisible ({exc})") from exc
+            raise BackendUnavailableError(f"{path} : réponse illisible ({exc})") from exc
         if not isinstance(payload, dict):
-            raise BackendRequestError(f"{path} : objet attendu")
+            raise BackendUnavailableError(f"{path} : objet attendu")
         return payload
 
     def version(self) -> str:
@@ -624,9 +636,7 @@ class LlamaServerBackend:
                         done = True
                         break
                     chunk = self._parse_chunk(data, endpoint)
-                    choices = chunk.get("choices") or [{}]
-                    choice = choices[0]
-                    delta = choice.get("delta") or {}
+                    choice, delta = _choice_and_delta(chunk, endpoint)
                     if delta.get("content"):
                         content.append(delta["content"])
                         result.chunks["content"] += 1
@@ -635,16 +645,18 @@ class LlamaServerBackend:
                         result.chunks["thinking"] += 1
                     if delta.get("tool_calls"):
                         result.chunks["tool_calls"] += 1  # fragments du flux, pas appels
-                        for fragment in delta["tool_calls"]:
-                            slot = calls.setdefault(
-                                int(fragment.get("index", 0)), {"name": "", "arguments": []}
-                            )
-                            function = fragment.get("function") or {}
-                            slot["name"] += function.get("name") or ""
-                            slot["arguments"].append(function.get("arguments") or "")
+                        for fragment in _tool_fragments(delta["tool_calls"], endpoint):
+                            index, name, arguments = fragment
+                            slot = calls.setdefault(index, {"name": "", "arguments": []})
+                            slot["name"] += name
+                            slot["arguments"].append(arguments)
                     reason = choice.get("finish_reason")
-                    if reason:
-                        result.done_reason = "length" if reason == "length" else "stop"
+                    if reason is not None:
+                        if reason not in FINISH_REASONS:
+                            raise BackendUnavailableError(
+                                f"{endpoint} : finish_reason inattendu ({reason!r})"
+                            )
+                        result.done_reason = FINISH_REASONS[reason]
                     if isinstance(chunk.get("timings"), dict):
                         timings = chunk["timings"]
         except httpx2.TransportError as exc:
@@ -654,7 +666,9 @@ class LlamaServerBackend:
         if not done:
             raise BackendUnavailableError(f"{endpoint} : flux interrompu avant [DONE]")
         if timings is None:
-            raise BackendRequestError(f"{endpoint} : aucun « timings » dans le flux")
+            raise BackendUnavailableError(f"{endpoint} : aucun « timings » dans le flux")
+        if result.done_reason is None:
+            raise BackendUnavailableError(f"{endpoint} : aucun « finish_reason » dans le flux")
         result.content = "".join(content)
         result.thinking = "".join(thinking)
         result.tool_calls = [
@@ -666,8 +680,6 @@ class LlamaServerBackend:
             }
             for _, slot in sorted(calls.items())
         ]
-        if result.done_reason is None:
-            result.done_reason = "stop"
         _read_timings(timings, result)
         return result
 
@@ -676,11 +688,14 @@ class LlamaServerBackend:
         try:
             chunk = json.loads(data)
         except json.JSONDecodeError as exc:
-            raise BackendRequestError(f"{endpoint} : fragment de flux illisible ({exc})") from exc
+            raise BackendUnavailableError(
+                f"{endpoint} : fragment de flux illisible ({exc})"
+            ) from exc
         if not isinstance(chunk, dict):
-            raise BackendRequestError(f"{endpoint} : fragment de flux qui n'est pas un objet")
+            raise BackendUnavailableError(f"{endpoint} : fragment de flux qui n'est pas un objet")
         if "error" in chunk:
-            raise BackendRequestError(f"{endpoint} : erreur dans le flux ({chunk['error']})")
+            # Le statut HTTP (200) est déjà parti : erreur du serveur, pas un refus de l'entrée.
+            raise BackendUnavailableError(f"{endpoint} : erreur dans le flux ({chunk['error']})")
         return chunk
 
     @staticmethod
@@ -699,6 +714,47 @@ class LlamaServerBackend:
                 f"{endpoint} : {message}", status, int(tokens), int(context)
             )
         raise BackendRequestError(f"{endpoint} : HTTP {status} ({message})", status)
+
+
+def _choice_and_delta(chunk: Mapping[str, Any], endpoint: str) -> tuple[dict, dict]:
+    """Premier choix et son ``delta`` ; forme inattendue = erreur du banc."""
+    choices = chunk.get("choices")
+    if choices is None or choices == []:
+        return {}, {}  # fragment sans choix (ex. ``timings`` seul)
+    if not isinstance(choices, list) or not isinstance(choices[0], dict):
+        raise BackendUnavailableError(f"{endpoint} : « choices » de forme inattendue")
+    delta = choices[0].get("delta") or {}
+    if not isinstance(delta, dict):
+        raise BackendUnavailableError(f"{endpoint} : « delta » de forme inattendue")
+    for field in ("content", "reasoning_content"):
+        if delta.get(field) is not None and not isinstance(delta[field], str):
+            raise BackendUnavailableError(f"{endpoint} : « {field} » de forme inattendue")
+    return choices[0], delta
+
+
+def _tool_fragments(fragments: Any, endpoint: str) -> list[tuple[int, str, str]]:
+    """Fragments ``tool_calls`` d'un delta : ``(index, name, arguments)`` validés."""
+    bad = BackendUnavailableError(f"{endpoint} : « tool_calls » de forme inattendue")
+    if not isinstance(fragments, list):
+        raise bad
+    parsed = []
+    for fragment in fragments:
+        if not isinstance(fragment, dict):
+            raise bad
+        index = fragment.get("index", 0)
+        function = fragment.get("function") or {}
+        name = function.get("name") if isinstance(function, dict) else None
+        arguments = function.get("arguments") if isinstance(function, dict) else None
+        if (
+            not isinstance(index, int)
+            or isinstance(index, bool)
+            or not isinstance(function, dict)
+            or not isinstance(name or "", str)
+            or not isinstance(arguments or "", str)
+        ):
+            raise bad
+        parsed.append((index, name or "", arguments or ""))
+    return parsed
 
 
 def _int(obj: Mapping[str, Any], name: str) -> int:

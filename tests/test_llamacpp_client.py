@@ -143,24 +143,48 @@ def test_flux_coupe_avant_done(tmp_path, models):
         chat(backend)
 
 
-def test_flux_sans_timings_est_une_erreur_de_requete(tmp_path, models):
+@pytest.mark.parametrize(
+    "stream, message",
+    [
+        (sse(content=["x"], timings=None), "timings"),
+        (sse(content=["x"], finish=None), "finish_reason"),
+        (sse(content=["x"], finish="content_filter"), "content_filter"),
+        (b'data: {"error": {"message": "boum"}}\n\n', "boum"),
+        (b"data: {tronqu\n\n", "illisible"),
+        (b"data: [1, 2]\n\n", "pas un objet"),
+        (b'data: {"choices": {"a": 1}}\n\n', "choices"),
+        (b'data: {"choices": [{"delta": "x"}]}\n\n', "delta"),
+        (b'data: {"choices": [{"delta": {"content": 3}}]}\n\n', "content"),
+        (b'data: {"choices": [{"delta": {"tool_calls": {"a": 1}}}]}\n\n', "tool_calls"),
+        (
+            b'data: {"choices": [{"delta": {"tool_calls": [{"index": null}]}}]}\n\n',
+            "tool_calls",
+        ),
+        (
+            b'data: {"choices": [{"delta": {"tool_calls": [{"function": {"arguments": {"a": 1}}}]}}]}'
+            b"\n\n",
+            "tool_calls",
+        ),
+    ],
+)
+def test_anomalie_du_flux_est_une_erreur_du_banc(tmp_path, models, stream, message):
+    """Anomalie du serveur ou du protocole : erreur du banc (relance puis arrêt), jamais un
+    refus imputable au modèle qui écrirait une ligne (REVIEW.md, AD-13)."""
     server = FakeLlamaServer()
-    server.chats.append(sse(content=["x"], timings=None))
+    server.chats.append(stream)
     with (
         make_backend(tmp_path, server, models) as backend,
-        pytest.raises(BackendRequestError, match="timings"),
+        pytest.raises(BackendUnavailableError, match=message) as raised,
     ):
         chat(backend)
+    assert not isinstance(raised.value, BackendRequestError)
 
 
-def test_erreur_dans_le_flux(tmp_path, models):
+def test_finish_reason_tool_calls_vaut_stop(tmp_path, models):
     server = FakeLlamaServer()
-    server.chats.append(b'data: {"error": {"message": "boum"}}\n\n')
-    with (
-        make_backend(tmp_path, server, models) as backend,
-        pytest.raises(BackendRequestError, match="boum"),
-    ):
-        chat(backend)
+    server.chats.append(sse(content=["x"], finish="tool_calls"))
+    with make_backend(tmp_path, server, models) as backend:
+        assert chat(backend).done_reason == "stop"
 
 
 def test_health_503_puis_200_est_attendu(tmp_path, models):
@@ -225,6 +249,40 @@ def test_version_rend_fork_build(tmp_path, models):
         chat(backend)
         assert backend.version() == "mainline-b13097"
     assert BUILD_INFO.startswith("b13097")
+
+
+@pytest.mark.parametrize("build_info", ["b1309-abc", "b130971-abc", "xb13097-abc", "", "b1309"])
+def test_version_compare_le_build_entier(tmp_path, models, build_info):
+    """``b13097`` attendu : un build voisin (préfixe ou sous-chaîne) n'est pas accepté."""
+    server = FakeLlamaServer(build_info=build_info)
+    with (
+        make_backend(tmp_path, server, models) as backend,
+        pytest.raises(BackendVersionChangedError, match=f"mainline-{build_info}'"),
+    ):
+        chat(backend)
+
+
+def test_version_sans_suffixe_de_commit(tmp_path, models):
+    server = FakeLlamaServer(build_info="b13097")
+    server.chats.append(sse(content=["x"]))
+    with make_backend(tmp_path, server, models) as backend:
+        chat(backend)
+        assert backend.version() == "mainline-b13097"
+
+
+@pytest.mark.parametrize(
+    "response", [httpx2.Response(200, text="pas du json"), httpx2.Response(404)]
+)
+def test_props_illisible_est_une_erreur_du_banc(tmp_path, models, response):
+    server = FakeLlamaServer()
+    server.props_response = response
+    with (
+        make_backend(tmp_path, server, models) as backend,
+        pytest.raises(BackendUnavailableError) as raised,
+    ):
+        chat(backend)
+    assert not isinstance(raised.value, BackendRequestError)
+    assert server.processes[0].terminated
 
 
 def test_corps_de_requete(tmp_path, models):
@@ -531,6 +589,19 @@ def test_job_object_tue_l_enfant_avec_le_banc(tmp_path):
         if process.poll() is None:
             process.kill()
         process.wait(timeout=10)
+
+
+def test_job_object_refuse_tue_l_enfant(tmp_path, monkeypatch):
+    """Sous Windows, sans Job Object, le serveur survivrait au banc : il est tué, erreur du
+    banc."""
+    from slm_quality_bench.llamacpp import client
+
+    monkeypatch.setattr(client.sys, "platform", "win32")
+    monkeypatch.setattr(client, "_assign_kill_on_close_job", lambda popen: None)
+    with pytest.raises(BackendUnavailableError, match="Job Object"):
+        popen_process_factory(
+            [sys.executable, "-c", "import time; time.sleep(60)"], tmp_path / "enfant.log"
+        )
 
 
 def test_popen_factory_ecrit_le_journal_et_s_arrete(tmp_path):

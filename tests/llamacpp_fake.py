@@ -109,6 +109,7 @@ class FakeLlamaServer:
 
     def __init__(self, *, build_info: str = BUILD_INFO) -> None:
         self.build_info = build_info
+        self.props_response: httpx2.Response | None = None  # remplace /props si donné
         self.loading_503 = 0  # nombre de /health à répondre 503 avant le premier 200
         self.chats: list[bytes | httpx2.Response] = []
         self.requests: list[tuple[str, str, Any]] = []
@@ -147,6 +148,8 @@ class FakeLlamaServer:
                 error = {"message": "Loading model", "type": "unavailable_error", "code": 503}
                 return httpx2.Response(503, json={"error": error})
             return httpx2.Response(200, json={"status": "ok"})
+        if path == "/props" and self.props_response is not None:
+            return self.props_response
         if path == "/props":
             return httpx2.Response(
                 200,

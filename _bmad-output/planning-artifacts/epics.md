@@ -87,6 +87,26 @@ Fusion d'`origin/main` (15f1b81) sans conflit : la story 2.1 était déjà dans 
 - Given une exception pendant le couple (modèle, `num_ctx`), When le bloc se termine, Then le processus injecté est arrêté.
 - Un test `integration` (inactif par défaut) vérifie les noms de champs sur `C:\tools\llama-b13097`.
 
+#### Revue (story 3.2)
+
+##### Passe 1 (2026-12-09, SHA revu 61e6101, CI absente : la CI ne tourne que sur PR vers `main` ; tests ciblés en local)
+Fusion d'`origin/feat/llamacpp-contrat` (491d2fe, story 3.1 revue) sans conflit. Principe appliqué (AD-13, REVIEW.md 1) : anomalie du serveur ou du protocole = erreur du banc ; seul un refus 4xx de la requête écrit une ligne. AD-19 réaligné dans le même commit.
+- Important, medium, second avis 1 : `_version_from` comparait par sous-chaîne (`b1309` acceptait `b13097-…`). Corrigé : premier segment de `build_info` comparé au build, tests aux bornes (`b1309`, `b130971`, `xb13097`, vide, sans suffixe).
+- Important, medium, second avis 2 : objet `error` dans le flux → `BackendRequestError` (ligne écrite). Corrigé : `BackendUnavailableError` ; test réaligné.
+- Important, medium, second avis 3 : fragment SSE illisible ou non objet → `BackendRequestError`. Corrigé : `BackendUnavailableError`, testé.
+- Important, medium, second avis 4 : `timings` absent → `BackendRequestError`. Corrigé : `BackendUnavailableError` ; test réaligné.
+- Important, medium, second avis 5 : `finish_reason` absent ou inconnu devenait `stop`. Corrigé : `stop`/`tool_calls` → `stop`, `length` → `length`, absent ou autre → `BackendUnavailableError`, testé.
+- Important, medium, second avis 6 : échec du Job Object silencieux. Corrigé : enfant tué, `BackendUnavailableError`, testé (plateforme et rattachement simulés).
+- Reporté à 3.3, medium, second avis 7 : `llamacpp.pid` jamais relu. C'est le critère « fichier pid vivant arrêté et journalisé au démarrage de `generate` » de 3.3 (le `machine.lock` doit être détenu, ce que le client ne sait pas).
+- Rejeté, medium, second avis 8 : après fusion de 3.1, `common/config.py` refuse `--host`, `--port`, `-m`, `-c`, `-ngl`, `-hf`, `-mu` dans `extra_args` ; l'ordre d'AD-19 (`extra_args` en dernier) est gardé.
+- Important, low, second avis 9 : formes inattendues (`choices`, `delta`, `content`, `tool_calls`, `index`, `arguments` objet) levaient `TypeError`/`AttributeError`. Corrigé : validées, `BackendUnavailableError`, testé.
+- Rejeté, low, second avis 10 : `name` concaténé : llama-server n'envoie le nom qu'au premier fragment, et la concaténation est la règle d'accumulation des deltas OpenAI.
+- Rejeté, low, second avis 11 : `recover()` laisse passer `BackendVersionChangedError` à dessein ; le runner la traite (arrêt, AD-8).
+- Important, low, second avis 12 : tests de version sans cas de sous-chaîne. Corrigé avec le 1.
+- Important, medium, revue : `_get_json` (`/props`, `/v1/models`) classait un 4xx, une réponse illisible ou non objet en `BackendRequestError`, et un modèle absent de la configuration aussi : au lancement depuis `chat`, le runner l'aurait compté comme essai du modèle. Corrigé : `BackendUnavailableError` pour les lectures, `ValueError` (défaut du banc) pour le modèle absent ; testé.
+- Pre-existing, medium, revue : `ollama/client.py` classe encore une erreur ou un fragment illisible dans le flux en `OllamaRequestError` (docstring de `BackendRequestError` dans `common/backend.py` aussi). Hors story ; à trancher pour Ollama (changement de comportement d'une campagne existante).
+- Complexité : aucun constat (fragments accumulés en listes, jointure unique en fin de flux).
+
 ### 3.3 Génération sous llama.cpp
 Le runner et `generate` passent par le moteur de la campagne. Ce qu'il faut faire :
 - la fabrique `make_backend` branchée dans `generate` et `precheck` ;
