@@ -189,3 +189,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 15:29 · 3.6 · CI · verte · 1d06d85
 - 2026-12-09 15:29 · 3.6 · fusion · PR #70 MERGED ; écart de calibration à remplir dans calibration_gap.yaml après 4.1 · c979c62
 - 2026-12-09 17:32 · run · décision · REVIEW.md §1 : champ facultatif sans incrément de version (option A), PR #71 fusionnée · 9ed4640
+- 2026-12-09 20:30 · 4.1 · génération · finie 20:29, 1 600 lignes (ok 1 492, truncated 60, context_exceeded 48) · 9ed4640
+- 2026-12-09 20:30 · 5.2 · génération · nouveaux-slm-ollama-20261209b lancée (precheck OK, pid 7036) · 9ed4640
