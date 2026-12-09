@@ -528,6 +528,45 @@ def test_nouveaux_slm_campaign_shares_the_minicpm5_settings_with_three_models():
     assert all(m["num_ctx_max"] == 32768 for m in new.generation["models"])
 
 
+CALIB_LLAMACPP = "calib-llamacpp-20261209"
+CALIB_TAG = "llamacpp/gemma4-e4b-it-qat:q4_0"
+CALIB_SHA = "e8b6a059ba86947a44ace84d6e5679795bc41862c25c30513142588f0e9dba1d"
+
+
+def test_calib_llamacpp_replays_gemma4_e4b_of_the_full_campaign_on_llamacpp():
+    from slm_quality_bench.common.registry import load_models
+
+    calib = config.load_campaign(paths.campaign_config_path(CALIB_LLAMACPP))
+    full = config.load_campaign(paths.campaign_config_path(FULL))
+    assert calib.set_id == full.set_id == "set-v3"
+    assert calib.grading == full.grading
+    assert calib.gpu_check == full.gpu_check
+    assert calib.generation["backend"] == "llamacpp"
+    for key in ("request", "caps", "num_ctx_tiers"):
+        assert calib.generation[key] == full.generation[key], key
+    (model,) = calib.generation["models"]
+    (reference,) = [m for m in full.generation["models"] if m["tag"] == "gemma4:e4b-it-qat"]
+    assert model["tag"] == CALIB_TAG
+    for key in ("family", "tracks", "think_off", "think_on", "num_ctx_max"):
+        assert model[key] == reference[key], key
+    assert (model["think_off"], model["think_on"]) == (False, True)
+    assert model["gguf_sha256"] == CALIB_SHA
+    assert model["gguf"].endswith("sha256-" + CALIB_SHA)
+    llamacpp = calib.generation["llamacpp"]
+    assert (llamacpp["fork"], llamacpp["build"]) == ("mainline", "b13097")
+    assert llamacpp["binary"].endswith("llama-b13097\\llama-server.exe")
+    assert llamacpp["sampling"] == {
+        "top_k": 64,
+        "top_p": 0.95,
+        "min_p": 0.0,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    }
+    registry = load_models()
+    assert registry[CALIB_TAG].family == "gemma"
+    assert registry[CALIB_TAG].context_length == registry["gemma4:e4b-it-qat"].context_length
+
+
 def test_replay_campaign_is_removed_and_bonsai2_is_out_of_scope():
     assert not (paths.campaign_config_path("replay-20261029")).exists()
     bonsai = paths.campaign_config_path(BONSAI2)
