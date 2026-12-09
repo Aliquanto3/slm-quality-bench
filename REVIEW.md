@@ -19,9 +19,9 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 
 | Quand on ajoute… | Penser aussi à… |
 |---|---|
-| un champ de campagne (`generation.*`) | `common/config.py` (défauts), empreinte `generation.hash`, `harness_hash`, manifeste (AD-8), une campagne existante qui garde son empreinte |
-| un champ de ligne ou de manifeste | `common/schemas.py`, tous les lecteurs (`grading/`, `judge/`, `report/`, `monitor/`), `docs/schemas/` si publié |
-| un moteur ou un appel au moteur | `generation/backend.py`, `precheck.py`, `monitor/` (`status`), `common/memory.py`, `warmups.jsonl`, panne et arrêt (AD-13) |
+| un champ de campagne (`generation.*`) | `common/config.py` : clé émise seulement hors du cas par défaut (AD-19), sinon `generation.hash` des campagnes existantes change ; test d'égalité sur une empreinte écrite en dur ; manifeste (AD-8) |
+| un champ de ligne ou de manifeste | `common/schemas.py` (champ de `blocking` facultatif et omis pour Ollama), manifeste de jugement (`judge/commands.py`), tous les lecteurs (`grading/`, `judge/`, `report/`, `monitor/`), `docs/schemas/` si publié |
+| un moteur ou un appel au moteur | `common/backend.py` (protocole, `ChatResult`, erreurs `Backend*`), `generation/backend.py` (fabrique), `precheck.py`, `monitor/` (`status`), `common/memory.py`, `warmups.jsonl`, panne et arrêt (AD-13) |
 | un modèle | `slm_quality_bench/models.yaml` (registre AD-18), famille, `office_use` |
 | un champ publié | `docs/schemas/qb.results-1.schema.json`, `report/release.py`, note de version |
 | une commande | `__main__`, aide, `AGENTS.md` ou guide `docs/LANCER-*.md` |

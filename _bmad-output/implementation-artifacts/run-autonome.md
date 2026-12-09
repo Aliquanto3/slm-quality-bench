@@ -16,7 +16,7 @@ Au plus 3 stories en développement à la fois ; au plus 2 pendant une générat
 | Vague | Stories en parallèle | Après |
 |---|---|---|
 | V0 | 1.1 (mixte) · 3.0 (humaine) · 5.1 · relecture de la spec AD-19 (second-avis puis reviewer, sans code) | PR #57 fusionnée |
-| V1 | 3.1★ · 3.2 · 2.1 | 3.1 ← relecture AD-19 ; 3.2 ← AD-19 |
+| V1 | 3.1★ · 3.2 · 2.1 | 3.1 ← relecture AD-19 ; 3.2 ← 3.1 (premier commit common/backend.py poussé ; branche empilée sur 3.1) |
 | V2 | 1.2 · 3.3 · 5.2 (génération, mixte) | 1.2 ← 1.1 ; 3.3 ← 3.1, 3.2 ; 5.2 ← 5.1, 2.1 |
 | V3 | 3.4 · 3.5 | 3.4 ← 3.3, 2.1 ; 3.5 ← 3.0 |
 
@@ -58,3 +58,14 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 ## Journal
 
 - 2026-12-09 08:21 · cadrage · décision · AD-19 (marque ‡, une campagne par moteur, version dans le manifeste), REVIEW.md, epics.md et ce fichier écrits · branche docs/cadrage-llamacpp
+- 2026-12-09 08:24 · run · décision · démarrage du Sprint 1 V0 ; branche docs/cadrage-llamacpp poussée, PR #57 en CI · 12b288f
+- 2026-12-09 08:24 · AD-19 · second-avis · lancé (spec seule, sans code) · 12b288f
+- 2026-12-09 08:24 · 1.1 · dev · lancé (worktree, feat/releve-aa-v5) · —
+- 2026-12-09 08:24 · 5.1 · dev · lancé (Opus, worktree, docs/candidats-nouveaux-slm) · —
+- 2026-12-09 08:24 · 3.0 · attente humaine · installation des compilateurs demandée à Anaël · —
+- 2026-12-09 08:26 · PR #57 · fusion · CI verte, MERGED · 1715120
+- 2026-12-09 08:27 · AD-19 · second-avis · 12 constats (6 high : harness_hash, generation.hash, signature Backend, erreurs neutres, panne, schéma qb.generation/1) · 12b288f
+- 2026-12-09 08:27 · AD-19 · review · lancé (Opus, avec la liste du second avis) · —
+- 2026-12-09 08:27 · 1.1 · dev · fini : 4 entrées seulement, AA v5.0.2 affiche N/A pour 13 modèles du banc ; validation d'Anaël attendue · 2f097f8
+- 2026-12-09 08:27 · 1.1 · attente humaine · valeurs AA et sort de la story 1.2 (indice v5 quasi vide) · —
+- 2026-12-09 08:31 · AD-19 · review · 11 constats retenus et corrigés dans la spec, 2 décisions pour Anaël (qb.generation/1 élargi sans incrément ; chemins binary et gguf dans generation.hash) · 23055e0

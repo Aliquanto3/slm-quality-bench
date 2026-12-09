@@ -54,14 +54,18 @@ Mesurer la RAM *disponible* de la machine (pas la RAM utilisée : le mmap la fau
 Anaël installe, en administrateur, Visual Studio Build Tools (charge de travail C++ desktop, CMake) et le CUDA Toolkit compatible avec le pilote et llama.cpp b13097 (CUDA 13.5). Il le signale dans la session. Vérification par l'agent : `cl`, `nvcc --version`, `cmake --version`.
 
 ### 3.1 ★ Contrat : protocole `Backend`, configuration et manifeste
-`generation/backend.py` (protocole d'AD-19) ; `OllamaClient` le satisfait sans changement de comportement ; `generation.backend` et le bloc `llamacpp` dans `common/config.py` ; `backend`, `backend_version` et `gguf_sha256` dans `blocking` (`common/schemas.py`) ; `harness_hash` couvre `llamacpp/` ; le runner passe par le protocole.
-- Given une campagne existante (`minicpm5-20261205`), When sa configuration est résolue, Then `generation.hash` et le manifeste sont identiques à ceux d'avant la story (test d'égalité sur des valeurs écrites en dur).
-- Given `backend: llamacpp` sans bloc `llamacpp` ou sans `gguf`, When la configuration est lue, Then le lancement est refusé avec un message qui nomme le champ manquant.
-- Given une reprise dont `backend_version` diffère, When `generate` reprend, Then elle est refusée avec le chemin `blocking.backend_version`.
+Premier commit poussé tôt : `common/backend.py` (protocole `Backend`, `ChatResult` déplacé et réexporté par `ollama/client.py`, erreurs `Backend*` dont héritent les erreurs `Ollama*`), base de 3.2. Puis : adaptateurs d'`OllamaClient` (`resolve_models`, `loaded_models`, `recover`) sans changer une requête ; fabrique `generation/backend.py` ; runner et `generation/commands.py` sur le protocole et les seules erreurs `Backend*`, compteur de `recover()` par question ; `generation.backend`, `generation.llamacpp` et `gguf`/`gguf_sha256` dans `common/config.py`, émis seulement sous llama.cpp ; `backend`, `backend_version` facultatifs dans `blocking`, domaines élargis de `backend`/`ollama_version` dans `qb.generation/1` (`common/schemas.py`) ; recopie dans le manifeste de jugement (`judge/commands.py`) ; `HARNESS_DIRS` couvre `llamacpp`.
+- Given le YAML de `minicpm5-20261205` et son manifeste existant, When la configuration est résolue et le `blocking` reconstruit avec les mêmes entrées, Then `generation.hash` égale la valeur écrite en dur et le `blocking` égale l'existant à l'octet près hors `harness_hash` (aucune clé ajoutée).
+- Given `backend: llamacpp` sans bloc `llamacpp`, sans `sampling`, sans `gguf` ou `gguf_sha256`, ou avec un `think` en chaîne ; ou `gguf` sous Ollama, When la configuration est lue, Then elle est refusée avec un message qui nomme le champ.
+- Given un manifeste llama.cpp et une reprise dont `backend_version` diffère (le reste égal), When `generate` reprend, Then elle est refusée avec le chemin `blocking.backend_version`.
+- Given un client simulé qui lève `BackendUnavailableError` service mort deux fois sur la même question, `recover_limit = 1`, When le runner tourne, Then un seul `recover()` est fait, puis `BackendGoneError` sort sans ligne ; avec `recover_limit = None` (Ollama), le comportement actuel est inchangé (tests existants du runner verts sans retouche de leurs attentes).
+- Given une ligne `backend: llamacpp` avec `ollama_version: null`, puis une ligne `backend: ollama` avec `ollama_version: null`, When elles sont validées, Then la première passe et la seconde est refusée.
 
 ### 3.2 Client `llama-server` et faux serveur
-`llamacpp/client.py` (`LlamaServerBackend`) et `tests/llamacpp_fake.py`. Le client couvre le lancement injecté, `/health`, `/props`, `/v1/chat/completions` en streaming, la réflexion, les outils, `timings`, le 400 de contexte, l'arrêt dans un `finally` et l'hôte local seulement. Il dépend du protocole d'AD-19 ; il peut se développer en parallèle de 3.1, sur la signature de l'AD.
-- Given un faux serveur qui renvoie `reasoning_content` et `tool_calls`, When `chat` est appelé, Then `ChatResult` porte `thinking`, `tool_calls` et des durées en ns.
+`llamacpp/client.py` (`LlamaServerBackend`) et `tests/llamacpp_fake.py`. Le client couvre le lancement injecté, `/health`, `/props`, `/v1/chat/completions` en streaming, la réflexion, les outils, `timings`, le 400 de contexte, l'arrêt dans un `finally` et l'hôte local seulement. Branche empilée sur celle de 3.1 dès que `common/backend.py` y est poussé (le client lève les erreurs `Backend*` et rend `ChatResult`) ; développement en parallèle du reste de 3.1. Toutes les traductions d'AD-19 (SSE, `response_format`, `tool_calls` réassemblés, historique rendu en forme OpenAI, `timings`, `sampling`, `--reasoning-format`) et le cycle de vie (Job Object, fichier pid, 503 de chargement, contrôle de `model_path` et `n_ctx` par `/props`).
+- Given un faux serveur SSE qui renvoie `reasoning_content`, des deltas `tool_calls` en morceaux et `timings`, When `chat` est appelé, Then `ChatResult` porte `thinking`, `tool_calls` en forme Ollama (`arguments` objet), `done_reason` et des durées en ns égales aux valeurs écrites en dur.
+- Given un flux coupé avant `[DONE]`, When `chat` est appelé, Then `BackendUnavailableError` est levée ; Given un `/health` à 503 puis 200, When le serveur se lance, Then il est attendu sans erreur ; Given un `/props` dont `n_ctx` ou `model_path` diffère, Then le lancement échoue et le processus est arrêté.
+- Given un historique avec un appel d'outil et sa réponse en forme Ollama, When `chat` est appelé, Then le corps envoyé porte `arguments` sérialisés et des `tool_call_id` appariés, plus `seed`, `temperature: 0`, `max_tokens`, `cache_prompt: false` et `sampling`.
 - Given un 400 « exceeds the available context size », When `chat` est appelé, Then l'erreur de contexte du banc est levée, avec le nombre de tokens.
 - Given une URL hors `127.0.0.1` ou `localhost`, When le client est construit, Then il est refusé.
 - Given une exception pendant le couple (modèle, `num_ctx`), When le bloc se termine, Then le processus injecté est arrêté.
@@ -69,6 +73,7 @@ Anaël installe, en administrateur, Visual Studio Build Tools (charge de travail
 
 ### 3.3 Génération sous llama.cpp
 Le runner et `generate` passent par le moteur de la campagne. Ce qu'il faut faire :
+- la fabrique `make_backend` branchée dans `generate` et `precheck` ;
 - un serveur par couple (modèle, `num_ctx`) ;
 - la chauffe, et `warmups.jsonl` alimenté par `nvidia-smi` ;
 - les lignes `backend: llamacpp` avec `ollama_version: null` ;
@@ -78,12 +83,13 @@ Le runner et `generate` passent par le moteur de la campagne. Ce qu'il faut fair
 
 Fichiers : `generation/runner.py`, `generation/commands.py`, lecteurs.
 - Given une campagne llama.cpp de 3 questions sur le faux serveur, When `generate` tourne, Then 3 lignes `qb.generation/1` valides sont écrites, `backend = "llamacpp"`, et le processus est arrêté.
-- Given un serveur qui meurt une fois, When la question suivante part, Then le serveur est relancé une fois et la question refaite entière. S'il meurt une seconde fois, la sortie est non nulle et aucune ligne n'est écrite.
+- Given un serveur qui meurt une fois, When la question suivante part, Then le serveur est relancé une fois et la question refaite entière. S'il meurt une seconde fois sur la même question, la sortie est non nulle et aucune ligne n'est écrite pour elle.
 - Given une campagne Ollama, When `generate` tourne, Then les lignes sont identiques à celles d'avant la story (test existant `test_generate_command.py`).
+- Given un fichier `llamacpp.pid` qui désigne un `llama-server` vivant (processus simulé), When `generate` démarre, Then il est arrêté et journalisé avant tout lancement.
 
 ### 3.4 `precheck` et `status` sous llama.cpp
 Pour llama.cpp, `precheck` lit les capacités dans `/props` et les couches sur le GPU dans le journal du serveur. Il mesure aussi le débit et la durée projetée au regard du plafond de 20 h, et la RAM disponible (2.1). `status` affiche le moteur, sa version et le serveur actif. Fichiers : `precheck.py`, `monitor/`.
-- Given une campagne llama.cpp et un faux serveur, When `precheck` tourne, Then il affiche les capacités, `context_length`, les couches sur le GPU, le débit et la durée projetée, et signale « STOP » au-delà de 20 h.
+- Given une campagne llama.cpp, un faux serveur et une fixture de journal de serveur écrite à la main, When `precheck` tourne, Then il affiche les capacités, `context_length`, les couches sur le GPU, le débit et la durée projetée, et signale « STOP » au-delà de 20 h.
 - Given une campagne en cours sous llama.cpp, When `status --json` tourne, Then la sortie contient `backend` et `backend_version`.
 
 ### 3.5 Compilation des forks et guide d'exploitation
@@ -97,14 +103,14 @@ Aucun binaire dans le dépôt.
 - Given le GGUF Olala, When un serveur du fork OVHcloud le charge, Then `/health` répond « ok » (essai consigné dans le guide, sans contenu de réponse).
 
 ### 3.6 Marque ‡ dans le rapport et l'export
-`campaigns[]` reçoit `backend` et `backend_version` (`report/release.py`, `docs/schemas/qb.results-1.schema.json`). Le rapport et la frontière de Pareto marquent ‡ les résultats llama.cpp, avec en note l'écart de calibration (4.1).
+`campaigns[]` reçoit `backend` et `backend_version` (`report/release.py`, `docs/schemas/qb.results-1.schema.json` : dans `properties`, pas dans `required`, toujours écrits par le producteur). Le rapport et la frontière de Pareto marquent ‡ les résultats llama.cpp, avec en note l'écart de calibration (4.1).
 - Given une campagne llama.cpp et une campagne Ollama, When `report` et `export-release` tournent, Then chaque résultat llama.cpp porte ‡, la note cite l'écart mesuré, et le fichier valide le JSON Schema.
 - Given seulement des campagnes Ollama, When `export-release` tourne, Then le fichier est identique à l'octet près, à part les champs ajoutés.
 
 ## Epic 4 — Calibration Ollama contre llama.cpp (chantier D)
 
 ### 4.1 `gemma4:e4b-it-qat` sous llama.cpp (génération)
-Créer une campagne `calib-llamacpp-<date>`. Elle reprend le jeu et les réglages de la campagne où `gemma4:e4b-it-qat` a été mesuré, et désigne comme `gguf` le blob Ollama de ce modèle : mêmes poids. Lancer la génération en processus détaché, puis `grade`, le jugement et le rapport. Chiffrer l'écart par usage et en global, avec les intervalles, plus le débit et la mémoire. Consigner le résultat dans `docs/deferred-work.md`.
+Créer une campagne `calib-llamacpp-<date>`. Elle reprend le jeu et les réglages de la campagne où `gemma4:e4b-it-qat` a été mesuré, et désigne comme `gguf` le blob Ollama de ce modèle : mêmes poids. `generation.llamacpp.sampling` reprend les paramètres de `/api/show` de ce modèle et les défauts d'Ollama, pour que l'écart mesuré vienne du moteur, pas de l'échantillonnage. Lancer la génération en processus détaché, puis `grade`, le jugement et le rapport. Chiffrer l'écart par usage et en global, avec les intervalles, plus le débit et la mémoire. Consigner le résultat dans `docs/deferred-work.md`.
 - Given la campagne terminée, When le rapport de calibration est produit, Then l'écart global et par usage est affiché avec les intervalles, et la note ‡ de 3.6 le cite.
 
 ## Epic 5 — Nouveaux petits modèles (chantier B)
