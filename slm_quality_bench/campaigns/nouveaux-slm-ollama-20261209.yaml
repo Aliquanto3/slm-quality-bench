@@ -1,11 +1,14 @@
 # Campagne nouveaux-slm-ollama-20261209 : admission des trois candidats Ollama retenus en story 5.1
 # (docs/deferred-work.md, « Candidats vérifiés le 2026-12-09 »), sur set-v3. Mêmes réglages de
 # génération que minicpm5-20261205 (set, K = 1, plafonds, paliers, contrôle du GPU, juge, version
-# d'Ollama) ; seule la liste des modèles diffère, donc aussi generation.hash. Ordre : du plus court
-# au plus long projeté.
+# d'Ollama) ; seule la liste des modèles diffère, donc aussi generation.hash. Ordre : par taille de
+# fichier croissante (aucune durée n'est projetée avant les premières lignes) ; Gemma 4 26B, le plus
+# long attendu, passe en dernier pour qu'un STOP ne prive aucun autre modèle de sa génération.
 # Bonsai 2.5 27B écarté (décision d'Anaël du 2026-12-09) : pas d'essai de chargement sous Ollama.
-# Modèles limites lancés avec l'arrêt automatique au-delà de 20 h projetées (STOP si les premières
-# lignes projettent plus ; fichier STOP dans campaigns\nouveaux-slm-ollama-20261209\).
+# Modèles limites lancés, arrêtés au-delà de 20 h projetées (décision d'Anaël du 2026-12-09) : le code
+# n'arrête rien de lui-même ; l'orchestrateur suit `status --watch 60` et pose le fichier STOP
+# (campaigns\nouveaux-slm-ollama-20261209\) dès que les premières lignes d'un modèle projettent plus
+# de 20 h, comme pour admission-20261026 et flint-20261029. STOP arrête toute la campagne.
 # 1. G9v3-3B (AI9Stars) : `hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M`, 1,90 Go, dense ~3B,
 #    Apache 2.0, français non déclaré. Capacité thinking déduite du gabarit (enable_thinking) :
 #    deux pistes think_off / think_on, à confirmer par precheck (/api/show).
@@ -17,7 +20,9 @@
 #    think null (aucun paramètre think envoyé, comme K2 Horizon et Bolt), le modèle raisonnant de
 #    lui-même dans sa réponse ; plafond 4 096 : troncature probable (fiche : 131 072 jetons de
 #    sortie recommandés). Si /api/show déclare « thinking » (precheck le dira), passer à
-#    tracks: [think_on], think_off: null, think_on: true par une PR AVANT le premier generate
+#    tracks: [think_on], think_off: null, think_on: true par une PR AVANT le premier generate, en
+#    rendant aussi la capacité thinking au registre (models.yaml) et en réalignant
+#    tests/test_campaign_files.py
 #    (décision d'Anaël du 2026-12-09 : à défaut de think_off respecté, la seule piste think_on).
 # 3. Gemma 4 26B A4B QAT : `gemma4:26b-a4b-it-qat`, 16 Go, MoE 25,2B dont 3,8B actifs, Apache 2.0,
 #    capacités thinking et tools d'après la bibliothèque d'Ollama (à confirmer par precheck).
