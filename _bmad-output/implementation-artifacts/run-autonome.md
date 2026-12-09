@@ -158,3 +158,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 11:34 · 5.2 · décision · Anaël : Steam fermé, contrôles AD-13 confirmés (mises à jour d'Ollama coupées, Windows Update en pause, OLLAMA_NUM_PARALLEL) ; Steam resté en zone de notification arrêté par steam.exe -shutdown · —
 - 2026-12-09 11:34 · 5.2 · CI · precheck sans refus (GPU libre, RAM disponible 17,5 Gio) · a0435c9
 - 2026-12-09 11:34 · 5.2 · dev · génération lancée en détaché (pid 9796, journal data/quality_bench/logs/generate-nouveaux-slm-ollama-20261209-20261209-1133.*.log) ; status --watch 60 --notify en détaché (pid 7436) · a0435c9
+- 2026-12-09 11:42 · 5.2 · CI · contrôle : status sans alerte, G9v3 think_off 245/800 (242 ok, 3 truncated), 0 % d'erreur ; durées projetées 0,27 h, 0,14 h et 0,27 h par modèle (estimées), très loin des 20 h ; Nanbeige pas encore commencé · a0435c9
+- 2026-12-09 11:42 · 4.1 · dev · lancé (Sonnet, worktree, feat/calib-llamacpp : YAML seul) ; blob Ollama gemma4:e4b-it-qat sha256-e8b6a059… (projecteur vision écarté) ; essai de chargement sous b13097 après 5.2 · —
