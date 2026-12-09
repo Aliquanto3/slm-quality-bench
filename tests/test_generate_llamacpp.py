@@ -415,3 +415,73 @@ def test_engine_label_tolerates_a_null_ollama_version(blocking, expected):
     from slm_quality_bench.common.manifest import engine_label
 
     assert engine_label(blocking) == expected
+
+
+@pytest.mark.parametrize(
+    "listing",
+    [
+        subprocess.CompletedProcess(["tasklist"], 1, "", "ERREUR : service indisponible"),
+        OSError("tasklist introuvable"),
+        subprocess.TimeoutExpired("tasklist", 10),
+    ],
+)
+def test_unreadable_process_list_keeps_the_pid_file_and_stops(env, monkeypatch, listing):
+    _pid_file().parent.mkdir(parents=True, exist_ok=True)
+    _pid_file().write_text("7777\n", encoding="utf-8")
+    system = env["system"]
+
+    def broken(command, **kwargs):
+        if command[0] in ("tasklist", "ps"):
+            if isinstance(listing, BaseException):
+                raise listing
+            return listing
+        return system(command, **kwargs)
+
+    monkeypatch.setattr(llamacpp_client, "RUN", broken)
+    assert _run() == 1
+    assert env["events"] == []  # ni arrêt, ni lancement
+    assert _pid_file().exists()  # gardé : le serveur vit peut-être
+
+
+def test_kill_race_with_a_server_already_gone_is_not_an_error(env, monkeypatch):
+    _pid_file().parent.mkdir(parents=True, exist_ok=True)
+    _pid_file().write_text("7777\n", encoding="utf-8")
+    system = env["system"]
+    system.alive[7777] = "llama-server.exe"
+
+    def gone_meanwhile(command, **kwargs):
+        if command[0] in ("taskkill", "kill"):
+            system.alive.pop(7777, None)  # sorti entre la liste et l'arrêt
+            return subprocess.CompletedProcess(command, 128, "", "processus introuvable")
+        return system(command, **kwargs)
+
+    monkeypatch.setattr(llamacpp_client, "RUN", gone_meanwhile)
+    message = llamacpp_client.stop_stale_server(paths.campaign_dir(CAMPAIGN), str(env["binary"]))
+    assert message == (
+        "llama-server resté vivant (llama-server.exe, pid 7777) arrêté avant tout lancement"
+    )
+    assert not _pid_file().exists()
+
+
+def test_server_still_alive_after_a_successful_kill_is_a_bench_error(env, monkeypatch):
+    _pid_file().parent.mkdir(parents=True, exist_ok=True)
+    _pid_file().write_text("7777\n", encoding="utf-8")
+    system = env["system"]
+    system.alive[7777] = "llama-server.exe"
+    naps = []
+
+    def deaf(command, **kwargs):
+        if command[0] in ("taskkill", "kill"):
+            return subprocess.CompletedProcess(command, 0, "", "")  # accepté, sans effet
+        return system(command, **kwargs)
+
+    monkeypatch.setattr(llamacpp_client, "RUN", deaf)
+    with pytest.raises(
+        llamacpp_client.BackendUnavailableError,
+        match=r"pid 7777\) : arrêt impossible \(toujours vivant après l'arrêt\)",
+    ):
+        llamacpp_client.stop_stale_server(
+            paths.campaign_dir(CAMPAIGN), str(env["binary"]), sleep=naps.append
+        )
+    assert naps == [0.5] * 19  # 10 s de vérifications au plus
+    assert _pid_file().exists()

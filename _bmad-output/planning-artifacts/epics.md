@@ -139,6 +139,21 @@ Tests : `tests/test_generate_llamacpp.py` (critères ci-dessus, `STOP`, version,
 - Message du runner « le moteur ne répond plus » ; `status`, `notify` et le rapport du pilote comptent aussi l'ancien libellé. Clés `ollama_unresponsive*` de `qb.status/1` gardées. Historique de `status` rangé par moteur et version (`engine_label`).
 - Reports : à 3.4, contrôle de rejeu de `precheck` comparé au moteur (il ne compare que `ollama_version`, nul des deux côtés sous llama.cpp), affichage du moteur dans `status` ; `llamacpp-<n>.log` renuméroté à chaque processus (une reprise réécrit les journaux de la précédente) ; à 3.6, `backend` dans `campaigns[]` de `release.py` (qui tolère déjà `ollama_version` nul).
 
+#### Revue
+
+##### Passe 1 (2026-12-09, SHA revu d82cf6b, CI absente : branche non poussée avant la revue, CI de branche lancée sur le correctif)
+- Important · medium · second avis 1 · corrigé : `tasklist`/`ps` en échec (code non nul, délai, `OSError`) était lu comme « aucun processus » (fichier pid effacé, serveur peut-être vivant). `process_name` lève `BackendUnavailableError` (code 1, fichier gardé) ; seul `ps` code 1 sans sortie vaut « absent ». Testé (3 cas).
+- Nit · medium → low · second avis 2 · rejeté, à reprendre si un cas se présente : contrôle de la ligne de commande du pid. Sous Windows, elle ne se lit qu'en PowerShell/CIM ou par le PEB (ctypes), sans gain proportionné : le Job Object tue déjà le serveur avec le banc, le pid doit avoir été repris par un autre `llama-server` lancé à la main pendant que le banc détient `machine.lock`.
+- Nit · medium → rejeté · second avis 3 : AD-19 (cycle de vie) et AD-13 prévoient `STOP` lu entre deux questions, « une attente en cours se termine d'abord, au plus `wait_s` » ; REVIEW.md §4 aussi. Conforme.
+- Nit · low · second avis 4 · corrigé (docstring) : `recover` laisse passer `BackendVersionChangedError`, plus parlante qu'une perte du service ; docstring complétée.
+- Nit · low · second avis 5 · corrigé : `TimeoutExpired` après `kill` dans `_stop` devient `BackendUnavailableError` et le fichier pid est gardé (arrêt au prochain lancement). Testé.
+- Nit · low · second avis 6 · corrigé : après `taskkill`/`kill`, le banc vérifie que le processus est parti (au plus 10 s) ; une commande en échec sur un processus déjà sorti n'est plus une erreur, un processus resté vivant malgré un arrêt accepté en est une. Testé (course, toujours vivant).
+- Nit · low · second avis 7 · rejeté : orphelin d'une autre campagne, refusé proprement par le contrôle GPU (aucun pid connu de cette campagne).
+- Nit · low · second avis 8 · rejeté : `configure_recovery` rappelé sous Ollama avec la version servie, voulu (passe 1 de 3.2, second avis 4), résultat identique.
+- Nit · low · second avis 9 · rejeté : journaux de `precheck` sous `campaigns/<c>/`, documenté dans la livraison.
+- Nit · low · second avis 10 · corrigé : tests ajoutés (liste des processus illisible, course de `taskkill`, processus vivant après arrêt, serveur sourd à l'arrêt).
+- Complexité : 0 constat.
+
 ### 3.4 `precheck` et `status` sous llama.cpp
 Pour llama.cpp, `precheck` lit les capacités dans `/props` et les couches sur le GPU dans le journal du serveur. Il mesure aussi le débit et la durée projetée au regard du plafond de 20 h, et la RAM disponible (2.1). `status` affiche le moteur, sa version et le serveur actif. Fichiers : `precheck.py`, `monitor/`.
 - Given une campagne llama.cpp, un faux serveur et une fixture de journal de serveur écrite à la main, When `precheck` tourne, Then il affiche les capacités, `context_length`, les couches sur le GPU, le débit et la durée projetée, et signale « STOP » au-delà de 20 h.

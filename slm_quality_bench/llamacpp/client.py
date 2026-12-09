@@ -107,8 +107,9 @@ def _run_system(command: list[str]) -> subprocess.CompletedProcess[str] | None:
 
 
 def process_name(pid: int) -> str | None:
-    """Nom de programme du processus ``pid`` ; ``None`` s'il n'existe pas ou si la commande
-    échoue."""
+    """Nom de programme du processus ``pid`` ; ``None`` s'il n'existe pas.
+    ``BackendUnavailableError`` si la commande échoue : un processus peut-être vivant n'est
+    jamais lu comme absent."""
     windows = sys.platform == "win32"
     command = (
         ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"]
@@ -116,8 +117,21 @@ def process_name(pid: int) -> str | None:
         else ["ps", "-p", str(pid), "-o", "comm="]
     )
     result = _run_system(command)
+    absent = (
+        result is not None
+        and result.returncode != 0
+        and not windows
+        and not result.stdout.strip()
+        and not result.stderr.strip()
+    )
+    if absent:
+        return None  # ps -p : code 1 sans sortie, aucun processus de ce pid
     if result is None or result.returncode != 0:
-        return None
+        detail = "" if result is None else (result.stderr or result.stdout or "").strip()
+        raise BackendUnavailableError(
+            f"liste des processus illisible ({command[0]}, pid {pid} : "
+            f"{detail or 'échec ou délai dépassé'})"
+        )
     for line in result.stdout.splitlines():
         line = line.strip()
         if not line:
@@ -136,27 +150,44 @@ def _is_server(name: str, binary: str) -> bool:
     return stem in {SERVER_NAME, expected}
 
 
-def kill_process(pid: int) -> None:
-    """Arrête le processus ``pid`` (arbre compris sous Windows) ; ``BackendUnavailableError``
-    si la commande échoue."""
+KILL_POLL_S = 0.5
+
+
+def kill_process(pid: int, binary: str, sleep: Callable[[float], None] = time.sleep) -> None:
+    """Arrête le processus ``pid`` (arbre compris sous Windows), puis vérifie qu'il est parti
+    (au plus ``STOP_TIMEOUT_S``) ; ``BackendUnavailableError`` s'il vit encore. Un échec de la
+    commande sur un processus déjà sorti (course) n'est pas une erreur."""
     command = (
         ["taskkill", "/PID", str(pid), "/T", "/F"]
         if sys.platform == "win32"
         else ["kill", "-KILL", str(pid)]
     )
     result = _run_system(command)
-    if result is None or result.returncode != 0:
-        detail = "" if result is None else (result.stderr or result.stdout or "").strip()
-        raise BackendUnavailableError(
-            f"llama-server resté vivant (pid {pid}) : arrêt impossible ({detail or 'échec'})"
-        )
+    failed = result is None or result.returncode != 0
+    for attempt in range(int(STOP_TIMEOUT_S / KILL_POLL_S)):
+        if attempt:
+            sleep(KILL_POLL_S)
+        name = process_name(pid)
+        if name is None or not _is_server(name, binary):
+            return
+        if failed:
+            break
+    detail = "" if result is None else (result.stderr or result.stdout or "").strip()
+    if not failed:
+        detail = "toujours vivant après l'arrêt"
+    raise BackendUnavailableError(
+        f"llama-server resté vivant (pid {pid}) : arrêt impossible ({detail or 'échec'})"
+    )
 
 
-def stop_stale_server(campaign_dir: Path, binary: str) -> str | None:
+def stop_stale_server(
+    campaign_dir: Path, binary: str, sleep: Callable[[float], None] = time.sleep
+) -> str | None:
     """Au lancement de ``generate`` ou ``precheck``, ``machine.lock`` détenu (AD-19) : arrête le
     ``llama-server`` vivant que désigne ``campaigns/<c>/llamacpp.pid`` (laissé par un banc tué
     sans ``finally``) et efface le fichier. Rend le message à journaliser, ``None`` sans
-    fichier. Un pid repris par un autre programme n'est jamais arrêté."""
+    fichier. Un pid repris par un autre programme n'est jamais arrêté. Liste des processus
+    illisible ou arrêt en échec : ``BackendUnavailableError``, fichier gardé."""
     path = Path(campaign_dir) / PID_FILE
     try:
         text = path.read_text(encoding="utf-8").strip()
@@ -172,7 +203,7 @@ def stop_stale_server(campaign_dir: Path, binary: str) -> str | None:
         path.unlink(missing_ok=True)
         found = "aucun processus" if name is None else name
         return f"fichier {PID_FILE} périmé (pid {pid} : {found}) effacé, rien d'arrêté"
-    kill_process(pid)
+    kill_process(pid, binary, sleep)
     path.unlink(missing_ok=True)
     return f"llama-server resté vivant ({name}, pid {pid}) arrêté avant tout lancement"
 
@@ -428,18 +459,23 @@ class LlamaServerBackend:
 
     def _stop(self) -> None:
         proc, self._proc, self._key = self._proc, None, None
-        try:
-            if proc is not None and proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=STOP_TIMEOUT_S)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=STOP_TIMEOUT_S)
-            elif proc is not None:
-                proc.wait(timeout=STOP_TIMEOUT_S)  # libère le journal et le Job Object
-        finally:
-            self._pid_path.unlink(missing_ok=True)
+        if proc is not None:
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=STOP_TIMEOUT_S)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=STOP_TIMEOUT_S)
+                else:
+                    proc.wait(timeout=STOP_TIMEOUT_S)  # libère le journal et le Job Object
+            except subprocess.TimeoutExpired as exc:
+                # Fichier pid gardé : le prochain lancement arrêtera ce serveur.
+                raise BackendUnavailableError(
+                    f"llama-server (pid {proc.pid}) ne s'arrête pas en {STOP_TIMEOUT_S:g} s"
+                ) from exc
+        self._pid_path.unlink(missing_ok=True)
 
     def unload(self, model: str) -> None:
         if self._key is not None and self._key[0] == model:
@@ -569,7 +605,8 @@ class LlamaServerBackend:
         ]
 
     def recover(self) -> str:
-        """Un redémarrage du serveur du dernier couple ; ``BackendGoneError`` s'il échoue."""
+        """Un redémarrage du serveur du dernier couple ; ``BackendGoneError`` s'il échoue,
+        ``BackendVersionChangedError`` si le serveur relancé annonce une autre version."""
         if self._last_key is None:
             raise BackendGoneError("aucun serveur à relancer")
         try:
