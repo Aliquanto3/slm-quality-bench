@@ -176,3 +176,6 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 14:36 · 4.1 · dev · génération lancée en détaché (pid 14220, journal data/quality_bench/logs/generate-calib-llamacpp-20261209-20261209-1436.*.log) ; status --watch 60 --notify (pid 368) · 546c51e
 - 2026-12-09 14:36 · 5.2 · dev · fini : nouveaux-slm-ollama-20261209b (Nanbeige think_on, Gemma 4 26B), 104 tests ciblés verts · a696974
 - 2026-12-09 14:36 · 5.2 · second-avis · lancé · a696974
+- 2026-12-09 14:49 · 5.2 · second-avis · 1 medium (chiffres de l'arrêt faux : think_on 241 lignes, 132 tronquées) et 1 low (verrou machine), corrigés ; revue Opus non lancée (YAML seul, égalité prouvée par test) · 78a8bd4
+- 2026-12-09 14:49 · 5.2 · CI · verte · 78a8bd4
+- 2026-12-09 14:49 · 5.2 · fusion · PR #69 MERGED (nouveaux-slm-ollama-20261209b) ; checkout principal laissé à 546c51e tant que 4.1 génère · 26b86f2
