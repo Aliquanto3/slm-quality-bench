@@ -1,5 +1,5 @@
 # Registre des modèles (AD-18, schéma qb.models/1), lu par common/registry.load_models.
-# Une entrée par tag Ollama, publiée dans models[] de slm-quality-results.json.
+# Une entrée par tag (Ollama, ou llamacpp/<nom>:<quantification> sous llama.cpp, AD-19), publiée dans models[] de slm-quality-results.json.
 # `family` est ici la seule source (biais de famille du juge, AD-16) ; `moe`, `params_*_b`
 # (milliards de paramètres, total et actifs par token), `context_length` (tokens) et `capabilities`
 # (chat, tools, thinking, vision, audio…) viennent de `ollama show` et des fiches publiques ;
@@ -415,7 +415,7 @@ models:
     sources:
       - ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf"
         date: "2026-10-23"
-        note: "campagne bonsai2-20261023 ; quantification ternaire Q2_0 de Qwen3.5 2B (0,55 Go, Apache 2.0) ; paramètres repris de qwen3.5:2b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
+        note: "campagne bonsai2-20261023 (annulée le 2026-10-29) ; entrée gardée pour cette campagne, remplacée par llamacpp/ternary-bonsai-2-*:q2_0 (story 5.1) ; quantification ternaire Q2_0 de Qwen3.5 2B (0,55 Go, Apache 2.0) ; paramètres repris de qwen3.5:2b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
   hf.co/prism-ml/Ternary-Bonsai-2-4B-gguf:Q2_0:
     name: Ternary Bonsai 2 4B
     editor: PrismML
@@ -428,7 +428,7 @@ models:
     sources:
       - ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf"
         date: "2026-10-23"
-        note: "campagne bonsai2-20261023 ; quantification ternaire Q2_0 de Qwen3.5 4B (1,21 Go, Apache 2.0), installé sur la tour ; paramètres repris de qwen3.5:4b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
+        note: "campagne bonsai2-20261023 (annulée le 2026-10-29) ; entrée gardée pour cette campagne, remplacée par llamacpp/ternary-bonsai-2-*:q2_0 (story 5.1) ; quantification ternaire Q2_0 de Qwen3.5 4B (1,21 Go, Apache 2.0), installé sur la tour ; paramètres repris de qwen3.5:4b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
   hf.co/prism-ml/Ternary-Bonsai-2-9B-gguf:Q2_0:
     name: Ternary Bonsai 2 9B
     editor: PrismML
@@ -441,7 +441,7 @@ models:
     sources:
       - ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf"
         date: "2026-10-23"
-        note: "campagne bonsai2-20261023 ; quantification ternaire Q2_0 de Qwen3.5 9B (2,56 Go, Apache 2.0) ; paramètres repris de qwen3.5:9b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
+        note: "campagne bonsai2-20261023 (annulée le 2026-10-29) ; entrée gardée pour cette campagne, remplacée par llamacpp/ternary-bonsai-2-*:q2_0 (story 5.1) ; quantification ternaire Q2_0 de Qwen3.5 9B (2,56 Go, Apache 2.0) ; paramètres repris de qwen3.5:9b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
   hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL:
     name: Nemotron 3.5 Bolt E4B
     editor: NVIDIA
@@ -533,9 +533,9 @@ models:
     params_total_b: 3.93
     params_active_b: 3.93
     context_length: 262144
-    capabilities: [chat, tools, thinking]
+    capabilities: [chat, tools]
     sources:
-      - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show"}
+      - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit), d'où thinking non retenu (champ think d'Ollama non confirmé) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show"}
       - {ref: "https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF", date: "2026-12-09", note: "Q4_K_M de 2,44 Go"}
   llamacpp/inkling-2-mini:ud-q4_k_m:
     name: Inkling 2 Mini (Unsloth UD-Q4_K_M)
@@ -571,7 +571,7 @@ models:
     context_length: 262144
     capabilities: [chat, tools, thinking]
     sources:
-      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-2B-Q2_0.gguf (0,55 Go), llama.cpp amont à partir de b11556, Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-2B-gguf:Q2_0 : à vérifier par /props"}
+      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-2B-Q2_0.gguf (0,55 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-2B-gguf:Q2_0 : à vérifier par /props"}
   llamacpp/ternary-bonsai-2-4b:q2_0:
     name: Ternary Bonsai 2 4B
     editor: PrismML
@@ -582,7 +582,7 @@ models:
     context_length: 262144
     capabilities: [chat, tools, thinking]
     sources:
-      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-4B-Q2_0.gguf (1,21 Go), llama.cpp amont à partir de b11556, Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-4B-gguf:Q2_0 : à vérifier par /props"}
+      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-4B-Q2_0.gguf (1,21 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-4B-gguf:Q2_0 : à vérifier par /props"}
   llamacpp/ternary-bonsai-2-9b:q2_0:
     name: Ternary Bonsai 2 9B
     editor: PrismML
@@ -593,4 +593,4 @@ models:
     context_length: 262144
     capabilities: [chat, tools, thinking]
     sources:
-      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-9B-Q2_0.gguf (2,56 Go), llama.cpp amont à partir de b11556, Apache 2.0 ; admission limite (durée) ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-9B-gguf:Q2_0 : à vérifier par /props"}
+      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-9B-Q2_0.gguf (2,56 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; admission limite (durée) ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-9B-gguf:Q2_0 : à vérifier par /props"}

@@ -119,6 +119,19 @@ Créer une campagne `calib-llamacpp-<date>`. Elle reprend le jeu et les réglage
 Pour chaque candidat, vérifier : le tag Ollama ou le GGUF, la taille, la licence, le français déclaré, le moteur requis, l'indice AA v5.0.2 et la chance d'être sur la frontière. Candidats sous Ollama : Gemma 4 26B A4B, Nanbeige4.1-3B, G9v3-3B, Ternary Bonsai 2.5 27B Q2_0. Candidats sous llama.cpp : Olala mini 7A1B, Inkling 2 Mini, Ternary Bonsai 2 (2B, 4B, 9B). Rendre une liste ordonnée, avec les raisons d'écart, dans `docs/deferred-work.md`. Ajouter les entrées du registre `models.yaml`.
 - Given chaque candidat, When la vérification est écrite, Then chaque champ cite sa source et sa date de relecture, et un candidat écarté porte sa raison.
 
+#### Revue (story 5.1)
+
+##### Passe 1 (2026-12-09, SHA revu 324253f, CI absente : story de docs et de registre, tests du registre lancés en local)
+- Important, high, second avis 1 : « Q2_0 lu par llama.cpp amont, b13097 suffit » contredit par le precheck du 2026-10-29 (tenseurs PQ2_0, type 142, dans les fichiers nommés Q2_0). Corrigé : affirmation marquée non rejouée, Bonsai 2 « retenus sous réserve de chargement » sous `llama-server` b13097 avant 5.3.
+- Important, medium, second avis 2 : doublons Bonsai 2. Corrigé : anciennes entrées `hf.co/prism-ml/...:Q2_0` gardées (lues par `bonsai2-20261023.yaml` et `tests/test_campaign_files.py`), note « remplacée » ; existant cité dans `deferred-work.md`.
+- Rejeté, medium, second avis 3 : pas de KeyError (`_spearman` filtre `entry["model"] in index`), mais un tag AA non aligné exclut le modèle de Spearman sans message. Tags définitifs : `gemma4:26b-a4b-it-qat`, `llamacpp/inkling-2-mini:ud-q4_k_m` ; réalignement du relevé 1.1 par l'orchestrateur, exclusion silencieuse reportée à 1.2.
+- Important, medium, second avis 4 : `thinking` de Nanbeige contraire à la sémantique du registre (champ `think` d'Ollama). Corrigé : retiré, avec motif dans la source.
+- Important, medium, second avis 5 : rangs AA lus par extraction automatique. Corrigé : scores 4 et 20 attribués au relevé 1.1 vérifié, rangs et jetons marqués non vérifiés.
+- Nit, low, second avis 6 : en-tête « une entrée par tag Ollama ». Corrigé (une ligne).
+- Nit, low, second avis 7 : provenance des paramètres Bonsai 2 déjà dans la note (« repris de hf.co/... »). Rejeté.
+- Nit, low, second avis 8 : niveaux de réflexion d'Olala déjà notés dans la source ; champ relevant de 3.1. Rejeté.
+- Nit, low, second avis 9 : PR #32704 et b12611 marqués « non rejoué ». Corrigé.
+
 ### 5.2 Campagne d'admission sous Ollama
 Une campagne, aux réglages de `minicpm5-20261205`, avec les candidats Ollama retenus en 5.1. Téléchargement avant le lancement, puis `precheck`, génération détachée, `grade`, jugement et rapport. Avant de lancer, faire un essai de chargement de Bonsai 2.5 Q2_0 sous Ollama 0.40.21.
 - Given chaque modèle, When `precheck` tourne, Then un modèle au-delà de 20 h projetées, sous 1 Gio de VRAM libre aux paliers 8 192 et 16 384, ou sous 2 Gio de RAM disponible n'est pas lancé, et la raison est consignée.
