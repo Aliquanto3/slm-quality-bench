@@ -24,14 +24,14 @@ Au plus 3 stories en développement à la fois ; au plus 2 pendant une générat
 
 | Vague | Stories en parallèle | Après |
 |---|---|---|
-| V0 | 4.1 (génération) | 4.1 ← 3.4 ; machine libre (5.2 finie) |
-| V1 | 3.6 · 5.3 (génération, mixte) | 3.6 ← 4.1 ; 5.3 ← 3.5, 4.1 |
+| V4 | 4.1 (génération) | 4.1 ← 3.4 ; machine libre (5.2 finie) |
+| V5 | 3.6 · 5.3 (génération, mixte) | 3.6 ← 4.1 ; 5.3 ← 3.5, 4.1 |
 
 ## Sprint 3 — Publication
 
 | Vague | Stories en parallèle | Après |
 |---|---|---|
-| V0 | 6.1 (mixte) | 6.1 ← 1.2, 3.6, 5.2, 5.3 |
+| V6 | 6.1 (mixte) | 6.1 ← 1.2, 3.6, 5.2, 5.3 |
 
 ## Étapes humaines (Anaël)
 
@@ -165,3 +165,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 11:47 · 4.1 · review · lancé (Opus, avec la liste du second avis) · —
 - 2026-12-09 11:53 · 4.1 · review · passe 1 : 2 Important corrigés (justification sur 0.40.5, écart du moteur complet), high du second avis rejeté (repeat_penalty 1.0 confirmé aux tags v0.40.5 et v0.40.21) · 09dd983
 - 2026-12-09 11:53 · 4.1 · PR · #68 ouverte · 09dd983
+- 2026-12-09 11:55 · 3.0 · clôture · terminée sans PR (étape humaine, installation vérifiée le 2026-12-09 09:31) · —
+- 2026-12-09 11:55 · run · décision · vagues numérotées V0 à V6 sur tout le run (le script avancement-run du kit 0.24.0 écrase les vagues de même nom d'un sprint à l'autre) ; correction du kit dans une session dédiée · —
