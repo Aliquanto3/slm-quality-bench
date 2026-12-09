@@ -48,11 +48,14 @@ local avec décalage (``2026-10-20T14:30:00+02:00``), ``null`` si inconnus ; dur
   lines_expected, planned_h, baseline}``.
 - ``log`` : ``{"ollama_unresponsive_warnings": int, "last_unload": {"model": str, "at": iso}
   | null}`` (``log-generate.log``).
+- ``memory`` : ``{"ram_available_min_mib": int | null, "ram_available_low": bool}`` : minimum de
+  la RAM disponible de la machine entière sur les segments de ``memory.jsonl`` (``null`` sans
+  mesure) ; sous 2 048 Mio, ``ram_available_low`` est vrai et l'alerte du même nom est levée.
 - ``alerts`` : liste de ``{"code", "message"}``. Codes : ``stalled`` (dernière ligne plus
   ancienne que ``--stall-minutes`` alors que la campagne n'est pas complète),
   ``generator_stopped`` (verrou libre, campagne incomplète, au moins une ligne),
   ``stop_requested``, ``ollama_unresponsive`` (au moins un avertissement au journal),
-  ``baseline_missing``.
+  ``baseline_missing``, ``ram_available_low`` (« RAM disponible < 2 Gio à la pointe »).
 
 Méthode d'estimation (``eta_method`` = ``"per_usage"``). ``generate`` traite les questions d'une
 piste par blocs d'usage, et le coût d'une ligne dépend de son usage (``reasoning`` et ``rag``
@@ -84,6 +87,8 @@ from typing import Any
 
 from ..common import config, paths
 from ..common.config import ConfigError
+from ..common.jsonl import JsonlReadError, iter_jsonl
+from ..common.memory import RAM_AVAILABLE_WARNING, ram_available_low, ram_available_min_of
 from ..common.registry import load_models
 from ..common.schemas import TRACKS
 from ..generation.commands import load_set
@@ -406,6 +411,16 @@ def expected_lines(campaign: str) -> Plan:
     }
     usages = {track: {u: n * k for u, n in counts.items()} for track, counts in usages.items()}
     return cfg, result, usages
+
+
+def ram_available_min(campaign: str) -> int | None:
+    """Minimum de RAM disponible (MiB) sur les segments de ``memory.jsonl`` de la campagne ;
+    ``None`` si le fichier est absent ou illisible, ou si aucune ligne ne porte la mesure
+    (lignes ``qb.memory/1``). Lecture seule."""
+    try:
+        return ram_available_min_of(iter_jsonl(paths.memory_path(campaign)))
+    except JsonlReadError, OSError:
+        return None
 
 
 def _iso(moment: datetime | None, tz: Any) -> str | None:
@@ -823,6 +838,12 @@ def compute_status(
             }
         )
 
+    ram_min = ram_available_min(campaign)
+    if ram_available_low(ram_min):
+        alerts.append(
+            {"code": "ram_available_low", "message": f"{RAM_AVAILABLE_WARNING} ({ram_min} Mio)"}
+        )
+
     unload = None
     if log.last_unload is not None:
         unload = {"model": log.last_unload[0], "at": _iso(log.last_unload[1], tz)}
@@ -861,6 +882,10 @@ def compute_status(
             "error_rate_last50": None if error_rate is None else round(error_rate, 4),
         },
         "models": models,
+        "memory": {
+            "ram_available_min_mib": ram_min,
+            "ram_available_low": ram_available_low(ram_min),
+        },
         "log": {"ollama_unresponsive_warnings": log.unresponsive, "last_unload": unload},
         "alerts": alerts,
     }

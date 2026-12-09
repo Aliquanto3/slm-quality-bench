@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from slm_quality_bench.__main__ import main
-from slm_quality_bench.common import gpu, manifest, paths
+from slm_quality_bench.common import gpu, manifest, memory, paths
 from slm_quality_bench.grading import nlp
 from slm_quality_bench.precheck import run_checks
 
@@ -26,6 +26,7 @@ def ready(env, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setenv(paths.OLD_BENCH_ENV, str(old_bench))
     monkeypatch.setenv(paths.CATALOG_ENV, str(catalog))
     monkeypatch.setattr(nlp, "missing_resources", lambda: [])
+    monkeypatch.setattr(memory, "read_ram_available", lambda: (32768, 9000))  # RAM simulée
     monkeypatch.delenv(manifest.MACHINE_ENV, raising=False)  # nom d'hôte : hors PUBLIC_MACHINES
     config_path = env["config_dir"] / f"{CAMPAIGN}.yaml"
     config_text = config_path.read_text(encoding="utf-8") + VERSION_LINE
@@ -170,3 +171,15 @@ def test_label_outside_public_machines_skips_the_gpu_name_check(ready, monkeypat
     monkeypatch.setenv(manifest.MACHINE_ENV, "poste-de-test")
     assert _checks(ready) == []
     assert not any("--query-gpu=name" in command for command in smi.commands)
+
+
+def test_llamacpp_campaign_is_refused_without_calling_ollama(ready):
+    from .test_generate_command import write_llamacpp_campaign
+
+    write_llamacpp_campaign(ready["config_dir"])
+    failures = run_checks(CAMPAIGN, None, "http://127.0.0.1:11434")
+    assert failures == [
+        "moteur de génération pris en charge : generation.backend: llamacpp pas encore pris en "
+        "charge par generate ni precheck (seul ollama l'est)"
+    ]
+    assert ready["fake"].requests == []

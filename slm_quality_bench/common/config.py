@@ -25,7 +25,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol
 
 import yaml
@@ -49,9 +49,50 @@ DEFAULT_GENERATION: dict[str, Any] = {
     "min_prefill_tok_s": 50,
     "selection": None,
 }
-_GENERATION_KEYS = {*DEFAULT_GENERATION, "models"}
+_GENERATION_KEYS = {*DEFAULT_GENERATION, "models", "backend", "llamacpp"}
 _MODEL_KEYS = {"tag", "family", "tracks", "think_off", "think_on", "num_ctx_max"}
 _MODEL_REQUIRED = ("tag", "family", "tracks", "num_ctx_max")
+# Moteurs (AD-19) : ``generation.backend`` absent = Ollama. Les clés propres à llama.cpp
+# (``generation.backend``, ``generation.llamacpp``, ``gguf`` et ``gguf_sha256`` des modèles) ne
+# sont émises que sous llama.cpp : l'empreinte d'une campagne Ollama ne change pas.
+BACKEND_OLLAMA = "ollama"
+BACKEND_LLAMACPP = "llamacpp"
+BACKENDS = (BACKEND_OLLAMA, BACKEND_LLAMACPP)
+LLAMACPP_TAG_PREFIX = "llamacpp/"
+_LLAMACPP_MODEL_KEYS = ("gguf", "gguf_sha256")
+_LLAMACPP_KEYS = {"binary", "fork", "build", "ngl", "extra_args", "wait_s", "sampling"}
+_LLAMACPP_REQUIRED = ("binary", "fork", "build", "ngl", "sampling")
+DEFAULT_LLAMACPP_WAIT_S = 600
+# Options de llama-server posées par le client (AD-19) ou qui téléchargent : refusées dans
+# ``extra_args`` (forme ``--opt valeur`` ou ``--opt=valeur``).
+_LLAMACPP_RESERVED_ARGS = frozenset(
+    {
+        "--host",
+        "--port",
+        "-m",
+        "--model",
+        "-mu",
+        "--model-url",
+        "-hf",
+        "-hfr",
+        "--hf-repo",
+        "-hff",
+        "--hf-file",
+        "-dr",
+        "--docker-repo",
+        "-c",
+        "--ctx-size",
+        "-ngl",
+        "--gpu-layers",
+        "--n-gpu-layers",
+        "-np",
+        "--parallel",
+        "--jinja",
+        "--no-jinja",
+        "--reasoning-format",
+    }
+)
+_SAMPLING_KEYS = ("top_k", "top_p", "min_p", "repeat_penalty", "repeat_last_n")
 _CAP_KEYS = {"default", *USAGES}
 
 
@@ -256,11 +297,20 @@ def _resolve_groups(raw: Any) -> dict[str, Any]:
     return {"seed": _int(groups["seed"], f"{where}.seed", 0), "per_usage": resolved}
 
 
-def _resolve_model(raw: Any, index: int) -> dict[str, Any]:
+def _resolve_model(raw: Any, index: int, backend: str = BACKEND_OLLAMA) -> dict[str, Any]:
     where = f"generation.models[{index}]"
     value = _require_mapping(raw, where)
-    _reject_unknown(value, _MODEL_KEYS, where)
-    for key in _MODEL_REQUIRED:
+    llamacpp = backend == BACKEND_LLAMACPP
+    if not llamacpp:
+        for key in _LLAMACPP_MODEL_KEYS:
+            if key in value:
+                raise ConfigError(
+                    f"{where}.{key} : permis seulement avec generation.backend: llamacpp"
+                )
+    allowed = _MODEL_KEYS | set(_LLAMACPP_MODEL_KEYS) if llamacpp else _MODEL_KEYS
+    _reject_unknown(value, allowed, where)
+    required = (*_MODEL_REQUIRED, *_LLAMACPP_MODEL_KEYS) if llamacpp else _MODEL_REQUIRED
+    for key in required:
         if key not in value:
             raise ConfigError(f"{where}.{key} : obligatoire")
     tracks = value["tracks"]
@@ -282,10 +332,113 @@ def _resolve_model(raw: Any, index: int) -> dict[str, Any]:
         if track in tracks and track not in value:
             raise ConfigError(f"{where}.{track} : obligatoire pour une piste lancée (null permis)")
         think = value.get(track)
+        if llamacpp and think is not None and not isinstance(think, bool):
+            # Sous llama.cpp, think devient chat_template_kwargs.enable_thinking (AD-19).
+            raise ConfigError(f"{where}.{track} : booléen ou null attendu sous llama.cpp")
         if think is not None and not isinstance(think, (bool, str)):
             raise ConfigError(f"{where}.{track} : booléen, chaîne ou null attendu")
         model[track] = think
+    if llamacpp:
+        if not model["tag"].startswith(LLAMACPP_TAG_PREFIX):
+            raise ConfigError(
+                f"{where}.tag : « {LLAMACPP_TAG_PREFIX}<nom>:<quantification> » attendu sous "
+                f"llama.cpp, reçu {model['tag']!r}"
+            )
+        model["gguf"] = _absolute_path(value["gguf"], f"{where}.gguf")
+        model["gguf_sha256"] = _sha256(value["gguf_sha256"], f"{where}.gguf_sha256")
     return model
+
+
+def _absolute_path(value: Any, where: str) -> str:
+    """Chemin absolu (Windows ou POSIX, lu tel quel : la machine de la campagne le résout)."""
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or not (PureWindowsPath(value).is_absolute() or PurePosixPath(value).is_absolute())
+    ):
+        raise ConfigError(f"{where} : chemin absolu attendu, reçu {value!r}")
+    return value
+
+
+def _sha256(value: Any, where: str) -> str:
+    if not isinstance(value, str) or len(value) != 64 or not set(value) <= _HEX:
+        raise ConfigError(f"{where} : 64 chiffres hexadécimaux en minuscules attendus")
+    return value
+
+
+def _number(value: Any, where: str, minimum: float, maximum: float | None = None) -> float:
+    """Nombre fini dans ``[minimum, maximum]``, rendu en flottant (``1`` et ``1.0`` donnent la
+    même empreinte)."""
+    if (
+        not isinstance(value, (int, float))
+        or isinstance(value, bool)
+        or not math.isfinite(value)
+        or value < minimum
+        or (maximum is not None and value > maximum)
+    ):
+        bound = f"dans [{minimum:g}, {maximum:g}]" if maximum is not None else f"≥ {minimum:g}"
+        raise ConfigError(f"{where} : nombre {bound} attendu, reçu {value!r}")
+    return float(value)
+
+
+def _resolve_sampling(raw: Any) -> dict[str, Any]:
+    """Échantillonnage explicite de llama-server (AD-19) : toutes les clés sont obligatoires,
+    llama-server et Ollama n'ont pas les mêmes défauts."""
+    where = "generation.llamacpp.sampling"
+    value = _require_mapping(raw, where)
+    _reject_unknown(value, set(_SAMPLING_KEYS), where)
+    for key in _SAMPLING_KEYS:
+        if key not in value:
+            raise ConfigError(f"{where}.{key} : obligatoire")
+    return {
+        "top_k": _int(value["top_k"], f"{where}.top_k", 0),
+        "top_p": _number(value["top_p"], f"{where}.top_p", 0.0, 1.0),
+        "min_p": _number(value["min_p"], f"{where}.min_p", 0.0, 1.0),
+        "repeat_penalty": _number(value["repeat_penalty"], f"{where}.repeat_penalty", 0.0),
+        "repeat_last_n": _int(value["repeat_last_n"], f"{where}.repeat_last_n", -1),
+    }
+
+
+def _resolve_llamacpp(raw: Any) -> dict[str, Any]:
+    """``generation.llamacpp`` (AD-19) : binaire, fork et build attendus (version
+    ``<fork>-<build>``), couches sur le GPU, arguments en plus, attente et échantillonnage."""
+    where = "generation.llamacpp"
+    value = _require_mapping(raw, where)
+    _reject_unknown(value, _LLAMACPP_KEYS, where)
+    for key in _LLAMACPP_REQUIRED:
+        if key not in value:
+            raise ConfigError(f"{where}.{key} : obligatoire")
+    extra_args = value.get("extra_args", [])
+    if not isinstance(extra_args, list) or not all(
+        isinstance(arg, str) and arg for arg in extra_args
+    ):
+        raise ConfigError(f"{where}.extra_args : liste de chaînes non vides attendue")
+    for arg in extra_args:
+        option = arg.split("=", 1)[0]
+        if option in _LLAMACPP_RESERVED_ARGS:
+            # Hôte local, port, modèle et contexte sont fixés par le client (AD-19, REVIEW.md) ;
+            # les options de téléchargement feraient sortir le banc de la machine.
+            raise ConfigError(
+                f"{where}.extra_args : option {option} réservée au banc (hôte local, port, "
+                "modèle, contexte, couches GPU et téléchargements sont fixés par le client)"
+            )
+    return {
+        "binary": _absolute_path(value["binary"], f"{where}.binary"),
+        "fork": _config_id(_string(value["fork"], f"{where}.fork"), f"{where}.fork"),
+        "build": _config_id(_string(value["build"], f"{where}.build"), f"{where}.build"),
+        "ngl": _int(value["ngl"], f"{where}.ngl", 0),
+        "extra_args": list(extra_args),
+        "wait_s": _int(value.get("wait_s", DEFAULT_LLAMACPP_WAIT_S), f"{where}.wait_s", 1),
+        "sampling": _resolve_sampling(value["sampling"]),
+    }
+
+
+def llamacpp_version(generation: Mapping[str, Any]) -> str | None:
+    """Version attendue de llama-server (``<fork>-<build>``), ``None`` sous Ollama."""
+    llamacpp = generation.get("llamacpp")
+    if generation.get("backend") != BACKEND_LLAMACPP or not isinstance(llamacpp, Mapping):
+        return None
+    return f"{llamacpp['fork']}-{llamacpp['build']}"
 
 
 def _positive_number(value: Any, where: str) -> float:
@@ -310,16 +463,25 @@ def resolve_generation(raw: Any) -> dict[str, Any]:
     """Section ``generation`` avec les valeurs par défaut d'AD-8 appliquées et vérifiées."""
     value = _require_mapping(raw, "generation")
     _reject_unknown(value, _GENERATION_KEYS, "generation")
+    backend = value.get("backend", BACKEND_OLLAMA)
+    if backend not in BACKENDS:
+        raise ConfigError(f"generation.backend : une valeur de {list(BACKENDS)} attendue")
+    if backend == BACKEND_LLAMACPP and "llamacpp" not in value:
+        raise ConfigError("generation.llamacpp : obligatoire avec generation.backend: llamacpp")
+    if backend != BACKEND_LLAMACPP and "llamacpp" in value:
+        raise ConfigError(
+            "generation.llamacpp : permis seulement avec generation.backend: llamacpp"
+        )
     if "models" not in value:
         raise ConfigError("generation.models : obligatoire")
     models = value["models"]
     if not isinstance(models, list) or not models:
         raise ConfigError("generation.models : liste non vide attendue")
-    resolved_models = [_resolve_model(model, index) for index, model in enumerate(models)]
+    resolved_models = [_resolve_model(model, index, backend) for index, model in enumerate(models)]
     tags = [model["tag"] for model in resolved_models]
     if len(set(tags)) != len(tags):
         raise ConfigError("generation.models : étiquette de modèle en double")
-    return {
+    resolved: dict[str, Any] = {
         "request": _resolve_request(value.get("request", {})),
         "caps": _resolve_caps(value.get("caps", {})),
         "num_ctx_tiers": _resolve_tiers(
@@ -336,6 +498,11 @@ def resolve_generation(raw: Any) -> dict[str, Any]:
         "selection": _resolve_selection(value.get("selection")),
         "models": resolved_models,
     }
+    if backend == BACKEND_LLAMACPP:
+        # Émises seulement sous llama.cpp, jamais à leur valeur par défaut (AD-19).
+        resolved["backend"] = backend
+        resolved["llamacpp"] = _resolve_llamacpp(value["llamacpp"])
+    return resolved
 
 
 def _resolve_grading(raw: Any) -> dict[str, Any]:

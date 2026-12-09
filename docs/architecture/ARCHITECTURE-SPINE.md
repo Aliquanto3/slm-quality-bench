@@ -61,7 +61,8 @@ flowchart LR
 ```mermaid
 flowchart TD
   main["__main__"] --> questions & generation & grading & judge & report & common
-  generation --> ollama & envs & questions & common
+  generation --> ollama & llamacpp & envs & questions & common
+  llamacpp --> common
   grading --> envs & questions & common
   judge --> ollama & questions & common
   report --> stats & questions & common
@@ -298,7 +299,7 @@ grading:
 
 - **Binds:** CAP-2
 - **Prevents:** des requêtes construites à plusieurs endroits avec des paramètres implicites différents, ou une requête qui quitte la machine.
-- **Rule:** seul `ollama/client.py` construit les requêtes.
+- **Rule:** seul `ollama/client.py` construit les requêtes. Amendée par AD-19 : `llamacpp/client.py` construit celles de `llama-server`, sous ses propres règles de transport.
   - **Transport :** `httpx2` synchrone, `POST /api/chat` en streaming, jamais `/v1`, jamais la bibliothèque `ollama`. URL de base limitée à `localhost` ou `127.0.0.1`.
   - **Paramètres :** chaque requête fixe explicitement `options.seed`, `options.temperature = 0`, `options.num_ctx`, `options.num_predict` (plafond de la piste et de l'usage) et `format` (schéma, ou `null` explicite).
   - **Préflight par modèle :**
@@ -402,7 +403,7 @@ grading:
 - **Prevents:** des rechargements à chaque question quand `num_ctx` change, des durées faussées par un chargement à froid, un rejeu dont l'ordre diffère de la campagne.
 - **Rule:**
   - **Boucle :** modèle (ordre de la configuration) > piste (`think_off` puis `think_on`) > palier `num_ctx` croissant > question (ordre d'`id`), restreinte à `selection`.
-  - **Mémoire de la machine :** `memory.jsonl` (`qb.memory/1`), une ligne par segment de mesure (point intermédiaire au plus tard toutes les 10 min, puis fin du déchargement ; reprise : nouvelles lignes, sans doublon) : référence au repos avant le chargement, pointe de RAM et de VRAM échantillonnée toutes les 2 s, pointes par `num_ctx`. Mesure de la machine entière, jamais bloquante (erreur : valeurs nulles et avertissement). Voir `docs/spec/campagne-et-reprise.md`.
+  - **Mémoire de la machine :** `memory.jsonl` (`qb.memory/2` ; les lignes `/1` restent lues, champ `ram_available_min_mib` inconnu), une ligne par segment de mesure (point intermédiaire au plus tard toutes les 10 min, puis fin du déchargement ; reprise : nouvelles lignes, sans doublon) : référence au repos avant le chargement, pointe de RAM et de VRAM échantillonnée toutes les 2 s, minimum de RAM *disponible* de la machine entière (`ram_available_min_mib`, règle bureautique de 2 Gio, indépendante du moteur), pointes par `num_ctx`. Mesure de la machine entière, jamais bloquante (erreur : valeurs nulles et avertissement). Voir `docs/spec/campagne-et-reprise.md`.
   - **Chauffe :** une requête de chauffe, jetée et non écrite, à chaque nouveau couple (modèle, `num_ctx`). Elle est suivie d'une ligne dans `warmups.jsonl` : `{model, num_ctx, size, size_vram, prefill_tok_s, load_ns}` (lus dans `/api/ps` et la réponse). Un avertissement est journalisé sous un seuil de préremplissage de la configuration.
   - **Déchargement :** `keep_alive: 0` en fin de modèle.
 
@@ -493,6 +494,51 @@ Amendement du 2026-10-18 (décision d'Anaël : projets séparés, Frugal AI Work
   - **Compatibilité :** ajouter un champ facultatif garde `qb.results/1` ; renommer, retirer ou changer le sens d'un champ impose `qb.results/2` et une note de version.
   - **Release :** une release SemVer du projet par publication (campagne complète, ou partielle pour livrer vite les premiers modèles, `status: partial`). Le fichier y est joint sous `slm-quality-results.json` (URL stable `https://github.com/Aliquanto3/slm-quality-bench/releases/latest/download/slm-quality-results.json`) et sous `slm-quality-results-vX.Y.Z.json`.
   - Rien de privé (AD-6) : aucun texte de question, aucune sortie de modèle, aucun identifiant ni empreinte de question dans ce fichier ; seulement des agrégats par modèle.
+
+### AD-19 — Second moteur : `llama-server` de llama.cpp, à côté d'Ollama
+
+Amendement du 2026-12-09 (décisions d'Anaël : chantiers C et D de `docs/deferred-work.md` ; marque ‡ choisie au cadrage), relu avant code le même jour. Modifie AD-7, AD-8, AD-9, AD-13, AD-14 et AD-18 aux seuls points listés ici.
+
+- **Binds:** CAP-2, CAP-3, CAP-8, CAP-9
+- **Prevents:** des modèles qu'Ollama ne lit pas (architectures `olala`, `inkling2_loop`, formats PQ2_0 et PTQ1_0) laissés hors du banc ; des scores llama.cpp mêlés sans marque à ceux d'Ollama ; des requêtes construites hors d'un client ; un serveur oublié qui garde la VRAM ; une reprise qui mêle deux moteurs ou deux builds ; une campagne existante dont l'empreinte change.
+- **Rule:**
+  - **Compatibilité des empreintes (règle première) :** une campagne Ollama résout exactement le même dict qu'avant AD-19. Les clés `backend` et `llamacpp` de `generation`, `gguf` et `gguf_sha256` des modèles, `backend` et `backend_version` de `blocking` ne sont **émises que si `backend = llamacpp`** (absentes, jamais à leur valeur par défaut) ; `generation.hash`, `blocking` hors `harness_hash` et `blocking_hash` d'une campagne Ollama ne changent donc pas. `harness_hash` change à toute édition du harnais (AD-8, inchangé) : une campagne **en cours** ne se reprend pas sur un code modifié ; seules les campagnes finies (lecture par `grade`, `judge`, `report`, `export-release`) sont garanties.
+  - **Un moteur par campagne :** `generation.backend: llamacpp` (absent = Ollama). Valeurs de `think` sous llama.cpp : booléen ou `null` seulement (une chaîne est refusée par `config.py`).
+  - **Contrat partagé (`common/backend.py`, nouveau) :** `ChatResult` (déplacé d'`ollama/client.py`, qui le réexporte) et une hiérarchie d'erreurs neutre : `BackendError` > `BackendUnavailableError`, `BackendRequestError(message, status_code)` > `BackendContextExceededError(…, prompt_tokens, context_size)`, `BackendGoneError`, `BackendVersionChangedError`. Les erreurs `Ollama*` en héritent et gardent leur nom (juge, tests). Le runner ne connaît que les classes `Backend*`. Protocole `Backend` dans le même fichier, au plus près de ce qu'appellent `generation/runner.py` et `generation/commands.py` aujourd'hui :
+
+    ```python
+    class Backend(Protocol):
+        name: str                    # "ollama" | "llamacpp"
+        recover_limit: int | None    # relances par question : None (Ollama), 1 (llama.cpp)
+        def version(self) -> str: ...                    # Unavailable si le service est mort
+        def resolve_models(self, models: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]: ...
+        def chat(self, model: str, messages: Sequence[Mapping[str, Any]], *, seed: int,
+                 num_ctx: int, num_predict: int, capabilities: Collection[str],
+                 format: Mapping[str, Any] | str | None = None, think: bool | str | None = None,
+                 tools: Sequence[Mapping[str, Any]] | None = None) -> ChatResult: ...
+        def loaded_models(self) -> list[dict[str, Any]]: ...   # forme /api/ps : name, size, size_vram
+        def unload(self, model: str) -> None: ...
+        def recover(self) -> str: ...    # rend la version ; BackendGoneError / BackendVersionChangedError
+        def close(self) -> None: ...
+    ```
+
+    `OllamaClient` le satisfait par de minces adaptateurs (`resolve_models` = préflight actuel par `/api/show` et `/api/tags`, `loaded_models` = `ps()`, `recover` = `wait_for_ollama`), sans changer une requête. `generation/backend.py` ne porte que la fabrique `make_backend(campaign)` (seul endroit qui importe `ollama/` et `llamacpp/`). `llamacpp/client.py` (n'importe que `common/`) fournit `LlamaServerBackend`.
+  - **Configuration (`common/config.py`) :** `generation.llamacpp: {binary, fork, build, ngl, extra_args, wait_s, sampling}`, obligatoire et seulement permis si `backend: llamacpp` ; `sampling: {top_k, top_p, min_p, repeat_penalty, repeat_last_n}` explicite (llama-server et Ollama n'ont pas les mêmes défauts, et une pénalité de répétition change la sortie même à `temperature: 0`) ; pour la calibration, valeurs relevées dans `/api/show` (`parameters`) du modèle Ollama et défauts documentés d'Ollama, consignées dans la campagne. Par modèle : `gguf` (chemin absolu sous `data/` ou blob Ollama) et `gguf_sha256`, obligatoires sous llama.cpp, refusés sous Ollama. Version attendue = `<fork>-<build>`. Un fichier de plusieurs parties est fusionné avant (`llama-gguf-split --merge`). Le `tag` s'écrit `llamacpp/<nom>:<quantification>` et figure dans le registre (AD-18).
+  - **Transport :** `httpx2` synchrone vers `http://127.0.0.1:<port>` seulement ; `POST /v1/chat/completions` en streaming SSE (`data: {…}`, fin par `data: [DONE]` ; un flux coupé avant est `BackendUnavailableError`, un objet `error` dans le flux `BackendRequestError`), `GET /health`, `GET /props`. Le `jamais /v1` d'AD-9 ne vaut que pour Ollama. Chaque requête fixe `seed`, `temperature: 0`, `max_tokens` (= `num_predict`), `cache_prompt: false` et `sampling`. Traductions, toutes dans le client :
+    - **sortie structurée :** `format` (schéma) → `response_format: {type: json_schema, json_schema: {schema}}`, `"json"` → `{type: json_object}` ;
+    - **réflexion :** `chat_template_kwargs.enable_thinking` = `think` ; `reasoning_content` → `thinking` (AD-7) ;
+    - **outils :** `tools` seulement si le gabarit les déclare (`/props`) ; les deltas `tool_calls` (par `index`, `arguments` en morceaux de chaîne) sont réassemblés en forme Ollama `{function: {name, arguments: <objet>}}` (des `arguments` non JSON restent une chaîne : appel mal formé pour `conversation.py`) ; à l'envoi, l'historique en forme Ollama est rendu en forme OpenAI (`arguments` sérialisés, `tool_call_id` stables `call_<tour>_<i>`, `reasoning_content`) ;
+    - **fin et compteurs :** `finish_reason` `length` → `done_reason = "length"`, autre → `"stop"` ; `timings` du dernier fragment : `prompt_eval_count` = `prompt_n`, `prompt_eval_cached_count` = `cache_n`, `eval_count` = `predicted_n`, `durations_ns` = `{prompt_eval: prompt_ms × 10⁶, eval: predicted_ms × 10⁶, total: leur somme, load: temps lancement → /health prêt pour le premier appel après un lancement, 0 sinon}` ; `timings` absent : `BackendRequestError`. `chunks` compte les deltas par champ, comme sous Ollama.
+
+    Les noms exacts sont vérifiés sur le build installé par un test d'intégration marqué `integration`.
+  - **Cycle de vie du serveur :** le contexte est fixé au lancement (`-c`). `chat` lance paresseusement un `llama-server` par couple (modèle, `num_ctx`) — la chauffe d'AD-14 le déclenche donc — et arrête le précédent. Arguments : `-m <gguf> --jinja -c <num_ctx> -ngl <ngl> --parallel 1 --reasoning-format deepseek --port <port libre> <extra_args>` ; journal sous `campaigns/<c>/llamacpp-<n>.log`. Processus **enfant non détaché**, rattaché sous Windows à un Job Object à arrêt automatique (il meurt avec le banc, même tué ou en veille prolongée) ; pid écrit dans `campaigns/<c>/llamacpp.pid` ; au lancement de `generate` ou `precheck`, un `llama-server` vivant qui porte ce pid est arrêté et journalisé (le `machine.lock` est détenu). Attente de `/health` bornée par `wait_s` : 503 (« loading model ») et connexion refusée = pas encore prêt, processus sorti = échec immédiat. Prêt : `/props` doit annoncer le même `model_path` et `n_ctx = num_ctx`, sinon arrêt et erreur du banc (survivant sur le port). Arrêt à `unload`, à la fin du couple, à l'arrêt propre (`STOP`, lu entre deux questions comme en AD-13 ; une attente en cours se termine d'abord, au plus `wait_s`) et dans un `finally`.
+  - **Mémoire et chauffe (AD-14) :** la requête de chauffe reste. `loaded_models()` rend le serveur vivant, `size_vram` = VRAM utilisée relevée par `nvidia-smi` moins la référence au repos prise avant le lancement, `size` = taille du GGUF ; `load_ns` comme ci-dessus.
+  - **Version et manifeste (AD-8) :** `version()` lit la version du serveur vivant dans `/props` (`BackendUnavailableError` sans serveur vivant) ; elle est comparée à `<fork>-<build>` à chaque lancement, un écart arrête la campagne (`BackendVersionChangedError`). `blocking` reçoit deux clés **facultatives** du schéma, émises sous llama.cpp seulement : `backend` (`"llamacpp"`) et `backend_version` ; `blocking.ollama_version` y vaut `null`. L'identité des poids passe par le champ existant `models_resolved[].digest = "sha256:<gguf_sha256>"` (aucun champ `gguf_sha256` dans `models_resolved`, objet fermé inchangé) ; `capabilities` (`completion`, `tools`, `thinking`) et `context_length` (`n_ctx_train`) viennent de `/props`. Le manifeste de jugement (`judge/commands.py`) recopie `backend` et `backend_version` quand ils existent. `harness_hash` couvre aussi `llamacpp/`.
+  - **Ligne `qb.generation/1` (AD-7), même structure :** le schéma élargit deux domaines de valeur sans changer de version (exception motivée à la convention « un changement de champ incrémente `<n>` » : toutes les lignes existantes restent valides et gardent leur sens ; à confirmer par Anaël) : `backend` ∈ {`ollama`, `llamacpp`}, et `ollama_version` est `null` si et seulement si `backend = llamacpp` (`if/then`). `digest` = `sha256:<gguf_sha256>`. Les lecteurs qui supposent `ollama_version` non nul sont réalignés dans la même story. `tokens.prompt_cached` = somme des `cache_n` (0 avec `cache_prompt: false`).
+  - **Préflight (AD-9) :** `resolve_models` lance chaque modèle brièvement (plus petit palier) pour lire `/props`, vérifie `gguf_sha256` contre le fichier, puis applique les mêmes refus et les mêmes causes de palier écarté. Dépassement de contexte : réponse 400 de `llama-server` traduite en `BackendContextExceededError` (`prompt_tokens` lus dans le message), cause calculée comme en AD-7.
+  - **Panne (AD-13) :** erreur `BackendUnavailableError` et `version()` muet (serveur mort ou `/health` muet) → `recover()` : un relancement du serveur, puis toute la question refaite, essai non compté. Le runner compte les `recover()` par question ; au-delà de `recover_limit` (1 sous llama.cpp), ou si le relancement échoue, `BackendGoneError` : sortie non nulle sans écrire de ligne. Un 5xx serveur vivant compte un essai, comme sous Ollama ; `max_attempts` et `max_consecutive_errors` inchangés.
+  - **Publication (AD-18) :** `campaigns[]` prend `backend` et `backend_version` : ajoutés aux `properties` de `qb.results-1.schema.json` mais pas à `required` (les fichiers publiés avant restent valides), toujours écrits par le producteur (`"ollama"` et la version d'Ollama pour une campagne Ollama). Le rapport et la page publique marquent **‡** tout résultat mesuré sous llama.cpp, sur la même frontière de Pareto, avec en note l'écart de calibration mesuré sur `gemma4:e4b-it-qat` (même blob, deux moteurs). Aucun score n'est corrigé par cet écart.
+  - **Tests :** `tests/llamacpp_fake.py` simule `/health` (503 puis 200), `/props` et `/v1/chat/completions` en SSE par `httpx2.MockTransport` ; le lancement du processus, le Job Object, `nvidia-smi` et l'horloge sont injectés (aucun binaire lancé dans les tests) ; les journaux de serveur lus par `precheck` sont des fixtures écrites à la main.
 
 ## Consistency Conventions
 

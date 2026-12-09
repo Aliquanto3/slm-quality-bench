@@ -17,7 +17,9 @@ et ``nvidia-smi``. Contrôles, tous exécutés (les refus sont listés ensemble)
 7. GPU libre (``nvidia-smi``, AD-13) ;
 8. libellé public de la machine (``$QUALITY_BENCH_MACHINE``) cohérent avec le GPU lu par
    ``nvidia-smi --query-gpu=name`` (libellé hors de ``PUBLIC_MACHINES`` : contrôle sauté) ;
-9. liste de contrôle d'AD-13 rappelée (mises à jour, veille, ``OLLAMA_NUM_PARALLEL``).
+9. RAM disponible (mesure instantanée et minimum déjà consigné dans ``memory.jsonl``) : sous
+   2 048 Mio, avertissement « RAM disponible < 2 Gio à la pointe » (jamais un refus) ;
+10. liste de contrôle d'AD-13 rappelée (mises à jour, veille, ``OLLAMA_NUM_PARALLEL``).
 
 Codes de sortie : 0 (tout est prêt) ; 2 (au moins un refus, listé).
 """
@@ -29,7 +31,8 @@ import logging
 import os
 from collections.abc import Callable
 
-from .common import config, gpu, manifest, paths
+from .common import config, gpu, manifest, memory, paths
+from .common.jsonl import JsonlReadError, iter_jsonl
 from .common.logs import setup_logging
 from .generation import commands as generation
 from .generation.preflight import LaunchError, check_launch
@@ -42,6 +45,39 @@ logger = logging.getLogger(__name__)
 COMMAND = "precheck"
 # Version d'Ollama attendue : ``ollama_version`` du YAML de campagne (campagne-et-reprise.md),
 # sauf si ``--ollama-version`` la remplace (chaîne vide : aucun contrôle de version).
+
+
+def ram_available_notes(
+    campaign: str,
+    read_available: Callable[[], tuple[int | None, int | None]] | None = None,
+) -> list[str]:
+    """Informations sur la RAM disponible (règle bureautique de 2 Gio à la pointe, story 2.1,
+    indépendante du moteur) : mesure instantanée de la machine, puis minimum déjà consigné dans
+    ``memory.jsonl`` de la campagne. Un seuil franchi est un avertissement, pas un refus : la
+    mesure instantanée dépend des programmes ouverts et la règle porte sur la pointe de la
+    génération. ``read_available`` est injectable (tests) ; ``None`` :
+    ``memory.read_ram_available``, résolu à l'appel (remplaçable par ``monkeypatch``)."""
+    notes = []
+    _, now = (read_available or memory.read_ram_available)()
+    if now is None:
+        notes.append("RAM disponible : mesure indisponible sur ce système")
+    else:
+        text = f"RAM disponible maintenant : {now} Mio"
+        notes.append(
+            f"{text} ({memory.RAM_AVAILABLE_WARNING})" if memory.ram_available_low(now) else text
+        )
+    try:
+        recorded = memory.ram_available_min_of(iter_jsonl(paths.memory_path(campaign)))
+    except JsonlReadError, OSError:
+        recorded = None
+    if recorded is not None:
+        text = f"RAM disponible minimale déjà mesurée (memory.jsonl) : {recorded} Mio"
+        notes.append(
+            f"{text} ({memory.RAM_AVAILABLE_WARNING})"
+            if memory.ram_available_low(recorded)
+            else text
+        )
+    return notes
 
 
 def _data_root_check() -> str | None:
@@ -145,6 +181,11 @@ def run_checks(
     guarded("données NLTK", _nltk_check)
     guarded("fichiers de Frugal AI Workbench (pilot)", _origin_check)
     guarded("libellé de la machine cohérent avec le GPU", _machine_label_check)
+    for note in ram_available_notes(campaign):
+        if memory.RAM_AVAILABLE_WARNING in note:
+            logger.warning("%s", note)
+        else:
+            logger.info("       %s", note)
 
     loaded = {}
     for name in (campaign, replay):
@@ -176,6 +217,10 @@ def run_checks(
     if campaign not in loaded:
         return failures
     campaign_config = loaded[campaign]
+    if not record(
+        "moteur de génération pris en charge", generation.unsupported_backend(campaign_config)
+    ):
+        return failures
     if expected_version is None:
         expected_version = campaign_config.ollama_version
         if expected_version is None:

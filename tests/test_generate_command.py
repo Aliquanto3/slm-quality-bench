@@ -1062,6 +1062,58 @@ def test_confirmed_outage_redoes_question_without_counting(env):
     assert fake.loaded is None
 
 
+def _limited_client(env, monkeypatch, limit):
+    """Client Ollama réel sur le faux service, avec la borne de relances de llama.cpp (AD-19)."""
+
+    def make(url):
+        client = env["fake"].client()
+        client.recover_limit = limit
+        return client
+
+    monkeypatch.setattr(commands, "make_client", make)
+
+
+def test_recover_limit_one_stops_after_a_second_outage_on_the_same_question(env, monkeypatch):
+    _limited_client(env, monkeypatch, 1)
+    state = _fail_question("piaf", env, _outage_then_back, times=2)
+    assert _run() == 1
+    piaf = env["named"]["piaf"]["id"]
+    assert state["failures"] == 2  # question refaite une fois, puis abandon
+    assert not any(line["question_id"] == piaf for line in _lines())
+    assert env["clock"].now == 5  # un seul recover() (une attente simulée de 5 s)
+    log = paths.log_path(CAMPAIGN, "generate").read_text(encoding="utf-8")
+    assert "service perdu de nouveau après 1 relance(s) sur la même question (au plus 1)" in log
+
+
+def test_recover_limit_is_counted_per_question(env, monkeypatch):
+    _limited_client(env, monkeypatch, 1)
+    targets = {env["named"][name]["messages"][0]["content"] for name in ("piaf", "bbeh")}
+    seen = set()
+
+    def responder(body, fake):
+        content = _content(body)
+        if content in targets and content not in seen:
+            seen.add(content)
+            return _outage_then_back(fake)
+        return reply()
+
+    env["fake"].responder = responder
+    assert _run() == 0  # une relance sur chacune de deux questions : sous la borne
+    assert seen == targets
+    assert [line["key"] for line in _lines()] == _expected_keys(env)
+    assert env["clock"].now == 10
+
+
+def test_unbounded_recover_redoes_the_question_after_two_outages(env):
+    # recover_limit = None (Ollama) : comportement d'avant AD-19, aucune borne.
+    _fail_question("piaf", env, _outage_then_back, times=2)
+    assert _run() == 0
+    piaf = env["named"]["piaf"]["id"]
+    line = next(line for line in _lines() if line["question_id"] == piaf)
+    assert (line["status"], line["attempts"]) == ("ok", 1)
+    assert env["clock"].now == 10
+
+
 def test_service_gone_exits_1_without_line(env):
     _write_campaign(env["config_dir"], ollama_wait_s=12)
 
@@ -1394,3 +1446,43 @@ def test_unreadable_memory_jsonl_never_blocks_generation(env):
     assert path.read_bytes() == b"pas du json\n{}\n"
     log = paths.log_path(CAMPAIGN, "generate").read_text(encoding="utf-8")
     assert "Mémoire de la machine non mesurée" in log
+
+
+LLAMACPP_MODEL = {
+    "tag": "llamacpp/olala:q4_k_m",
+    "family": "olala",
+    "tracks": ["think_off"],
+    "think_off": False,
+    "num_ctx_max": 16384,
+    "gguf": "C:/modeles/olala.gguf",
+    "gguf_sha256": "ab" * 32,
+}
+LLAMACPP_BLOCK = {
+    "binary": "C:/tools/llama-b13097/llama-server.exe",
+    "fork": "ovh",
+    "build": "b13097",
+    "ngl": 99,
+    "sampling": {
+        "top_k": 40,
+        "top_p": 0.9,
+        "min_p": 0.0,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    },
+}
+
+
+def write_llamacpp_campaign(config_dir):
+    _write_campaign(
+        config_dir, models=[LLAMACPP_MODEL], backend="llamacpp", llamacpp=LLAMACPP_BLOCK
+    )
+
+
+def test_llamacpp_campaign_is_refused_before_any_call(env, capsys):
+    """Tant que le client llama-server n'est pas branché, generate refuse (code 2) sans
+    interroger Ollama ni rien écrire."""
+    write_llamacpp_campaign(env["config_dir"])
+    assert _run() == 2
+    assert "generation.backend: llamacpp pas encore pris en charge" in capsys.readouterr().err
+    assert env["fake"].requests == []
+    assert not paths.generation_path(CAMPAIGN).exists()

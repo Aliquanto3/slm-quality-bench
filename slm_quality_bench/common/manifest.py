@@ -26,7 +26,7 @@ from .schemas import validate
 logger = logging.getLogger(__name__)
 
 MACHINE_ENV = "QUALITY_BENCH_MACHINE"
-HARNESS_DIRS = ("common", "ollama", "generation", "envs")
+HARNESS_DIRS = ("common", "ollama", "llamacpp", "generation", "envs")
 _MISSING = object()
 # Variables OLLAMA_* dont la valeur n'est jamais consignée (le manifeste peut être partagé).
 _SECRET_WORDS = ("KEY", "TOKEN", "SECRET", "PASSWORD")
@@ -93,7 +93,7 @@ def _short(value: Any) -> str:
 
 def harness_hash(package_dir: Path = PACKAGE_DIR) -> str:
     """Empreinte du harnais : contenu de tous les fichiers de ``common/``, ``ollama/``,
-    ``generation/`` et ``envs/`` existants (hors ``__pycache__`` et ``*.pyc``), triés par chemin
+    ``llamacpp/``, ``generation/`` et ``envs/`` existants (hors ``__pycache__`` et ``*.pyc``), triés par chemin
     relatif, fins de ligne normalisées en ``\\n``."""
     files: list[list[str]] = []
     for name in HARNESS_DIRS:
@@ -194,8 +194,13 @@ def build_manifest(
     generation_manifest: str | None = None,
     informative: Mapping[str, Any] | None = None,
     machine: str | None = None,
+    backend: str | None = None,
+    backend_version: str | None = None,
 ) -> dict[str, Any]:
     """Construit et valide un manifeste ``qb.manifest/1``.
+
+    ``backend`` et ``backend_version`` (AD-19) ne sont écrits que s'ils sont fournis (sous
+    llama.cpp) : le ``blocking`` d'une campagne Ollama reste celui d'avant AD-19.
 
     ``set_info`` = ``{id, hash, n}`` ; ``generation`` = ``{hash, resolved}`` (voir
     ``config.load_campaign``) ; ``informative`` collectée si elle n'est pas fournie.
@@ -214,6 +219,8 @@ def build_manifest(
             "harness_hash": harness_hash(),
             "judge": dict(judge) if judge is not None else None,
             "generation_manifest": generation_manifest,
+            **({"backend": backend} if backend is not None else {}),
+            **({"backend_version": backend_version} if backend_version is not None else {}),
         },
         "informative": dict(informative) if informative is not None else collect_informative(),
     }

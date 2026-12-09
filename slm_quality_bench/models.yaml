@@ -1,5 +1,5 @@
 # Registre des modèles (AD-18, schéma qb.models/1), lu par common/registry.load_models.
-# Une entrée par tag Ollama, publiée dans models[] de slm-quality-results.json.
+# Une entrée par tag (Ollama, ou llamacpp/<nom>:<quantification> sous llama.cpp, AD-19), publiée dans models[] de slm-quality-results.json.
 # `family` est ici la seule source (biais de famille du juge, AD-16) ; `moe`, `params_*_b`
 # (milliards de paramètres, total et actifs par token), `context_length` (tokens) et `capabilities`
 # (chat, tools, thinking, vision, audio…) viennent de `ollama show` et des fiches publiques ;
@@ -415,7 +415,7 @@ models:
     sources:
       - ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf"
         date: "2026-10-23"
-        note: "campagne bonsai2-20261023 ; quantification ternaire Q2_0 de Qwen3.5 2B (0,55 Go, Apache 2.0) ; paramètres repris de qwen3.5:2b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
+        note: "campagne bonsai2-20261023 (annulée le 2026-10-29) ; entrée gardée pour cette campagne, remplacée par llamacpp/ternary-bonsai-2-*:q2_0 (story 5.1) ; quantification ternaire Q2_0 de Qwen3.5 2B (0,55 Go, Apache 2.0) ; paramètres repris de qwen3.5:2b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
   hf.co/prism-ml/Ternary-Bonsai-2-4B-gguf:Q2_0:
     name: Ternary Bonsai 2 4B
     editor: PrismML
@@ -428,7 +428,7 @@ models:
     sources:
       - ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf"
         date: "2026-10-23"
-        note: "campagne bonsai2-20261023 ; quantification ternaire Q2_0 de Qwen3.5 4B (1,21 Go, Apache 2.0), installé sur la tour ; paramètres repris de qwen3.5:4b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
+        note: "campagne bonsai2-20261023 (annulée le 2026-10-29) ; entrée gardée pour cette campagne, remplacée par llamacpp/ternary-bonsai-2-*:q2_0 (story 5.1) ; quantification ternaire Q2_0 de Qwen3.5 4B (1,21 Go, Apache 2.0), installé sur la tour ; paramètres repris de qwen3.5:4b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
   hf.co/prism-ml/Ternary-Bonsai-2-9B-gguf:Q2_0:
     name: Ternary Bonsai 2 9B
     editor: PrismML
@@ -441,7 +441,7 @@ models:
     sources:
       - ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf"
         date: "2026-10-23"
-        note: "campagne bonsai2-20261023 ; quantification ternaire Q2_0 de Qwen3.5 9B (2,56 Go, Apache 2.0) ; paramètres repris de qwen3.5:9b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
+        note: "campagne bonsai2-20261023 (annulée le 2026-10-29) ; entrée gardée pour cette campagne, remplacée par llamacpp/ternary-bonsai-2-*:q2_0 (story 5.1) ; quantification ternaire Q2_0 de Qwen3.5 9B (2,56 Go, Apache 2.0) ; paramètres repris de qwen3.5:9b, contexte annoncé, capacités déduites de la base : à vérifier par ollama show"
   hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL:
     name: Nemotron 3.5 Bolt E4B
     editor: NVIDIA
@@ -498,3 +498,100 @@ models:
       - ref: "https://huggingface.co/IFM/K2-Horizon-7B-GGUF"
         date: "2026-10-26"
         note: "campagne admission-20261026 (décision d'Anaël du 2026-10-26) ; dense 7B, mêmes caractéristiques que le 3.7B, 5,59 Go ; indice Artificial Analysis 21 (variante reasoning), 160 M tokens sur l'indice AA ; aucun test public sous Ollama (même architecture que le 3.7B) : à confirmer par precheck ; paramètres, contexte et capacités à vérifier par ollama show (absent du catalogue de wavelocalai : tools non retenu faute de source)"
+  # Candidats de la story 5.1, vérifiés le 2026-12-09 (docs/deferred-work.md, « Candidats vérifiés
+  # le 2026-12-09 »). Sous llama.cpp, le tag s'écrit llamacpp/<nom>:<quantification> (AD-19) ;
+  # le fichier GGUF et son empreinte relèvent du bloc llamacpp de la campagne (story 3.1).
+  gemma4:26b-a4b-it-qat:
+    name: Gemma 4 26B A4B (QAT)
+    editor: Google
+    family: gemma
+    moe: true
+    params_total_b: 25.2
+    params_active_b: 3.8
+    context_length: 262144
+    capabilities: [chat, tools, thinking, vision]
+    sources:
+      - {ref: "https://ollama.com/library/gemma4", date: "2026-12-09", note: "story 5.1 ; MoE 25,2B dont 3,8B actifs, contexte 256K, tag de 16 Go, texte et image ; capacités tools et thinking lues sur la page de la famille : à vérifier par ollama show"}
+      - {ref: "https://huggingface.co/google/gemma-4-26B-A4B-it", date: "2026-12-09", note: "Apache 2.0 ; 35+ langues prises en charge, 140+ en préentraînement (français non nommé)"}
+  hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M:
+    name: G9v3 3B
+    editor: AI9Stars
+    family: g9v3
+    moe: false
+    params_total_b: 2.99
+    params_active_b: 2.99
+    context_length: 131072
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "https://huggingface.co/ai9stars/G9v3-3B", date: "2026-12-09", note: "story 5.1 ; dense LlamaForCausalLM 2 988,7M, contexte 131 072, Apache 2.0, langues en et zh ; tools annoncé par la fiche, thinking déduit du gabarit (enable_thinking) : à vérifier par ollama show"}
+      - {ref: "https://huggingface.co/bartowski/ai9stars_G9v3-3B-GGUF", date: "2026-12-09", note: "Q4_K_M de 1,90 Go (imatrix, llama.cpp b10087)"}
+  hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M:
+    name: Nanbeige 4.1 3B
+    editor: Nanbeige
+    family: nanbeige
+    moe: false
+    params_total_b: 3.93
+    params_active_b: 3.93
+    context_length: 262144
+    capabilities: [chat, tools]
+    sources:
+      - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit), d'où thinking non retenu (champ think d'Ollama non confirmé) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show"}
+      - {ref: "https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF", date: "2026-12-09", note: "Q4_K_M de 2,44 Go"}
+  llamacpp/inkling-2-mini:iq4_nl:
+    name: Inkling 2 Mini (IQ4_NL)
+    editor: Thinking Machines Lab
+    family: inkling
+    moe: true
+    params_total_b: 26.4
+    params_active_b: 3.4
+    context_length: null
+    capabilities: [chat, tools]
+    sources:
+      - {ref: "https://huggingface.co/thinkingmachines/Inkling-2-Mini", date: "2026-12-09", note: "story 5.1 ; MoE bouclé 26,4B dont 3,4B actifs (~5,4B effectifs), contexte « jusqu'à 1M » (valeur exacte à lire par /props), Apache 2.0, multilingue général ; réflexion à vérifier par /props"}
+      - {ref: "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF", date: "2026-12-09", note: "fichier Inkling-2-Mini-IQ4_NL.gguf (17,6 Go), quantification la plus fidèle, choisie par Anaël le 2026-12-09 ; une version plus compressée (UD-Q4_K_M 16,6 Go ou UD-IQ3_XXS 11,7 Go, unsloth/Inkling-2-Mini-GGUF) sera un modèle distinct si celle-ci est trop lourde pour la bureautique ou le banc"}
+      - {ref: "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF", date: "2026-12-09", note: "alternative : fichier Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file (16,6 Go, à renommer en .gguf) ; llama.cpp amont à partir de b12611"}
+  llamacpp/olala-v1.0-mini-7a1b:q5_k_m:
+    name: Olala v1.0 mini 7A1B
+    editor: OVHcloud
+    family: olala
+    moe: true
+    params_total_b: 6.8
+    params_active_b: 1.0
+    context_length: 32768
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B", date: "2026-12-09", note: "story 5.1 ; MoE hybride Mamba-3 et attention, 6,8B dont ~1B actif, contexte 32K entrée et sortie comprises, raisonnement disabled, low, medium, high, appels d'outils ; capacités à vérifier par /props"}
+      - {ref: "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF", date: "2026-12-09", note: "fichier Olala-v1.0-mini-7A1B-q5_k_m.gguf (5,99 Go), Apache 2.0, français déclaré ; fork OVHai-LLM/llama.cpp requis"}
+  llamacpp/ternary-bonsai-2-2b:q2_0:
+    name: Ternary Bonsai 2 2B
+    editor: PrismML
+    family: bonsai2
+    moe: false
+    params_total_b: 2.3
+    params_active_b: 2.3
+    context_length: 262144
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-2B-Q2_0.gguf (0,55 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-2B-gguf:Q2_0 : à vérifier par /props"}
+  llamacpp/ternary-bonsai-2-4b:q2_0:
+    name: Ternary Bonsai 2 4B
+    editor: PrismML
+    family: bonsai2
+    moe: false
+    params_total_b: 4.7
+    params_active_b: 4.7
+    context_length: 262144
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-4B-Q2_0.gguf (1,21 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-4B-gguf:Q2_0 : à vérifier par /props"}
+  llamacpp/ternary-bonsai-2-9b:q2_0:
+    name: Ternary Bonsai 2 9B
+    editor: PrismML
+    family: bonsai2
+    moe: false
+    params_total_b: 9.7
+    params_active_b: 9.7
+    context_length: 262144
+    capabilities: [chat, tools, thinking]
+    sources:
+      - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-9B-Q2_0.gguf (2,56 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; admission limite (durée) ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-9B-gguf:Q2_0 : à vérifier par /props"}

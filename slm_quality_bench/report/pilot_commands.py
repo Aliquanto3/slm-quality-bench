@@ -31,6 +31,7 @@ from ..common.canonical import pretty_bytes, sha256_bytes, sha256_hex
 from ..common.jsonl import JsonlReadError, read_jsonl
 from ..common.logs import setup_logging
 from ..common.schemas import (
+    MEMORY_SCHEMA_IDS,
     LegacyCampaignError,
     SchemaValidationError,
     UnknownSchemaError,
@@ -52,7 +53,7 @@ RETRY_MESSAGE = "Ollama ne répond plus"
 # -- Lecture --------------------------------------------------------------------------------
 
 
-def _validated(record: Any, expected: str, where: str) -> None:
+def _validated(record: Any, expected: str | tuple[str, ...], where: str) -> None:
     check_context_limit_era(record, where)
     try:
         name = validate(record)
@@ -60,7 +61,7 @@ def _validated(record: Any, expected: str, where: str) -> None:
         raise ReportError(f"{where} : champ « schema » absent ou inconnu") from None
     except SchemaValidationError as exc:
         raise ReportError(f"{where} : hors schéma (champ {exc.path}, {exc.kind})") from None
-    if name != expected:
+    if name not in ((expected,) if isinstance(expected, str) else expected):
         raise ReportError(f"{where} : schéma {name} au lieu de {expected}")
 
 
@@ -161,7 +162,7 @@ def campaign_data(inputs: CampaignInputs) -> CampaignData:
     for line_no, record in enumerate(
         _lines(paths.memory_path(campaign), f"{campaign} memory.jsonl"), start=1
     ):
-        _validated(record, "qb.memory/1", f"{campaign} memory.jsonl ligne {line_no}")
+        _validated(record, MEMORY_SCHEMA_IDS, f"{campaign} memory.jsonl ligne {line_no}")
         if record["manifest"] == inputs.generation_hash and record["campaign"] == campaign:
             memory.append(record)
         else:

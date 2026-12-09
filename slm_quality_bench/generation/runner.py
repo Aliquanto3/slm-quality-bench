@@ -13,20 +13,24 @@
   AD-7) : ``model`` si le prompt seul (mesuré, ou estimé pour un palier écarté) dépasse le
   contexte déclaré moins 256 tokens, ``bench`` sinon (plafond de réponse, palier ou plafond de la
   configuration).
-- **Essais (AD-13)** : ``OllamaContextExceededError`` (400 « exceeds the available context
+- **Moteur (AD-19)** : le runner ne voit que le protocole ``Backend`` et les erreurs
+  ``Backend*`` (``common/backend.py``). ``recover()`` est compté par question (chauffe
+  comprise) : au-delà de ``recover_limit`` (``None`` = sans borne, Ollama ; 1 sous llama.cpp),
+  ``BackendGoneError`` arrête la campagne sans écrire de ligne pour la question.
+- **Essais (AD-13)** : ``BackendContextExceededError`` (400 « exceeds the available context
   size », Ollama 0.40.5) n'est pas un essai : ligne ``context_exceeded`` aussitôt (sortie
   partielle gardée, ``attempts`` = essais comptés + 1, cause calculée sur les tokens annoncés
-  par Ollama), qui remet à zéro la série d'erreurs. Tout autre ``OllamaRequestError`` compte un essai ; ``OllamaUnavailableError`` aussi
-  si ``/api/version`` répond aussitôt (service vivant), sinon ``wait_for_ollama`` puis la
+  par Ollama), qui remet à zéro la série d'erreurs. Tout autre ``BackendRequestError`` compte un essai ; ``BackendUnavailableError`` aussi
+  si ``/api/version`` répond aussitôt (service vivant), sinon ``recover()`` puis la
   question est refaite en entier sans compter l'essai, après une nouvelle chauffe. Après
   ``max_attempts`` essais comptés : ligne ``error`` (sortie et compteurs du dernier essai,
   message d'Ollama). ``max_consecutive_errors`` lignes ``error`` de suite : ``GenerationAbortedError``.
 - **Chauffe** : une requête jetée chaque fois que le couple (modèle, ``num_ctx``) chargé change,
   avant la première question à requêter du palier, après toute panne du service et après un
-  essai compté en ``OllamaUnavailableError`` (5xx ou coupure, service vivant) ; une ligne
+  essai compté en ``BackendUnavailableError`` (5xx ou coupure, service vivant) ; une ligne
   ``qb.warmup/1`` dans ``warmups.jsonl``. Échec de la chauffe, service vivant : journalisé, sans
   ligne, la génération continue.
-- **Mémoire de la machine** (``qb.memory/1``, ``memory.jsonl``, si ``memories`` est donné) : à
+- **Mémoire de la machine** (``qb.memory/2``, ``memory.jsonl``, si ``memories`` est donné) : à
   la première requête d'un modèle, mesure de référence (avant le chargement) puis échantillonnage
   de fond (``common/memory.py``) jusqu'à la fin de son déchargement ; une ligne par segment :
   toutes les ``MEMORY_CHECKPOINT_S`` secondes (avant la question suivante) puis à la fin du
@@ -50,21 +54,21 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 from ..common import memory
+from ..common.backend import (
+    Backend,
+    BackendContextExceededError,
+    BackendError,
+    BackendGoneError,
+    BackendRequestError,
+    BackendUnavailableError,
+    BackendVersionChangedError,
+)
 from ..common.canonical import utc_now
 from ..common.config import CONTEXT_MARGIN
 from ..common.jsonl import JsonlAppender
 from ..common.memory import MemorySampler, Reading
 from ..common.schemas import TRACKS, validate
 from ..common.selection import SelectionError, selected_ids
-from ..ollama.client import (
-    OllamaClient,
-    OllamaContextExceededError,
-    OllamaError,
-    OllamaRequestError,
-    OllamaUnavailableError,
-    OllamaVersionChangedError,
-    wait_for_ollama,
-)
 from .conversation import (
     STATUS_CONTEXT_EXCEEDED,
     ChatFailedError,
@@ -77,7 +81,7 @@ logger = logging.getLogger(__name__)
 
 GENERATION_SCHEMA_ID = "qb.generation/1"
 WARMUP_SCHEMA_ID = "qb.warmup/1"
-MEMORY_SCHEMA_ID = "qb.memory/1"
+MEMORY_SCHEMA_ID = "qb.memory/2"
 # Segment de mesure de la mémoire consigné au plus tard toutes les 10 minutes (horloge du runner).
 MEMORY_CHECKPOINT_S = 600.0
 STATUS_ERROR = "error"
@@ -181,13 +185,13 @@ class Runner:
     def __init__(
         self,
         *,
-        client: OllamaClient,
+        client: Backend,
         campaign: str,
         generation: Mapping[str, Any],
         models: Sequence[Mapping[str, Any]],
         plan: Mapping[str, Sequence[Mapping[str, Any]]],
         manifest_hash: str,
-        ollama_version: str,
+        backend_version: str,
         generations: JsonlAppender,
         warmups: JsonlAppender,
         stop: StopSignal,
@@ -204,7 +208,8 @@ class Runner:
         self.models = models
         self.plan = plan
         self.manifest_hash = manifest_hash
-        self.ollama_version = ollama_version
+        self.backend_version = backend_version
+        self.recovers = 0  # relances du moteur pour la question en cours (recover_limit)
         self.generations = generations
         self.warmups = warmups
         self.stop = stop
@@ -294,8 +299,9 @@ class Runner:
             "seed": seed,
             "epoch": epoch,
             "think": think,
-            "backend": "ollama",
-            "ollama_version": self.ollama_version,
+            "backend": self.client.name,
+            # Nul sous llama.cpp (AD-19) : la version du moteur est au manifeste.
+            "ollama_version": self.backend_version if self.client.name == "ollama" else None,
             "num_ctx": num_ctx,
             "num_predict": num_predict,
         }
@@ -310,6 +316,7 @@ class Runner:
             )
             return
         self.requested.add(model["tag"])
+        self.recovers = 0
         self._start_memory()
         if self._sampler is not None:
             # Segment sans échantillon (sonde bloquée) : rien à consigner, il continue.
@@ -344,7 +351,7 @@ class Runner:
                 )
             except ChatFailedError as failure:
                 cause = failure.cause
-                if isinstance(cause, OllamaContextExceededError):
+                if isinstance(cause, BackendContextExceededError):
                     # Refus d'Ollama (400) d'un prompt plus long que num_ctx : dépassement de
                     # contexte (AD-7), sans nouvel essai ; le modèle reste chargé.
                     partial = failure.partial
@@ -358,13 +365,13 @@ class Runner:
                         context_limit=context_limit_cause(model, cause.prompt_tokens),
                     )
                     return
-                if isinstance(cause, OllamaUnavailableError):
+                if isinstance(cause, BackendUnavailableError):
                     if not self._alive():
                         logger.warning("%s : Ollama ne répond plus, attente du service", key)
-                        self._wait()
+                        self._recover()
                         self._ensure_warm(model, num_ctx, think)
                         continue  # question refaite en entier, essai non compté
-                elif not isinstance(cause, OllamaRequestError):
+                elif not isinstance(cause, BackendRequestError):
                     # Défaut du banc (paramètre refusé par le client) : jamais un essai.
                     raise cause from failure
                 attempts += 1
@@ -375,7 +382,7 @@ class Runner:
                     self.generation["max_attempts"],
                     type(cause).__name__,
                 )
-                if isinstance(cause, OllamaUnavailableError):
+                if isinstance(cause, BackendUnavailableError):
                     # 5xx ou coupure, service vivant : le runner du modèle a pu tomber et le
                     # décharger. Nouvelle chauffe avant la requête suivante (cet essai ou la
                     # question suivante), pour ne pas compter un rechargement à froid dans ses
@@ -507,35 +514,38 @@ class Runner:
     # -- Service -----------------------------------------------------------------------------
 
     def _alive(self) -> bool:
-        """Sonde immédiate de ``/api/version`` : le service répond-il encore ?"""
+        """Sonde immédiate de la version : le service répond-il encore ?"""
         try:
             version = self.client.version()
-        except OllamaUnavailableError:
+        except BackendUnavailableError:
             return False
-        except OllamaRequestError:
+        except BackendRequestError:
             return True
-        if version != self.ollama_version:
-            raise OllamaVersionChangedError(
-                f"Ollama répond en version {version}, la campagne exige {self.ollama_version}."
+        if version != self.backend_version:
+            raise BackendVersionChangedError(
+                f"{self.client.name} répond en version {version}, la campagne exige "
+                f"{self.backend_version}."
             )
         return True
 
-    def _wait(self) -> None:
-        """Attend le retour du service (sans redémarrage) ; le modèle sera rechauffé."""
-        wait_for_ollama(
-            self.client,
-            self.generation["ollama_wait_s"],
-            self.ollama_version,
-            sleep=self.sleep,
-            clock=self.clock,
-        )
+    def _recover(self) -> None:
+        """Attend ou relance le service (``Backend.recover``) ; le modèle sera rechauffé.
+        Au-delà de ``recover_limit`` relances pour la même question : ``BackendGoneError``."""
+        limit = self.client.recover_limit
+        if limit is not None and self.recovers >= limit:
+            raise BackendGoneError(
+                f"{self.client.name} : service perdu de nouveau après {self.recovers} "
+                f"relance(s) sur la même question (au plus {limit}) : arrêt sans écrire de ligne."
+            )
+        self.recovers += 1
+        self.client.recover()
         self.loaded = None
 
     def _unload(self, tag: str) -> None:
         """Décharge ``tag`` (``keep_alive: 0``), au mieux."""
         try:
             self.client.unload(tag)
-        except OllamaError as exc:
+        except BackendError as exc:
             logger.warning("%s : déchargement impossible (%s)", tag, type(exc).__name__)
         else:
             logger.info("%s : modèle déchargé", tag)
@@ -562,20 +572,20 @@ class Runner:
                     think=think,
                 )
                 break
-            except OllamaUnavailableError as exc:
+            except BackendUnavailableError as exc:
                 if self._alive():
                     self._warmup_failed(tag, num_ctx, exc)
                     return
                 logger.warning("%s : Ollama ne répond plus pendant la chauffe", tag)
-                self._wait()
-            except OllamaRequestError as exc:
+                self._recover()
+            except BackendRequestError as exc:
                 self._warmup_failed(tag, num_ctx, exc)
                 return
         self.loaded = pair
         size = size_vram = None
         try:
-            entry = find_tag(self.client.ps(), tag)
-        except OllamaError as exc:
+            entry = find_tag(self.client.loaded_models(), tag)
+        except BackendError as exc:
             logger.warning("%s : /api/ps illisible après la chauffe (%s)", tag, type(exc).__name__)
             entry = None
         if entry is not None:

@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ..common.memory import RAM_AVAILABLE_WARNING, ram_available_low
 from .markdown import (
     DASH,
     NBSP,
@@ -373,6 +374,10 @@ def _memory(report: Mapping[str, Any]) -> list[str]:
         ],
         rows,
     )
+    for entry in models:
+        minimum = entry.get("ram_available_min_mib")
+        if ram_available_low(minimum):
+            lines += ["", f"⚠ `{entry['model']}` : {RAM_AVAILABLE_WARNING} ({minimum} Mio)."]
     power_rows = [
         [
             f"`{entry['model']}`",

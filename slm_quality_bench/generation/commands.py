@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common import config, paths
+from ..common.backend import Backend, BackendError
 from ..common.gpu import GpuCheckError, GpuCheckSettings, check_gpu, wait_gpu_released
 from ..common.jsonl import JsonlAppender, JsonlReadError, open_for_append, read_jsonl
 from ..common.keepawake import keep_awake
@@ -45,9 +46,9 @@ from ..common.manifest import (
     ensure_manifest,
 )
 from ..common.stop import StopFlag
-from ..ollama.client import DEFAULT_BASE_URL, OllamaClient, OllamaError, check_local_base_url
+from ..ollama.client import DEFAULT_BASE_URL, OllamaClient, check_local_base_url
 from ..questions.schema import set_hash
-from .preflight import LaunchError, check_launch, find_tag, resolve_model
+from .preflight import LaunchError, check_launch
 from .runner import GenerationAbortedError, Runner, SetError, build_plan
 
 logger = logging.getLogger(__name__)
@@ -75,6 +76,18 @@ CLOCK: Callable[[], float] = time.monotonic
 def make_client(base_url: str) -> OllamaClient:
     """Client Ollama de la campagne (remplacé par les tests pour simuler le service)."""
     return OllamaClient(base_url)
+
+
+def unsupported_backend(campaign_config: config.CampaignConfig) -> str | None:
+    """Refus d'un moteur que ``generate`` et ``precheck`` ne savent pas encore piloter (seul
+    Ollama l'est : le client llama-server n'y est pas branché) ; ``None`` sous Ollama."""
+    backend = campaign_config.generation.get("backend", config.BACKEND_OLLAMA)
+    if backend == config.BACKEND_OLLAMA:
+        return None
+    return (
+        f"generation.backend: {backend} pas encore pris en charge par generate ni precheck "
+        f"(seul {config.BACKEND_OLLAMA} l'est)"
+    )
 
 
 class GenerateError(RuntimeError):
@@ -122,19 +135,19 @@ def load_set(set_id: str) -> tuple[dict[str, dict[str, Any]], dict[str, Any], st
     return {question["id"]: question for question in questions}, tracks, digest
 
 
-def loaded_models(client: OllamaClient) -> list[str] | None:
-    """Noms des modèles de ``/api/ps`` ; ``None`` (avertissement journalisé) s'il est illisible :
-    seule la règle des processus GPU s'applique alors."""
+def loaded_models(client: Backend) -> list[str] | None:
+    """Noms des modèles chargés (forme ``/api/ps``) ; ``None`` (avertissement journalisé) s'il
+    est illisible : seule la règle des processus GPU s'applique alors."""
     try:
-        entries = client.ps()
-    except OllamaError as exc:
+        entries = client.loaded_models()
+    except BackendError as exc:
         logger.warning("/api/ps illisible (%s) : seule la règle des processus GPU s'applique", exc)
         return None
     names = [str(entry.get("name") or entry.get("model") or "") for entry in entries]
     return [name for name in names if name]
 
 
-def check_gpu_free(client: OllamaClient, settings: GpuCheckSettings) -> dict[str, Any]:
+def check_gpu_free(client: Backend, settings: GpuCheckSettings) -> dict[str, Any]:
     """Contrôle du GPU au lancement (``nvidia-smi``, AD-13) avec les modèles de ``/api/ps`` ;
     ``LaunchError`` (code 2) s'il est occupé par autre chose qu'Ollama ou si le contrôle est
     impossible."""
@@ -146,9 +159,7 @@ def check_gpu_free(client: OllamaClient, settings: GpuCheckSettings) -> dict[str
         raise LaunchError(str(exc)) from None
 
 
-def gpu_check_before_model(
-    client: OllamaClient, settings: GpuCheckSettings
-) -> Callable[[str], None]:
+def gpu_check_before_model(client: Backend, settings: GpuCheckSettings) -> Callable[[str], None]:
     """Contrôle refait par le runner avant chaque modèle : attend la libération du modèle
     précédent (``wait_gpu_released``) ; un refus lève ``GpuCheckError`` (code 1, aucune ligne
     écrite pour ce modèle, reprise par la même commande)."""
@@ -164,21 +175,17 @@ def gpu_check_before_model(
     return check
 
 
-def preflight(client: OllamaClient, models: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """``models_resolved`` de chaque modèle, dans l'ordre de la configuration ; ``LaunchError``
-    au premier refus."""
-    tags = client.tags()
-    resolved = []
-    for model in models:
-        if find_tag(tags, model["tag"]) is None:
-            resolve_model(model, {}, tags)  # lève LaunchError (modèle absent de /api/tags)
-        resolved.append(resolve_model(model, client.show(model["tag"]), tags))
+def preflight(client: Backend, models: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """``models_resolved`` de chaque modèle, dans l'ordre de la configuration
+    (``Backend.resolve_models``) ; ``LaunchError`` au premier refus."""
+    resolved = client.resolve_models(models)
+    for entry in resolved:
         logger.info(
             "Préflight %s : capacités %s, pistes %s, num_ctx_max effectif %d",
-            model["tag"],
-            ",".join(resolved[-1]["capabilities"]),
-            ",".join(resolved[-1]["tracks"]),
-            resolved[-1]["num_ctx_max"],
+            entry["tag"],
+            ",".join(entry["capabilities"]),
+            ",".join(entry["tracks"]),
+            entry["num_ctx_max"],
         )
     return resolved
 
@@ -197,12 +204,23 @@ def _open_memory(path: Path, lock: FileLock) -> Iterator[JsonlAppender | None]:
         yield appender
 
 
+def _backend_keys(client: Backend, version: str) -> dict[str, Any]:
+    """``backend`` et ``backend_version`` du ``blocking`` (AD-19) : émis hors Ollama
+    seulement, pour que le manifeste d'une campagne Ollama reste celui d'avant AD-19."""
+    if client.name == "ollama":
+        return {}
+    return {"backend": client.name, "backend_version": version}
+
+
 def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
     """Lance ou reprend la campagne ; rend ``False`` après un arrêt propre (code 0 aussi)."""
     config_path = paths.campaign_config_path(campaign)
     if not config_path.exists():
         raise config.ConfigError(f"configuration de campagne absente : {config_path}")
     campaign_config = config.load_campaign(config_path)
+    refusal = unsupported_backend(campaign_config)
+    if refusal is not None:
+        raise LaunchError(refusal)
     generation = campaign_config.generation
     questions, tracks, digest = load_set(campaign_config.set_id)
     plan = build_plan(generation, questions, tracks)
@@ -224,6 +242,13 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
                     f"Ollama répond en version {ollama_version}, la campagne {campaign} attend "
                     f"{expected} (ollama_version de {config_path.name})"
                 )
+            # Relance en panne (AD-13) : attente bornée, même version que celle du lancement.
+            client.configure_recovery(
+                wait_s=generation["ollama_wait_s"],
+                expected_version=ollama_version,
+                sleep=SLEEP,
+                clock=CLOCK,
+            )
             gpu_result = check_gpu_free(client, campaign_config.gpu_check)
             models_resolved = preflight(client, generation["models"])
             check_launch(models_resolved, plan)
@@ -252,8 +277,10 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
                         "resolved": generation,
                     },
                     models_resolved=models_resolved,
-                    ollama_version=ollama_version,
+                    ollama_version=ollama_version if client.name == "ollama" else None,
                     informative=collect_informative(checklist=items),
+                    # Clés AD-19 absentes sous Ollama : blocking inchangé.
+                    **_backend_keys(client, ollama_version),
                 )
                 existing = ensure_manifest(paths.generation_manifest_path(campaign), manifest)
                 manifest_hash = blocking_hash(existing)
@@ -271,7 +298,7 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
                         models=models_resolved,
                         plan=plan,
                         manifest_hash=manifest_hash,
-                        ollama_version=ollama_version,
+                        backend_version=ollama_version,
                         generations=lines,
                         warmups=warmups,
                         memories=memories,
@@ -330,10 +357,10 @@ def _run(args: argparse.Namespace) -> int:
             exc,
         )
         return 1
-    except OllamaError as exc:
+    except BackendError as exc:
         logger.error(
-            "Ollama : %s ; arrêt, aucune ligne n'est écrite pour la question en cours, "
-            "s'il y en a une",
+            "Moteur de génération : %s ; arrêt, aucune ligne n'est écrite pour la question en "
+            "cours, s'il y en a une",
             exc,
         )
         return 1

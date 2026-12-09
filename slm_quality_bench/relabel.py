@@ -57,7 +57,7 @@ from .common.canonical import canonical_bytes, pretty_bytes, utc_now
 from .common.locks import FileLock, LockBusyError
 from .common.logs import setup_logging
 from .common.manifest import blocking_hash, clean_machine_label
-from .common.schemas import SchemaValidationError, validate
+from .common.schemas import MEMORY_SCHEMA_IDS, SchemaValidationError, validate
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +122,7 @@ def _relabeled_manifest(manifest: dict[str, Any], label: str, now: str) -> dict[
 
 
 def _rewritten_lines(
-    path: Path, what: str, schema: str, fields: dict[str, Callable[[Any], Any]]
+    path: Path, what: str, schema: str | tuple[str, ...], fields: dict[str, Callable[[Any], Any]]
 ) -> Change | None:
     """Lignes de ``path`` dont chaque champ de ``fields`` est transformé (la fonction lève
     ``RelabelError`` pour une valeur étrangère) ; ``None`` si le fichier n'existe pas."""
@@ -148,7 +148,7 @@ def _rewritten_lines(
             name = validate(record)
         except SchemaValidationError as exc:
             raise RelabelError(f"{where} : {exc}") from None
-        if name != schema:
+        if name not in ((schema,) if isinstance(schema, str) else schema):
             raise RelabelError(f"{where} : schéma {name} au lieu de {schema}")
         for field_name, convert in fields.items():
             try:
@@ -206,7 +206,7 @@ def build_plan(campaign: str, label: str, *, probe: bool = True) -> Plan:
     for path, schema, field_name in (
         (paths.generation_path(campaign), "qb.generation/1", "manifest"),
         (paths.warmups_path(campaign), "qb.warmup/1", "manifest"),
-        (paths.memory_path(campaign), "qb.memory/1", "manifest"),
+        (paths.memory_path(campaign), MEMORY_SCHEMA_IDS, "manifest"),
     ):
         change = _rewritten_lines(path, path.name, schema, {field_name: swap_generation})
         if change is not None:

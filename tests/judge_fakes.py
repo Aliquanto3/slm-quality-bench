@@ -41,7 +41,11 @@ def _write_json(path, obj) -> None:
 
 
 def build_campaign(
-    writing: int = 2, *, private: bool = False, checked: bool = False
+    writing: int = 2,
+    *,
+    private: bool = False,
+    checked: bool = False,
+    blocking: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Campagne ``judge-test`` : ``writing`` réponses de rédaction ``ok`` (4 critères chacune),
     une rédaction tronquée et une question de raisonnement (jamais jugées). ``checked`` : le
@@ -75,6 +79,7 @@ def build_campaign(
         "hash": set_hash(question_list, tracks),
         "n": {"think_off": len(question_list), "think_on": 0},
     }
+    generation_manifest["blocking"].update(blocking or {})  # ex. moteur llama.cpp (AD-19)
     validate(generation_manifest)
     _write_json(paths.generation_manifest_path(CAMPAIGN), generation_manifest)
     generation_hash = blocking_hash(generation_manifest)
