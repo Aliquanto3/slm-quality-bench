@@ -84,7 +84,7 @@ C'est une douleur à résoudre. Le banc qualité actuel compte environ 30 items 
   - **intent:** Chaque modèle est mesuré sur la machine de sa campagne (tour-rtx3050 ou portable-rtx3060) en débit, en mémoire et, si la carte le permet, en puissance GPU. Un nouveau candidat passe une campagne d'admission courte avant d'entrer dans la campagne complète.
   - **success:**
     - débit de décodage par ligne de génération ; débit de préremplissage, durée de chargement, `size` et `size_vram` par chauffe ;
-    - mémoire de la machine par modèle dans `memory.jsonl` (`qb.memory/1`, AD-14) : RAM et VRAM au repos et de pointe, pointes par palier, sans jamais faire échouer la génération ;
+    - mémoire de la machine par modèle dans `memory.jsonl` (`qb.memory/2`, AD-14 ; `/1` lu) : RAM et VRAM au repos et de pointe, RAM disponible minimale (au moins 2 Gio), pointes par palier, sans jamais faire échouer la génération ;
     - contexte validé : plus grand palier `num_ctx` chargé sans contexte dépassé ;
     - puissance GPU relevée au mieux (valeur nulle si la carte ne la publie pas) ; énergie publiée seulement si la mesure est validée à l'admission ;
     - la campagne d'admission (`admission-<date>`) donne ces mesures et un aperçu de qualité ; l'admission ou l'écart de chaque candidat est consigné avant la campagne complète.

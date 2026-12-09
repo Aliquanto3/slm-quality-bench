@@ -305,6 +305,30 @@ def test_memory_section_aggregates_sessions_per_model(env):
     assert "**valeurs non validées**" in markdown and "47,5" in markdown
 
 
+def test_memory_v1_lines_give_a_null_ram_available_minimum(env):
+    assert {r["schema"] for r in read_jsonl(paths.memory_path(PILOT))} == {"qb.memory/1"}
+    assert _run() == 0
+    entries = _report()["memory"]["models"]
+    assert all(entry["ram_available_min_mib"] is None for entry in entries)
+    assert "RAM disponible < 2 Gio" not in _markdown()
+
+
+def test_memory_v2_lines_give_the_minimum_and_warn_under_2_gio(env):
+    records = read_jsonl(paths.memory_path(PILOT))
+    v2 = [
+        {**r, "schema": "qb.memory/2", "ram_available_min_mib": value}
+        for r, value in zip(records, (6000, 1800, 9000), strict=True)
+    ]
+    rewrite_jsonl(paths.memory_path(PILOT), v2)
+    assert _run() == 0
+    first, second = _report()["memory"]["models"][:2]
+    assert first["ram_available_min_mib"] == 1800  # minimum de ses deux sessions
+    assert second["ram_available_min_mib"] == 9000
+    markdown = _markdown()
+    assert f"`{TAGS[0]}` : RAM disponible < 2 Gio à la pointe (1800 Mio)" in markdown
+    assert f"`{TAGS[1]}` : RAM disponible" not in markdown
+
+
 def test_memory_lines_of_another_manifest_are_dropped_with_a_warning(env):
     records = read_jsonl(paths.memory_path(PILOT))
     foreign = {**records[0], "key": f"{PILOT}|{TAGS[0]}|99", "manifest": "0" * 64}

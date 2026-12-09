@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from slm_quality_bench.__main__ import main
-from slm_quality_bench.common import gpu, manifest, paths
+from slm_quality_bench.common import gpu, manifest, memory, paths
 from slm_quality_bench.grading import nlp
 from slm_quality_bench.precheck import run_checks
 
@@ -26,6 +26,7 @@ def ready(env, monkeypatch, tmp_path):  # noqa: F811
     monkeypatch.setenv(paths.OLD_BENCH_ENV, str(old_bench))
     monkeypatch.setenv(paths.CATALOG_ENV, str(catalog))
     monkeypatch.setattr(nlp, "missing_resources", lambda: [])
+    monkeypatch.setattr(memory, "read_ram_available", lambda: (32768, 9000))  # RAM simulée
     monkeypatch.delenv(manifest.MACHINE_ENV, raising=False)  # nom d'hôte : hors PUBLIC_MACHINES
     config_path = env["config_dir"] / f"{CAMPAIGN}.yaml"
     config_text = config_path.read_text(encoding="utf-8") + VERSION_LINE
