@@ -162,6 +162,9 @@ def test_serverlog_reads_layers_and_served_pair(tmp_path):
     log.write_text(SERVER_LOG, encoding="utf-8")
     assert serverlog.gpu_layers(log) == (37, 37)
     assert serverlog.served_pair(log) == ("C:/models/olala.gguf", 2048)
+    windows = tmp_path / "llamacpp-2.log"
+    windows.write_text(SERVER_LOG.replace("C:/models/", "D:\\Modèles\\gguf\\"), encoding="utf-8")
+    assert serverlog.served_pair(windows) == (r"D:\Modèles\gguf\olala.gguf", 2048)
     assert serverlog.gpu_layers(tmp_path / "absent.log") is None
     assert serverlog.served_pair(tmp_path / "absent.log") == (None, None)
     assert serverlog.list_logs(tmp_path / "absent") == []
@@ -179,7 +182,8 @@ def test_status_json_gives_backend_version_and_the_active_server(env, capsys):  
     env["system"].alive[4242] = "llama-server.exe"
     old = SERVER_LOG.replace("= 2048", "= 4096")
     (folder / "llamacpp-2.log").write_text(old, encoding="utf-8")
-    new = SERVER_LOG.replace("C:/models/olala.gguf", "C:/models/olala.gguf").replace(
+    # Chemin Windows à antislashes, tel que llama-server l'écrit quand -m en reçoit un.
+    new = SERVER_LOG.replace("C:/models/olala.gguf", r"C:\models\sub\olala.gguf").replace(
         "= 2048", "= 8192"
     )
     (folder / "llamacpp-10.log").write_text(new, encoding="utf-8")

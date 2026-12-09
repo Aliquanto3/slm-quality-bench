@@ -28,10 +28,12 @@ brièvement chaque modèle (``/props``) : ``machine.lock`` est alors détenu le 
 
 Sous llama.cpp (story 3.4), après le préflight : par modèle, capacités et ``context_length``
 (``/props``, ``/v1/models``), couches sur le GPU (journal ``llamacpp-<n>.log`` du serveur de
-préflight, lisibles avec ``-lv 4`` seulement), débit de décodage mesuré par un appel court et durée
-projetée au plafond ``num_predict`` des questions du plan (borne haute, préremplissage non compté) ;
-« STOP » au-delà de 20 h (avertissement : la campagne n'est pas refusée pour autant, l'opérateur
-écarte le modèle).
+préflight, lisibles avec ``-lv 4`` seulement), débit de décodage mesuré par un appel court
+(64 tokens, contexte de préflight, sans préremplissage) et durée projetée au plafond ``num_predict``
+des questions du plan : estimation indicative, qui peut sous-estimer la durée réelle (contexte
+plus long, préremplissage, chargement non comptés). « STOP » au-delà de 20 h n'est qu'un
+avertissement : la règle des 20 h s'applique par ``STOP`` au vu de ``status`` sur les premières
+lignes réelles, comme sous Ollama.
 
 Codes de sortie : 0 (tout est prêt) ; 2 (au moins un refus, listé).
 """
@@ -363,8 +365,9 @@ def projected_hours(
     generation: Mapping[str, Any], plan: Mapping[str, Any], tracks: Sequence[str], rate: float
 ) -> float:
     """Heures de décodage d'un modèle : plafond ``num_predict`` de chaque question de ses pistes
-    divisé par le débit ``rate`` (tokens/s). Borne haute : une réponse plus courte que son plafond
-    coûte moins, le préremplissage et le chargement ne sont pas comptés."""
+    divisé par le débit ``rate`` (tokens/s). Estimation indicative, pas une borne : une réponse
+    plus courte que son plafond coûte moins, mais le préremplissage, le chargement et la baisse de
+    débit à grand contexte ne sont pas comptés."""
     tokens = sum(
         num_predict_for(generation, track, question["usage"])
         for track in tracks
@@ -381,7 +384,8 @@ def llamacpp_report(
 ) -> str | None:
     """Capacités, contexte, couches GPU, débit et durée projetée de chaque modèle, journalisés ;
     « STOP » au-delà de ``MAX_PROJECTED_HOURS``. ``BackendError`` (appel de mesure en échec) :
-    refus par ``guarded``. Jamais de contenu de réponse."""
+    refus par ``guarded``. « STOP » n'est qu'un avertissement (estimation à 64 tokens). Jamais
+    de contenu de réponse."""
     launched = getattr(client, "launch_logs", [])
     for entry in resolved:
         tag = entry["tag"]
@@ -423,11 +427,17 @@ def llamacpp_report(
             logger.warning("       %s : débit non mesuré (aucun token décodé)", tag)
             continue
         rate = result.eval_count / eval_s
+        if not any(plan.get(track) for track in entry["tracks"]):
+            logger.info("       %s : débit %.1f tok/s, durée non projetée (plan vide)", tag, rate)
+            continue
         hours = projected_hours(generation_config, plan, entry["tracks"], rate)
-        text = f"{tag} : débit {rate:.1f} tok/s, durée projetée {hours:.1f} h (au plafond)"
+        text = (
+            f"{tag} : débit {rate:.1f} tok/s, durée projetée {hours:.1f} h (estimation "
+            "indicative, à confirmer par status sur les premières lignes)"
+        )
         if hours > MAX_PROJECTED_HOURS:
             logger.warning(
-                "       STOP %s : au-delà de %g h ; modèle à écarter (règle bureautique)",
+                "       STOP %s : au-delà de %g h ; avertissement, arrêt décidé au vu de status",
                 text,
                 MAX_PROJECTED_HOURS,
             )

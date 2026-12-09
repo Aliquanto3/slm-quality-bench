@@ -499,10 +499,17 @@ class LlamaServerBackend:
         port = self._port_factory()
         self._launches += 1
         self.campaign_dir.mkdir(parents=True, exist_ok=True)
-        # Numéro libre : une reprise ne réécrit pas les journaux de l'exécution précédente.
-        log_path = self.campaign_dir / serverlog.log_name(
-            serverlog.next_log_number(self.campaign_dir)
-        )
+        # Numéro libre, réservé par création exclusive : une reprise ne réécrit pas les journaux
+        # de l'exécution précédente.
+        while True:
+            log_path = self.campaign_dir / serverlog.log_name(
+                serverlog.next_log_number(self.campaign_dir)
+            )
+            try:
+                log_path.open("xb").close()
+                break
+            except FileExistsError:
+                continue
         argv = [
             str(self._cfg["binary"]),
             "-m",
