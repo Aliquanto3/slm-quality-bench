@@ -333,7 +333,8 @@ def _spearman_lines(block: Mapping[str, Any]) -> list[str]:
     lines = ["### Validation externe (Spearman contre l'indice AA)", ""]
     variant = VARIANT_LABELS[block["variant"]]
     if block["status"] == "absent":
-        return lines + [f"Indice AA absent : aucune référence pour l'indice {variant}.", ""]
+        lines += [f"Indice AA absent : aucune référence pour l'indice {variant}.", ""]
+        return lines + _aa_columns_lines(block)
     lines += [
         f"Indice AA {variant}, modèles mesurés appariés par tag : {fr_int(block['n'])}.",
         "",
@@ -343,7 +344,48 @@ def _spearman_lines(block: Mapping[str, Any]) -> list[str]:
         f"- Conclusion : {CONCLUSION_LABELS[block['conclusion']]}.",
         "",
     ]
-    return lines
+    return lines + _aa_columns_lines(block)
+
+
+def _aa_columns_lines(block: Mapping[str, Any]) -> list[str]:
+    """Colonne de référence et colonne « dernière version » (story 1.2) ; vide sans ces champs."""
+    if "rows" not in block:
+        return []
+    latest = block["latest"]
+    reference_label = "AA référence" + (f" v{block['version']}" if "version" in block else "")
+    headers = ["Modèle", "Score global", reference_label]
+    if latest["status"] != "absent":
+        headers.append(f"AA dernière version v{latest['version']}")
+    rows = []
+    for row in block["rows"]:
+        cells = [
+            f"`{row['model']}`",
+            fr_percent(row["mean"]),
+            fr_decimal(row["reference"], 1),
+        ]
+        if latest["status"] != "absent":
+            cells.append(fr_decimal(row["latest"], 1))
+        rows.append(cells)
+    lines = _table(headers, rows) + [""]
+    if latest["status"] == "absent":
+        return lines + ["Aucun relevé d'une version plus récente que la référence.", ""]
+    title = f"Dernière version v{latest['version']} (relevé du {latest['date']})"
+    if latest["status"] == "too_few":
+        return lines + [
+            f"{title}, modèles mesurés appariés par tag : {fr_int(latest['n'])}.",
+            "",
+            "- Corrélation : trop peu de modèles notés (au moins 3 attendus).",
+            "",
+        ]
+    return lines + [
+        f"{title}, modèles mesurés appariés par tag : {fr_int(latest['n'])}.",
+        "",
+        f"- ρ = {fr_decimal(latest['rho'], 3)}, p unilatérale = {fr_pvalue(latest['p'])}, "
+        f"IC bootstrap à 95 % [{fr_decimal(latest['ci_low'], 3)} ; "
+        f"{fr_decimal(latest['ci_high'], 3)}]",
+        f"- Conclusion : {CONCLUSION_LABELS[latest['conclusion']]}.",
+        "",
+    ]
 
 
 def render(summary: Mapping[str, Any]) -> str:
@@ -443,5 +485,15 @@ def render(summary: Mapping[str, Any]) -> str:
     if aa is None:
         lines += ["Indice AA absent : aucun fichier `references/aa-AAAA-MM-JJ.json`."]
     else:
-        lines += [f"Indice AA du {aa['date']} : `{aa['path']}` (sha256 `{aa['sha256']}`)."]
+        version = f" v{aa['version']} (référence)" if "version" in aa else ""
+        lines += [f"Indice AA{version} du {aa['date']} : `{aa['path']}` (sha256 `{aa['sha256']}`)."]
+        latest = aa.get("latest")
+        if latest is not None:
+            lines += [
+                "",
+                f"Indice AA v{latest['version']} (dernière version) du {latest['date']} : "
+                f"`{latest['path']}` (sha256 `{latest['sha256']}`).",
+            ]
+    for warning in summary.get("aa_warnings", []):
+        lines += ["", f"Avertissement : {warning}"]
     return "\n".join(lines).rstrip("\n") + "\n"

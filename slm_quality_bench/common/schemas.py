@@ -583,6 +583,7 @@ _MAYBE_NUMBER = {"type": ["number", "null"]}
 _MAYBE_COUNT = {"type": ["integer", "null"], "minimum": 0}
 _MAYBE_TAG = {"type": ["string", "null"], "minLength": 1}
 _DATE = {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"}
+_AA_VERSION = {"type": "string", "pattern": r"^\d+(\.\d+)*$"}
 CONTINUOUS_METRICS = ("instructions_followed", "f1")
 REPORT_METHODS = ("mcnemar", "paired_z")
 P_METHODS = ("mcnemar", "z", "sign")
@@ -762,7 +763,46 @@ _REPORT_TRACK = _closed(
                 "ci_low": _MAYBE_NUMBER,
                 "ci_high": _MAYBE_NUMBER,
                 "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
-            }
+                # Story 1.2, facultatifs : version du relevé de référence, colonne « dernière
+                # version » (corrélation propre) et valeurs AA par modèle.
+                "version": _AA_VERSION,
+                "latest": _closed(
+                    {
+                        "status": {"enum": ["absent", "computed", "too_few"]},
+                        "version": {"oneOf": [_AA_VERSION, {"type": "null"}]},
+                        "date": {"oneOf": [_DATE, {"type": "null"}]},
+                        "n": _COUNT,
+                        "models": {"type": "array", "items": _NON_EMPTY},
+                        "rho": _MAYBE_NUMBER,
+                        "p": _MAYBE_NUMBER,
+                        "ci_low": _MAYBE_NUMBER,
+                        "ci_high": _MAYBE_NUMBER,
+                        "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
+                    }
+                ),
+                "rows": {
+                    "type": "array",
+                    "items": _closed(
+                        {
+                            "model": _NON_EMPTY,
+                            "mean": _MAYBE_NUMBER,
+                            "reference": _MAYBE_NUMBER,
+                            "latest": _MAYBE_NUMBER,
+                        }
+                    ),
+                },
+            },
+            required=[
+                "status",
+                "variant",
+                "n",
+                "models",
+                "rho",
+                "p",
+                "ci_low",
+                "ci_high",
+                "conclusion",
+            ],
         ),
     }
 )
@@ -834,14 +874,38 @@ REPORT_V1: dict[str, Any] = _closed(
             ),
         },
         "tracks": {"type": "array", "items": _REPORT_TRACK},
+        "aa_warnings": {"type": "array", "items": _NON_EMPTY},
         "aa_reference": {
             "oneOf": [
-                _closed({"path": _NON_EMPTY, "sha256": _HASH, "date": _DATE}),
+                _closed(
+                    {
+                        "path": _NON_EMPTY,
+                        "sha256": _HASH,
+                        "date": _DATE,
+                        "version": _AA_VERSION,
+                        "latest": {
+                            "oneOf": [
+                                _closed(
+                                    {
+                                        "path": _NON_EMPTY,
+                                        "sha256": _HASH,
+                                        "date": _DATE,
+                                        "version": _AA_VERSION,
+                                    }
+                                ),
+                                {"type": "null"},
+                            ]
+                        },
+                    },
+                    required=["path", "sha256", "date"],
+                ),
                 {"type": "null"},
             ]
         },
     }
 )
+# Les avertissements AA (story 1.2) sont facultatifs : un résumé antérieur reste valide.
+REPORT_V1["required"].remove("aa_warnings")
 
 # Indices Artificial Analysis datés, fournis hors ligne (AD-17) :
 # benchmarks/quality/references/aa-<AAAA-MM-JJ>.json.
@@ -861,6 +925,16 @@ AA_REFERENCE_V1: dict[str, Any] = _closed(
                 }
             ),
         },
+    }
+)
+
+# Version 2 (story 1.2) : champ ``version`` de l'indice AA (``5.0.2``), obligatoire ; le lecteur
+# accepte encore ``/1`` (version déduite de ``source``).
+AA_REFERENCE_V2: dict[str, Any] = _closed(
+    {
+        **AA_REFERENCE_V1["properties"],
+        "schema": {"const": "qb.aa_reference/2"},
+        "version": _AA_VERSION,
     }
 )
 
@@ -904,6 +978,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.score/1": SCORE_V1,
     "qb.report/1": REPORT_V1,
     "qb.aa_reference/1": AA_REFERENCE_V1,
+    "qb.aa_reference/2": AA_REFERENCE_V2,
     "qb.label/1": LABEL_V1,
 }
 

@@ -548,11 +548,65 @@ def _spearman(
         "ci_high": None,
         "conclusion": None,
     }
-    if inputs.aa_reference is None:
+    reference, latest = inputs.aa_reference, inputs.aa_latest
+    computed = absent if reference is None else _aa_correlation(reference, variant, global_block)
+    if reference is None and latest is None:
         return absent
+    block: dict[str, Any] = {**absent, **computed}
+    if reference is not None:
+        block["version"] = reference.version
+    empty = {key: absent[key] for key in absent if key != "variant"}
+    if latest is None:
+        block["latest"] = {**empty, "version": None, "date": None}
+    else:
+        correlation = _aa_correlation(latest, variant, global_block)
+        correlation.pop("variant")
+        if correlation["n"] < MIN_AA_PAIRS:
+            # Trop peu de modèles notés : pas de corrélation publiée, sans erreur.
+            correlation = {
+                **empty,
+                "status": "too_few",
+                "n": correlation["n"],
+                "models": correlation["models"],
+            }
+        block["latest"] = {**correlation, "version": latest.version, "date": latest.date}
+    # Valeurs AA affichées côte à côte ; une case sans valeur reste vide, jamais reprise d'une
+    # autre version.
+    values = {
+        name: _aa_values(item, variant)
+        for name, item in (("reference", reference), ("latest", latest))
+    }
+    block["rows"] = [
+        {
+            "model": entry["model"],
+            "mean": number(entry["mean"]),
+            "reference": values["reference"].get(entry["model"]),
+            "latest": values["latest"].get(entry["model"]),
+        }
+        for entry in global_block["models"]
+    ]
+    return block
+
+
+MIN_AA_PAIRS = 3
+
+
+def _aa_values(aa: Any, variant: str) -> dict[str, float | None]:
+    """Indice AA affiché par tag, pour la variante de la piste (statuts mesuré et estimé)."""
+    if aa is None:
+        return {}
+    return {
+        entry["tag"]: number(float(entry["index"]))
+        for entry in aa.entries
+        if entry["variant"] == variant
+    }
+
+
+def _aa_correlation(aa: Any, variant: str, global_block: Mapping[str, Any]) -> dict[str, Any]:
+    """Spearman du global contre les seules valeurs ``measured`` du relevé ``aa``."""
     index = {
         entry["tag"]: float(entry["index"])
-        for entry in inputs.aa_reference.entries
+        for entry in aa.entries
         if entry["variant"] == variant and entry["status"] == "measured"
     }
     paired = [
@@ -568,8 +622,8 @@ def _spearman(
         seed=DEFAULT_SEED,
     )
     return {
-        **absent,
         "status": "computed",
+        "variant": variant,
         "n": result.n,
         "models": [tag for tag, _, _ in paired],
         "rho": number(result.rho),
@@ -708,6 +762,49 @@ def build_summary(
         ],
         "tracks": tracks,
         "aa_reference": (
-            None if aa is None else {"path": aa.path, "sha256": aa.sha256, "date": aa.date}
+            None
+            if aa is None
+            else {
+                "path": aa.path,
+                "sha256": aa.sha256,
+                "date": aa.date,
+                "version": aa.version,
+                "latest": (
+                    None
+                    if inputs.aa_latest is None
+                    else {
+                        "path": inputs.aa_latest.path,
+                        "sha256": inputs.aa_latest.sha256,
+                        "date": inputs.aa_latest.date,
+                        "version": inputs.aa_latest.version,
+                    }
+                ),
+            }
         ),
+        "aa_warnings": aa_warnings(inputs, registry),
     }
+
+
+def aa_warnings(inputs: CampaignInputs, registry: Mapping[str, Any]) -> list[str]:
+    """Avertissements sur les relevés AA : plus anciens que la fin de la campagne, ou tag absent
+    du registre ``models.yaml`` (sans registre fourni, ce second contrôle est sauté)."""
+    releves = [item for item in (inputs.aa_reference, inputs.aa_latest) if item is not None]
+    messages: list[str] = []
+    if releves and inputs.campaign_end is not None:
+        newest = max(releves, key=lambda item: item.date)
+        if newest.date < inputs.campaign_end:
+            messages.append(
+                f"le relevé AA le plus récent ({newest.date}) est antérieur à la fin de la "
+                f"campagne ({inputs.campaign_end}) : refaire un relevé AA daté avant ce rapport."
+            )
+    if registry:
+        for item in releves:
+            unknown = sorted({entry["tag"] for entry in item.entries} - set(registry))
+            for tag in unknown:
+                messages.append(
+                    f"le tag `{tag}` du relevé AA v{item.version} du {item.date} est absent de "
+                    "models.yaml : il ne s'apparie à aucun modèle."
+                )
+    for message in messages:
+        logger.warning("Avertissement AA : %s", message)
+    return messages

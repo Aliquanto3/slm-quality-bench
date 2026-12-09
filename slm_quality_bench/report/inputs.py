@@ -47,6 +47,8 @@ from ..questions.schema import set_hash
 logger = logging.getLogger(__name__)
 
 AA_FILE_RE = re.compile(r"aa-(\d{4}-\d{2}-\d{2})\.json")
+# Version d'un relevé ``qb.aa_reference/1`` (sans champ ``version``), déduite de ``source``.
+AA_SOURCE_VERSION_RE = re.compile(r"Index v(\d+(?:\.\d+)*)")
 MAX_ISSUES = 20
 
 
@@ -135,6 +137,7 @@ class AAReference:
     sha256: str
     date: str
     entries: tuple[dict[str, Any], ...]
+    version: str | None = None  # version de l'indice AA (``5.0.2``), story 1.2
 
 
 @dataclass(frozen=True)
@@ -153,6 +156,11 @@ class CampaignInputs:
     rows: dict[str, Row]
     completeness: Completeness
     aa_reference: AAReference | None
+    # Relevé d'une autre version, plus récent que la référence (colonne « dernière version »).
+    aa_latest: AAReference | None = None
+    # Dernier jour de génération des lignes retenues (``AAAA-MM-JJ``), pour l'avertissement de
+    # relevé plus ancien que la campagne.
+    campaign_end: str | None = None
 
 
 # -- Lecture --------------------------------------------------------------------------------
@@ -297,27 +305,61 @@ def _finite_float(text: str) -> float:
     return value
 
 
-def load_aa_reference(date: str | None) -> AAReference | None:
-    """Fichier ``references/aa-<date>.json`` (le plus récent sans ``date``) ; ``None`` si aucun
-    fichier. ``ReportError`` si la date demandée est absente ou si le fichier est hors schéma."""
+def aa_reference_version() -> str:
+    """Version AA de référence, réglage versionné ``slm_quality_bench/aa.yaml``."""
+    path = paths.aa_settings_path()
+    try:
+        document = config.read_yaml(path)
+    except OSError:
+        raise config.ConfigError(f"réglage AA absent ou illisible : {path}") from None
+    version = document.get("reference_version") if isinstance(document, dict) else None
+    if not isinstance(version, str) or not re.fullmatch(r"\d+(\.\d+)*", version):
+        raise config.ConfigError(f"{path} : reference_version attendue au format 4.3.2")
+    return version
+
+
+def load_aa_references(date: str | None) -> tuple[AAReference | None, AAReference | None]:
+    """Relevés AA ``references/aa-<date>.json`` : (référence, dernière version).
+
+    La référence est le relevé le plus récent de la version de ``aa.yaml`` (ou celui de ``date``,
+    s'il est demandé). La dernière version est le relevé le plus récent de tous, s'il est d'une
+    autre version que la référence ; sinon ``None``. ``(None, …)`` si aucun relevé de la version de
+    référence. ``ReportError`` si la date demandée est absente ou si un fichier est hors schéma."""
     directory = paths.references_dir()
+    files = (
+        sorted(p for p in directory.iterdir() if p.is_file() and AA_FILE_RE.fullmatch(p.name))
+        if directory.is_dir()
+        else []
+    )
     if date is not None:
         try:
-            path = paths.aa_reference_path(date)
+            chosen = paths.aa_reference_path(date)
         except ValueError as exc:
             raise ReportError(str(exc)) from None
-        if not path.exists():
-            raise ReportError(f"référence AA du {date} absente : {path}")
+        if not chosen.exists():
+            raise ReportError(f"référence AA du {date} absente : {chosen}")
+    if not files and date is None:
+        logger.info("Aucune référence AA sous %s : section Spearman sans indice", directory)
+        return None, None
+    loaded = [_read_aa_file(path) for path in files]
+    if date is not None:
+        reference = next(item for item in loaded if item.date == date)
     else:
-        candidates = (
-            sorted(p for p in directory.iterdir() if p.is_file() and AA_FILE_RE.fullmatch(p.name))
-            if directory.is_dir()
-            else []
-        )
-        if not candidates:
-            logger.info("Aucune référence AA sous %s : section Spearman sans indice", directory)
-            return None
-        path = candidates[-1]
+        wanted = aa_reference_version()
+        matching = [item for item in loaded if item.version == wanted]
+        reference = matching[-1] if matching else None
+        if reference is None:
+            logger.warning(
+                "Aucun relevé AA de la version de référence %s sous %s", wanted, directory
+            )
+    newest = loaded[-1]
+    latest = newest if reference is None or newest.version != reference.version else None
+    return reference, latest
+
+
+def _read_aa_file(path: Path) -> AAReference:
+    """Relevé AA d'un fichier, ``qb.aa_reference/1`` ou ``/2`` ; version du champ ``version`` ou,
+    en ``/1``, déduite de ``source``."""
     match = AA_FILE_RE.fullmatch(path.name)
     assert match is not None  # noqa: S101 (nom construit ou filtré ci-dessus)
     try:
@@ -328,7 +370,17 @@ def load_aa_reference(date: str | None) -> AAReference | None:
     except (OSError, ValueError) as exc:
         raise ReportError(f"référence AA illisible : {path} ({type(exc).__name__})") from None
     where = f"référence AA {path.name}"
-    _validated(document, "qb.aa_reference/1", where)
+    schema = document.get("schema") if isinstance(document, dict) else None
+    if schema not in ("qb.aa_reference/1", "qb.aa_reference/2"):
+        raise ReportError(f"{where} : schéma {schema!r} au lieu de qb.aa_reference/1 ou /2")
+    _validated(document, schema, where)
+    if schema == "qb.aa_reference/2":
+        version = document["version"]
+    else:
+        found = AA_SOURCE_VERSION_RE.search(document["source"])
+        if found is None:
+            raise ReportError(f"{where} : version AA non déduisible de source (qb.aa_reference/1)")
+        version = found.group(1)
     if document["date"] != match.group(1):
         raise ReportError(f"{where} : date {document['date']} différente du nom du fichier")
     seen: set[tuple[str, str]] = set()
@@ -342,6 +394,7 @@ def load_aa_reference(date: str | None) -> AAReference | None:
         sha256=sha256_bytes(data),
         date=document["date"],
         entries=tuple(document["entries"]),
+        version=version,
     )
 
 
@@ -422,11 +475,12 @@ def load_inputs(
     completeness.expected = len(expected)
     models = tuple(manifest["blocking"]["models_resolved"])
     digests = {model["tag"]: model["digest"] for model in models}
-    aa_reference = load_aa_reference(aa_date)
+    aa_reference, aa_latest = load_aa_references(aa_date)
 
     # Génération : toute ligne lue, retenue si son manifeste concorde.
     generation_lines: dict[str, dict[str, Any]] = {}
     kept_generation: set[str] = set()
+    campaign_end: str | None = None
     path = paths.generation_path(campaign)
     for line_no, line in enumerate(_read_lines(path, "generation.jsonl"), start=1):
         where = f"generation.jsonl ligne {line_no}"
@@ -441,6 +495,7 @@ def load_inputs(
         if line["key"] not in expected_by_key or line["digest"] != digests.get(line["model"]):
             raise ReportError(f"{where} : clé {line['key']} hors des clés attendues du manifeste")
         kept_generation.add(line["key"])
+        campaign_end = max(campaign_end or "", line["created_at"][:10])
 
     judgment_hash = _judgment_hash(
         campaign, campaign_config.grading["judge"], generation_hash, completeness
@@ -529,4 +584,6 @@ def load_inputs(
         rows=rows,
         completeness=completeness,
         aa_reference=aa_reference,
+        aa_latest=aa_latest,
+        campaign_end=campaign_end,
     )

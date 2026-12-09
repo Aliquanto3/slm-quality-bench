@@ -824,6 +824,8 @@ def test_spearman_with_nine_measured_models(tmp_path, monkeypatch):
         "path": "references/aa-2026-10-01.json",
         "sha256": sha256_bytes(path.read_bytes()),
         "date": "2026-10-01",
+        "version": "4.3.2",
+        "latest": None,
     }
     spearman = next(b for b in summary["tracks"] if b["track"] == "think_off")["spearman"]
     assert spearman["status"] == "computed" and spearman["n"] == 9
@@ -981,7 +983,8 @@ def test_non_finite_aa_index_is_refused_even_partial(campaign, index):
     path = paths.references_dir() / "aa-2026-10-01.json"
     path.parent.mkdir(parents=True)
     path.write_text(
-        '{"schema": "qb.aa_reference/1", "date": "2026-10-01", "source": "test", "entries": '
+        '{"schema": "qb.aa_reference/2", "date": "2026-10-01", "version": "4.3.2", '
+        '"source": "test", "entries": '
         f'[{{"tag": "model-0:4b", "index": {index}, "status": "measured", '
         '"variant": "non_reasoning"}]}',
         encoding="utf-8",
