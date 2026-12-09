@@ -148,3 +148,10 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 11:00 · 3.3 · CI · verte, sur la branche réunie avec main (1.1+1.2) · 855047f
 - 2026-12-09 11:00 · 3.3 · fusion · PR #66 MERGED · 15d52cb
 - 2026-12-09 11:00 · 3.4 · dev · lancé (Sonnet ; reports de 3.3 inclus) · —
+- 2026-12-09 11:05 · 3.4 · dev · fini, 368 tests ciblés verts ; STOP au-delà de 20 h en avertissement ; regex du journal à confirmer sur un vrai journal -lv 4 · c761a69
+- 2026-12-09 11:05 · 3.4 · second-avis · lancé (contrôle des regex sur les journaux réels) · c761a69
+- 2026-12-09 11:07 · 3.4 · second-avis · regex confirmées sur les journaux réels ; 2 medium (projection mesurée à 2048 donc indicative ; STOP en avertissement contre « n'est pas lancé » de 5.2) · c761a69
+- 2026-12-09 11:07 · 3.4 · review · lancé (Opus) · —
+- 2026-12-09 11:10 · 3.4 · review · passe 1 : 2 medium corrigés en doc (projection indicative ; STOP en avertissement, écart de spec consigné), 3 low corrigés · af2c057
+- 2026-12-09 11:22 · 3.4 · CI · verte · af2c057
+- 2026-12-09 11:22 · 3.4 · fusion · PR #67 MERGED · a0435c9
