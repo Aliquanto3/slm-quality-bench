@@ -196,3 +196,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 20:52 · 5.2 · contrôle · Nanbeige : réflexion séparée, sans balise ; 27 tronquées sur 53 (RAG) ; projection 5,1 h, Gemma 26B 12,2 h · 9ed4640
 - 2026-12-09 21:02 · 4.1 · fusion · #72 fusionnée (CI verte) · 2f4ca90
 - 2026-12-09 21:02 · 5.2 · PR · #73 ouverte, rapport partiel G9v3 (juge 0,86 $) · 2f4ca90
+- 2026-12-09 21:14 · 5.2 · fusion · #73 fusionnée (CI verte), rapport partiel G9v3 ; reste 20261209b en génération · d6419ab
