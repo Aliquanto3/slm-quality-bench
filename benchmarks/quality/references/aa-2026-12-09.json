@@ -1,0 +1,11 @@
+{
+  "schema": "qb.aa_reference/1",
+  "date": "2026-12-09",
+  "source": "Artificial Analysis Intelligence Index v5.0.2 (9 évaluations), relevé manuel du 2026-12-09 sur les pages https://artificialanalysis.ai/models/<slug> : gemma-4-26b-a4b, gemma-4-e4b, minicpm5-15b-a2-5b, inkling-2-mini (listes consultées : https://artificialanalysis.ai/models et https://artificialanalysis.ai/models/open-source/small). Aucune de ces valeurs n'est marquée Estimate par AA. Les pages gemma-4-26b-a4b et gemma-4-e4b n'affichent que la variante reasoning (la variante non_reasoning n'a pas de valeur). Tag quantifié gemma4:e4b-it-qat apparié au modèle de base publié par AA. Depuis v5.0.2, AA n'affiche plus d'indice (N/A) pour les anciens modèles du relevé du 2026-10-17 : Qwen3.5 (2B, 4B, 9B), Qwen3.6 35B A3B, Gemma 4 E2B, Granite 4.2 (3B, 8B), Ministral 3 (3B, 8B), Phi-4 Mini, LFM2.5-1.2B-Thinking, MiniCPM5-2B ; ils sont laissés hors du fichier (non relevés), les valeurs v4.3.2 de aa-2026-10-17.json n'étant pas comparables. Candidats epic 5 sans indice AA (N/A) : Nanbeige4.1-3B, G9v3-3B. Candidats sans page AA trouvée : Olala mini 7A1B, Ternary Bonsai 2 (2B, 4B, 9B), Ternary Bonsai 2.5 27B. Absents d'AA ou non relevés : bonsai:8b-q1_0, bonsai:27b-q1_0, ling3-tiny, nemotron-3-nano:4b, LiquidAI/lfm2.5-2.6b, gemma4-ud:12b-iq3_xxs, lfm2.5:8b-a1b, lfm3, lfm3-omni, lfm2.5:24b-a2b, nemotron-3.5 (Lightning, Bolt), K2-Horizon, flint. Exclus : qwen4-ud:35b-a3b-iq2_xxs et iq1_s (Qwen4 35B A3B publié à 25 en xhigh, mais quantifications IQ2_XXS et IQ1_S trop dégradées pour reprendre la valeur du modèle de base, comme ministral3-ud:14b-iq2_m).",
+  "entries": [
+    {"tag": "gemma4:e4b-it-qat", "index": 5, "status": "measured", "variant": "reasoning"},
+    {"tag": "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M", "index": 11, "status": "measured", "variant": "reasoning"},
+    {"tag": "gemma4:26b-a4b", "index": 4, "status": "measured", "variant": "reasoning"},
+    {"tag": "inkling-2-mini", "index": 20, "status": "measured", "variant": "reasoning"}
+  ]
+}
