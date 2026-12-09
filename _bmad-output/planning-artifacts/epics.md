@@ -57,6 +57,11 @@ Le rapport garde une **version de référence** de l'indice AA (aujourd'hui v4.3
 - Nit, low, second avis 8 : un modèle absent du relevé de référence a une case vide dans le tableau AA du rapport, donc visible. Rejeté.
 - Nit, low, reviewer : sans relevé de la version de référence, `summary.aa_reference` est `null` et le chemin et l'empreinte du relevé de la dernière version ne sont pas consignés (version et date restent dans `spearman.latest`). Reporté : sans effet tant que v4.3.2 existe.
 
+##### Passe 2 (2026-12-09, SHA revu 6b4670e, CI verte)
+- Aucun constat Important. Vérifié : seul producteur (`build_summary`, `export_files`) en `qb.report/2` ; `qb.report/1` identique à `main` hors factorisation ; les 5 `summary.json` publiés valident en `/1` sans modification ; `/2` refuse un résumé sans `aa_warnings` ou un `aa_reference` sans `version` ; aucun lecteur de `summary.json` dans le code (`markdown` lit `aa_warnings` par `.get`) ; `export-release` et `qb.results/1` inchangés ; `--aa-date` d'une autre version refusé en code 1 au chargement des entrées, avant toute écriture ; docs cohérentes. 651 tests ciblés verts, ruff, black et isort propres.
+- Nit, low, reviewer : régénérer un rapport publié (`report --campaign <c>`) réécrit son `summary.json` en `/2` sous `benchmarks/quality/` ; permis (fichier écrit par `report`), à faire seulement avec un relevé de la version de référence présent. Rejeté.
+- Nit, low, reviewer : `test_aa_date_of_another_version_is_refused` vérifie l'absence de `summary.json` sans export préalable, donc sans prouver qu'un export existant reste intact ; le refus intervient au chargement des entrées, avant `write_export_dir`. Rejeté.
+
 ## Epic 2 — Règle de RAM bureautique
 
 ### 2.1 Au moins 2 Gio de RAM disponibles à la pointe
