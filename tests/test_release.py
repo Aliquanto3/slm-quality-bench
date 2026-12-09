@@ -263,7 +263,13 @@ def test_shipped_registry_marks_the_models_outside_office_use():
         "qwen4-ud:35b-a3b-iq1_s",
         "qwen4-ud:35b-a3b-iq2_xxs",
     ]
-    assert all(registry[tag].office_use["decided"] == "2026-10-29" for tag in unfit)
+    decided = {tag: registry[tag].office_use["decided"] for tag in unfit}
+    assert decided == {
+        "granite4.2:8b": "2026-10-29",
+        "qwen3.5:9b": "2026-10-29",
+        "qwen4-ud:35b-a3b-iq1_s": "2026-12-09",
+        "qwen4-ud:35b-a3b-iq2_xxs": "2026-12-09",
+    }
 
 
 def test_export_publishes_office_use(campaign):
