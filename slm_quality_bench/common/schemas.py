@@ -528,6 +528,17 @@ MEMORY_V1: dict[str, Any] = _closed(
     }
 )
 
+# ``qb.memory/2`` (story 2.1) : ``qb.memory/1`` plus ``ram_available_min_mib`` (minimum de la RAM
+# *disponible* de la machine entière sur les échantillons du segment ; nul si inconnue). Les
+# lignes ``/1`` des campagnes existantes restent lues telles quelles (champ absent = inconnu).
+MEMORY_V2: dict[str, Any] = _closed(
+    {
+        **{**MEMORY_V1["properties"], "schema": {"const": "qb.memory/2"}},
+        "ram_available_min_mib": _MAYBE_MIB,
+    }
+)
+MEMORY_SCHEMA_IDS = ("qb.memory/1", "qb.memory/2")
+
 # Exports d'une campagne (AD-6, AD-17), écrits par report/ sous benchmarks/quality/<c>/ :
 # schémas fermés, flottants finis seulement, ``null`` pour une valeur indéfinie.
 _NUMBER = {"type": "number"}
@@ -846,6 +857,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.generation/1": GENERATION_V1,
     "qb.warmup/1": WARMUP_V1,
     "qb.memory/1": MEMORY_V1,
+    "qb.memory/2": MEMORY_V2,
     "qb.manifest/1": MANIFEST_V1,
     "qb.set_index/1": SET_INDEX_V1,
     "qb.set_manifest/1": SET_MANIFEST_V1,

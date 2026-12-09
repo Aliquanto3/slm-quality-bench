@@ -5,7 +5,8 @@ clés fermées, valeurs vérifiées, ``ConfigError`` qui nomme le champ fautif. 
 vaut ``None`` (jamais une clé omise) ; l'entrée la dit à vérifier dans ``sources[].note``.
 
 ``office_use`` (facultatif, règle du 2026-10-29) : ``{fit, reason, decided}``, verdict d'usage
-bureautique d'un modèle testé (marge mémoire d'au moins 1 Gio aux paliers 8 192 et 16 384, au plus
+bureautique d'un modèle testé (au moins 2 Gio de RAM disponibles à la pointe, ``ram_available_min_mib``
+de ``memory.jsonl`` ; marge mémoire d'au moins 1 Gio aux paliers 8 192 et 16 384, au plus
 20 h projetées). ``fit: false`` : scores gardés au rapport, modèle marqué « hors usage » et exclu
 des recommandations. Absent ou ``null`` : aucun verdict (``None``).
 """

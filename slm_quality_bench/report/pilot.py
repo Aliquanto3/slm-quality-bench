@@ -27,6 +27,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ..common.memory import ram_available_min_of
 from ..common.schemas import TRACKS, USAGES
 from ..stats.describe import describe
 from ..stats.groups import leader_order
@@ -643,6 +644,7 @@ def memory(data: CampaignData) -> dict[str, Any]:
         mine = [record for record in data.memory if record["model"] == model]
         entry: dict[str, Any] = {"model": model, "sessions": len(mine)}
         entry["samples"] = sum(record["samples"] for record in mine)
+        entry["ram_available_min_mib"] = ram_available_min_of(mine)
         for kind in ("ram", "vram"):
             known = [
                 r[f"{kind}_baseline_mib"] for r in mine if r[f"{kind}_baseline_mib"] is not None

@@ -57,7 +57,13 @@ from ..common.canonical import canonical_bytes
 from ..common.jsonl import JsonlReadError, iter_jsonl
 from ..common.logs import setup_logging
 from ..common.registry import ModelInfo, load_models
-from ..common.schemas import TRACKS, LegacyCampaignError, SchemaValidationError, validate
+from ..common.schemas import (
+    MEMORY_SCHEMA_IDS,
+    TRACKS,
+    LegacyCampaignError,
+    SchemaValidationError,
+    validate,
+)
 from .inputs import CampaignInputs, ReportError, load_inputs
 
 logger = logging.getLogger(__name__)
@@ -92,7 +98,9 @@ class ReleaseError(RuntimeError):
 # -- Lecture des fichiers d'une campagne -----------------------------------------------------
 
 
-def _lines(path: Path, schema: str, manifest: str, where: str) -> list[dict[str, Any]]:
+def _lines(
+    path: Path, schema: str | tuple[str, ...], manifest: str, where: str
+) -> list[dict[str, Any]]:
     """Lignes validées de ``path`` produites par le manifeste ``manifest`` (fichier absent :
     aucune)."""
     kept = []
@@ -102,7 +110,7 @@ def _lines(path: Path, schema: str, manifest: str, where: str) -> list[dict[str,
                 name = validate(line)
             except SchemaValidationError as exc:
                 raise ReleaseError(f"{where} ligne {line_no} : {exc}") from None
-            if name != schema:
+            if name not in ((schema,) if isinstance(schema, str) else schema):
                 raise ReleaseError(f"{where} ligne {line_no} : schéma {name} au lieu de {schema}")
             if line["manifest"] == manifest:
                 kept.append(line)
@@ -290,7 +298,9 @@ def campaign_results(
         )
     generation = _generation_lines(inputs)
     warmups = _lines(paths.warmups_path(campaign), "qb.warmup/1", inputs.generation_hash, "warmups")
-    memories = _lines(paths.memory_path(campaign), "qb.memory/1", inputs.generation_hash, "memory")
+    memories = _lines(
+        paths.memory_path(campaign), MEMORY_SCHEMA_IDS, inputs.generation_hash, "memory"
+    )
     totals = machine_totals.setdefault(machine, {"ram_mib": None, "vram_mib": None})
     for field, source in (("ram_mib", "ram_total_mib"), ("vram_mib", "vram_total_mib")):
         totals[field] = _max_known([totals[field], *(m[source] for m in memories)])

@@ -26,7 +26,7 @@
   essai compté en ``OllamaUnavailableError`` (5xx ou coupure, service vivant) ; une ligne
   ``qb.warmup/1`` dans ``warmups.jsonl``. Échec de la chauffe, service vivant : journalisé, sans
   ligne, la génération continue.
-- **Mémoire de la machine** (``qb.memory/1``, ``memory.jsonl``, si ``memories`` est donné) : à
+- **Mémoire de la machine** (``qb.memory/2``, ``memory.jsonl``, si ``memories`` est donné) : à
   la première requête d'un modèle, mesure de référence (avant le chargement) puis échantillonnage
   de fond (``common/memory.py``) jusqu'à la fin de son déchargement ; une ligne par segment :
   toutes les ``MEMORY_CHECKPOINT_S`` secondes (avant la question suivante) puis à la fin du
@@ -77,7 +77,7 @@ logger = logging.getLogger(__name__)
 
 GENERATION_SCHEMA_ID = "qb.generation/1"
 WARMUP_SCHEMA_ID = "qb.warmup/1"
-MEMORY_SCHEMA_ID = "qb.memory/1"
+MEMORY_SCHEMA_ID = "qb.memory/2"
 # Segment de mesure de la mémoire consigné au plus tard toutes les 10 minutes (horloge du runner).
 MEMORY_CHECKPOINT_S = 600.0
 STATUS_ERROR = "error"
