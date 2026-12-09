@@ -21,6 +21,7 @@ contenu de question ni de réponse.
 
 from __future__ import annotations
 
+import datetime
 import json
 import logging
 import math
@@ -316,6 +317,57 @@ def aa_reference_version() -> str:
     if not isinstance(version, str) or not re.fullmatch(r"\d+(\.\d+)*", version):
         raise config.ConfigError(f"{path} : reference_version attendue au format 4.3.2")
     return version
+
+
+ENGINE_GAP_KEYS = ("date", "model", "global_points", "ci_low", "ci_high", "source")
+
+
+def load_engine_gap() -> dict[str, Any] | None:
+    """Écart de calibration Ollama / llama.cpp de ``slm_quality_bench/calibration_gap.yaml`` (story
+    4.1, relevé à la main) : ``None`` tant que ``gap`` est nul (écart non encore mesuré), sinon
+    ``{date, model, global_points, ci_low, ci_high, source}`` (écart en points de pourcentage,
+    llama.cpp moins Ollama). ``config.ConfigError`` si le fichier est absent ou invalide."""
+    path = paths.engine_gap_settings_path()
+    try:
+        document = config.read_yaml(path)
+    except OSError:
+        raise config.ConfigError(f"réglage d'écart de calibration absent : {path}") from None
+    if not isinstance(document, dict) or set(document) != {"gap"}:
+        raise config.ConfigError(f"{path} : clé unique `gap` attendue")
+    gap = document["gap"]
+    if gap is None:
+        return None
+    if not isinstance(gap, dict) or set(gap) != set(ENGINE_GAP_KEYS):
+        raise config.ConfigError(f"{path} : gap attend exactement {', '.join(ENGINE_GAP_KEYS)}")
+    for key in ("date", "model", "source"):
+        if not isinstance(gap[key], str) or not gap[key]:
+            raise config.ConfigError(f"{path} : gap.{key} attendu (texte non vide)")
+    try:
+        valid_date = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", gap["date"])) and bool(
+            datetime.date.fromisoformat(gap["date"])
+        )
+    except ValueError:
+        valid_date = False
+    if not valid_date:
+        raise config.ConfigError(f"{path} : gap.date au format AAAA-MM-JJ (entre guillemets)")
+    for key in ("global_points", "ci_low", "ci_high"):
+        value = gap[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise config.ConfigError(f"{path} : gap.{key} attendu (nombre, en points)")
+        if not math.isfinite(value):
+            raise config.ConfigError(f"{path} : gap.{key} attendu fini")
+    if not gap["ci_low"] <= gap["global_points"] <= gap["ci_high"]:
+        raise config.ConfigError(f"{path} : gap.ci_low <= gap.global_points <= gap.ci_high attendu")
+    return {key: gap[key] for key in ENGINE_GAP_KEYS}
+
+
+def campaign_engine(manifest: Mapping[str, Any]) -> tuple[str, str | None]:
+    """(moteur, version) du manifeste de génération : ``backend`` et ``backend_version`` de
+    ``blocking`` sous llama.cpp (AD-19), sinon (``ollama``, ``ollama_version``)."""
+    blocking = manifest["blocking"]
+    backend = blocking.get("backend") or config.BACKEND_OLLAMA
+    key = "ollama_version" if backend == config.BACKEND_OLLAMA else "backend_version"
+    return backend, blocking.get(key)
 
 
 def load_aa_references(date: str | None) -> tuple[AAReference | None, AAReference | None]:

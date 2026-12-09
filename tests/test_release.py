@@ -311,6 +311,8 @@ def test_release_matches_the_schema_and_carries_the_measures(campaign):
             "id": CAMPAIGN,
             "generation_hash": campaign.generation_hash,
             "ollama_version": "0.40.2",
+            "backend": "ollama",
+            "backend_version": "0.40.2",
             "status": "complete",
             "first_line_at": "2026-10-15T08:12:03Z",
             "last_line_at": "2026-10-15T08:12:03Z",
@@ -403,6 +405,35 @@ def test_energy_is_unvalidated_unavailable_or_measured(tmp_path, monkeypatch):
     _, document = _export()
     assert {r["energy"]["status"] for r in document["results"]} == {"unavailable"}
     assert _problems(document) == []
+
+
+EXPECTED_OLLAMA_ONLY_SHA256 = "251f92d405f26cc907ba839249fe746dfb9207788dd25bdc9df319cdd98cbc5a"
+
+
+def test_ollama_only_export_is_unchanged_but_for_the_added_fields(campaign, monkeypatch):
+    """Non-régression (story 3.6) : sans les deux champs ajoutés à ``campaigns[]``, le fichier
+    d'une campagne Ollama est identique à l'octet près à celui d'avant (empreinte relevée avant la
+    modification, version du banc figée)."""
+    monkeypatch.setattr(release, "_bench_version", lambda: "0.0.0")
+    target, document = _export()
+    assert [sorted(c) for c in document["campaigns"]] == [
+        sorted(
+            [
+                "backend",
+                "backend_version",
+                "first_line_at",
+                "generation_hash",
+                "id",
+                "last_line_at",
+                "ollama_version",
+                "status",
+            ]
+        )
+    ]
+    for record in document["campaigns"]:
+        del record["backend"], record["backend_version"]
+    assert sha256_bytes(release.release_bytes(document)) == EXPECTED_OLLAMA_ONLY_SHA256
+    assert target.read_bytes() != release.release_bytes(document)
 
 
 def test_two_exports_are_byte_identical_and_canonical(campaign):

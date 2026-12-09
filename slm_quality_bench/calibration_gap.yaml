@@ -1,0 +1,15 @@
+# Écart de calibration Ollama / llama.cpp, cité par la note ‡ du rapport (story 3.6, AD-19), lu par
+# report/inputs.load_engine_gap. Relevé à la main depuis le rapport de calibration de la story 4.1
+# (campagne calib-llamacpp-*, gemma4:e4b-it-qat, même blob GGUF, deux moteurs) : jamais calculé ni
+# deviné ici. Aucun score n'est corrigé par cet écart.
+# Tant que `gap` est nul, la note dit « écart de calibration non encore mesuré ». Une fois mesuré,
+# remplacer `gap: null` par (écart global en points de pourcentage, llama.cpp moins Ollama, avec son
+# intervalle à 95 % ; date entre guillemets) :
+#   gap:
+#     date: "AAAA-MM-JJ"
+#     model: gemma4:e4b-it-qat
+#     global_points: 0.0
+#     ci_low: 0.0
+#     ci_high: 0.0
+#     source: docs/deferred-work.md
+gap: null

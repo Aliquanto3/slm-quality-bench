@@ -226,6 +226,32 @@ Aucun binaire dans le dépôt.
 - Given une campagne llama.cpp et une campagne Ollama, When `report` et `export-release` tournent, Then chaque résultat llama.cpp porte ‡, la note cite l'écart mesuré, et le fichier valide le JSON Schema.
 - Given seulement des campagnes Ollama, When `export-release` tourne, Then le fichier est identique à l'octet près, à part les champs ajoutés.
 
+#### Livraison (story 3.6, 2026-12-09, status: review)
+Tests : `tests/test_llamacpp_mark.py` (réglage, note, rapport, graphiques, export mixte validé par le schéma) et `tests/test_release.py` (non-régression : empreinte du fichier Ollama sans les deux champs, relevée sur le code d'avant). Choix :
+- `campaigns[]` : `backend` toujours écrit ; `backend_version` aussi (version d'Ollama sous Ollama, omis si elle est inconnue). Le schéma publié portait déjà les deux propriétés (facultatives).
+- Source de l'écart de calibration : `slm_quality_bench/calibration_gap.yaml` (même famille que `aa.yaml`, versionné, lu par `report/inputs.load_engine_gap`), plutôt qu'un fichier sous `benchmarks/quality/references/` : la règle « seules les `aa-<date>.json` s'éditent à la main » reste intacte et le fichier suit le code. `gap: null` (livré) donne « écart de calibration non encore mesuré » ; sinon `date`, `model`, `global_points`, `ci_low`, `ci_high` (points, llama.cpp moins Ollama), `source`, validés (ConfigError sinon). À remplir à la main depuis le rapport de 4.1.
+- Rapport : `summary.json` reçoit `engine` (`backend`, `version`, `calibration_gap`) sous llama.cpp seulement (facultatif dans `qb.report/2`, absent sous Ollama : exports Ollama inchangés) ; `‡` après chaque tag des tableaux de modèles et de scores, des graphiques SVG ; note en citation sous le tableau des modèles.
+- Report : la frontière de Pareto et la page publique ne sont pas dans ce dépôt ; elles marquent ‡ les résultats dont `campaigns[].backend` vaut `llamacpp` (chaque `results[].campaign` s'y rattache). La calibration `calib-llamacpp-*` n'entre dans l'export que si elle est nommée à `--campaign` (à décider en 6.1).
+
+#### Revue (story 3.6)
+
+##### Passe 1 (2026-12-09, SHA revu af4d984, CI absente : pas de PR, la CI ne tourne que sur `pull_request` ; ruff, black, isort et tests ciblés en local)
+- Rejeté, high, second avis 1 : `backend` et `backend_version` sont dans les `properties` de `campaigns[]` de `docs/schemas/qb.results-1.schema.json` depuis la story 3.1 (b926b01), hors `required` ; `test_release_matches_the_schema_and_carries_the_measures` et l'export mixte de `test_llamacpp_mark.py` valident contre ce fichier et passent. La note de livraison est exacte.
+- Important, medium, second avis 2 : corrigé. Seuls le tableau des modèles, les tableaux de score et de métrique continue et les graphiques portaient ‡ ; meneurs, comparaisons au meneur (binaire et continue), matrice BH, hors classement, k̂_Bonferroni, colonnes AA, troncatures silencieuses et liste hors usage citaient le tag sans marque. Toute mention passe par `_tag(model, mark)` (`report/markdown.py`) ; test : chaque tag entre accents graves du rapport llama.cpp est suivi de `NBSP‡`, vérifié en échec sur le code revu.
+- Rejeté, medium, second avis 3 : clé facultative, absente sous Ollama ; les `summary.json` `qb.report/2` déjà écrits restent valides et gardent leur sens. Usage établi du dépôt : `models[].office_use`, `silent_truncations` et `method.excluded_sources` ajoutés à `qb.report/1` sans incrément (story E), `backend`/`backend_version` ajoutés à `qb.results/1` sans incrément (AD-19) ; `/1` → `/2` n'a eu lieu que pour des champs requis. Aucun lecteur de `summary.json` dans le paquet hors l'écrivain.
+- Rejeté, low, second avis 4 : `backend_version` est `minLength 1` au schéma publié (pas de `null`) ; une campagne llama.cpp a toujours `blocking.backend_version` (`dependentRequired`), seul un manifeste Ollama ancien à `ollama_version` nul l'omet, et `ollama_version: null` le dit déjà dans le même objet.
+- Confirmé, second avis 5 : empreinte `251f92d4…` recalculée sur le code de 26b86f2 (worktree séparé, même export, version du banc figée) : identique.
+- Nit, low, second avis 6 : corrigé. `gap.date` validée aussi par `datetime.date.fromisoformat` (`"2026-02-30"` refusé), cas ajouté au test paramétré.
+- Important, medium, reviewer : `isort --check-only .` échouait sur `report/campaign.py` (import de `..common.config` après `..stats`) ; la CI `lint` aurait été rouge. Corrigé.
+- Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; sens des imports respecté (`report/` → `common/`) ; écart de calibration relevé à la main (`gap: null` livré, jamais deviné) ; « Complexité : 0 constat ».
+
+##### Passe 2 (2026-12-09, SHA revu 35fde3b, CI verte : run 48319980688 ; branche à jour sur `origin/main` 26b86f2)
+- Correctif de passe 1 relu (`git diff af4d984 35fde3b`) : tient. Rapport Ollama inchangé à l'octet : campagne synthétique de 4 modèles rendue sur 26b86f2 et sur 35fde3b, `report.md`, `summary.json`, `manifest.json`, scores et 8 graphiques SVG d'empreintes identiques, sans `‡` ni NBSP de marque (`_tag(model, "")` rend `` `model` `` comme avant).
+- Contrôle llama.cpp hors du test : avec une troncature silencieuse et un modèle hors usage injectés dans le `summary.json`, toutes les mentions portent `NBSP‡`, aucune double marque (pas de `†` dans `report/` ; « (hors usage) » suit la marque). La note de calibration cite `gap.model` sans `‡` : c'est le modèle de référence mesuré sous les deux moteurs, pas un résultat llama.cpp.
+- Nit, low, reviewer : non corrigé, non bloquant. Le test llama.cpp n'exerce ni la ligne des troncatures silencieuses ni la liste hors usage ; vérifié à la main ci-dessus.
+- Pre-existing, low, reviewer : la ligne « Prompts tronqués en silence par Ollama » garde ce libellé sous llama.cpp ; sans objet tant que la détection reste propre à Ollama.
+- Aucun constat Important. ruff, black, isort et 220 tests ciblés (`test_llamacpp_mark`, `test_release`, `test_report_*`) verts en local ; « Complexité : 0 constat ».
+
 ## Epic 4 — Calibration Ollama contre llama.cpp (chantier D)
 
 ### 4.1 `gemma4:e4b-it-qat` sous llama.cpp (génération)

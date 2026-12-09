@@ -311,6 +311,12 @@ def aa_settings_path() -> Path:
     return PACKAGE_DIR / "aa.yaml"
 
 
+def engine_gap_settings_path() -> Path:
+    """Réglage versionné de l'écart de calibration Ollama / llama.cpp (note ‡ du rapport, story
+    3.6) : ``slm_quality_bench/calibration_gap.yaml``."""
+    return PACKAGE_DIR / "calibration_gap.yaml"
+
+
 def aa_reference_path(date: str) -> Path:
     """Indices Artificial Analysis datés : ``references/aa-<AAAA-MM-JJ>.json``."""
     if not isinstance(date, str) or not _AA_DATE_RE.fullmatch(date):
