@@ -342,10 +342,17 @@ def load_aa_references(date: str | None) -> tuple[AAReference | None, AAReferenc
         logger.info("Aucune référence AA sous %s : section Spearman sans indice", directory)
         return None, None
     loaded = [_read_aa_file(path) for path in files]
+    wanted = aa_reference_version()
     if date is not None:
         reference = next(item for item in loaded if item.date == date)
+        if reference.version != wanted:
+            # La version de référence ne se change que dans aa.yaml (décision d'Anaël), jamais
+            # par la ligne de commande.
+            raise ReportError(
+                f"référence AA du {date} en v{reference.version}, alors que la version de "
+                f"référence est v{wanted} (aa.yaml) : --aa-date ne désigne qu'un relevé v{wanted}"
+            )
     else:
-        wanted = aa_reference_version()
         matching = [item for item in loaded if item.version == wanted]
         reference = matching[-1] if matching else None
         if reference is None:

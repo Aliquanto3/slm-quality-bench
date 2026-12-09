@@ -209,3 +209,36 @@ def test_invalid_reference_version_setting_is_refused(monkeypatch, tmp_path):
     monkeypatch.setattr(report_inputs.paths, "aa_settings_path", lambda: setting)
     with pytest.raises(ConfigError, match="reference_version"):
         aa_reference_version()
+
+
+def test_aa_date_of_another_version_is_refused(campaign, capsys):
+    # La version de référence ne change que dans aa.yaml : --aa-date ne peut pas désigner un
+    # relevé v5.0.2 comme référence.
+    write_aa_reference(aa_reference("2026-10-01", _entries(campaign.models, [4, 3, 2, 1])))
+    write_aa_reference(aa_reference("2026-12-09", _entries(campaign.models, [4, 3, 2, 1]), "5.0.2"))
+    assert _run("--aa-date", "2026-12-09") == 1
+    assert "référence AA du 2026-12-09 en v5.0.2, alors que la version de référence est v4.3.2" in (
+        capsys.readouterr().err
+    )
+    assert not (paths.campaign_exports_dir(CAMPAIGN) / "summary.json").exists()
+
+
+def test_aa_date_of_the_reference_version_is_accepted(campaign):
+    write_aa_reference(aa_reference("2026-09-01", _entries(campaign.models, [1, 2, 3, 4])))
+    write_aa_reference(aa_reference("2026-10-01", _entries(campaign.models, [4, 3, 2, 1])))
+    assert _run("--aa-date", "2026-09-01") == 0
+    summary = _summary()
+    assert summary["aa_reference"]["date"] == "2026-09-01"
+    assert _think_off(summary)["rows"][0]["reference"] == 1.0
+
+
+def test_summary_is_report_v2_and_v1_stays_closed(campaign):
+    from slm_quality_bench.common.schemas import SchemaValidationError, validate
+
+    write_aa_reference(aa_reference("2026-10-01", _entries(campaign.models, [4, 3, 2, 1])))
+    assert _run() == 0
+    summary = _summary()
+    assert summary["schema"] == "qb.report/2"
+    # Un résumé /2 relabellisé /1 est refusé : le schéma /1 publié n'a pas gagné de champ.
+    with pytest.raises(SchemaValidationError):
+        validate({**summary, "schema": "qb.report/1"})

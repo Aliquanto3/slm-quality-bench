@@ -1,5 +1,5 @@
 """Agrégats d'une campagne (AD-17, statistiques.md) : périmètres, statistiques, résumé
-``qb.report/1``.
+``qb.report/2``.
 
 - **Unité statistique** : (``model``, ``track``, ``unit``), score d'unité par ``stats.units``
   (minimum des questions, puis moyenne des seeds). Une question sans score (erreur du banc,
@@ -717,7 +717,7 @@ def build_summary(
     min_coverage: float = COMMON_MIN_COVERAGE,
     registry: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Résumé ``qb.report/1`` de la campagne (agrégats seuls). ``registry`` (tag →
+    """Résumé ``qb.report/2`` de la campagne (agrégats seuls). ``registry`` (tag →
     ``ModelInfo``) donne le verdict d'usage bureautique ``office_use`` de chaque modèle (``None``
     hors registre ou sans verdict) ; il ne change aucune statistique."""
     registry = registry or {}
@@ -729,7 +729,7 @@ def build_summary(
     ]
     aa = inputs.aa_reference
     return {
-        "schema": "qb.report/1",
+        "schema": "qb.report/2",
         "campaign": inputs.campaign,
         "partial": inputs.partial,
         "set": {"id": inputs.set_id, "hash": inputs.set_hash},

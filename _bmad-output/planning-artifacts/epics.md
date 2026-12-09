@@ -44,6 +44,19 @@ Le rapport garde une **version de référence** de l'indice AA (aujourd'hui v4.3
 - Given un tag du relevé absent du registre `models.yaml`, When `report` tourne, Then un avertissement le nomme (aujourd'hui, un tag mal aligné sort de la corrélation sans message).
 - La story 1.1 (relevé v5.0.2) se fusionne avec celle-ci, jamais avant : seule, elle viderait la corrélation actuelle.
 
+#### Revue (story 1.2)
+
+##### Passe 1 (2026-12-09, SHA revu 8511e06, CI absente : tests ciblés et contrôles en local)
+- Rejeté, medium, second avis 1 : tester l'ancienneté de chaque relevé ferait avertir à chaque rapport sur la référence v4.3.2, qui ne peut plus être relevée (AA n'affiche plus que v5.0.2) ; le critère 4 vise le relevé le plus récent, celui qu'on refait avant chaque rapport.
+- Important, medium, second avis 2 : `--aa-date` pouvait faire d'un relevé v5.0.2 la référence en contournant `aa.yaml`. Corrigé : refus (`ReportError`, code 1) si la version du relevé désigné diffère de `reference_version` ; deux tests.
+- Important, medium, second avis 3 : champs ajoutés au schéma fermé `qb.report/1` (REVIEW.md §1). Corrigé : `qb.report/2` (`aa_warnings` obligatoire, versions, `latest`, `rows`), `/1` rendu inchangé ; les `summary.json` publiés restent `/1` et valides (`test_exports` accepte `/1` et `/2`) ; aucun lecteur de `summary.json` dans le code, `export-release` (`qb.results/1`) ne publie rien d'AA.
+- Rejeté, low, second avis 4 : les relevés sont datés et AA ne publie que vers l'avant ; le plus récent par date est la dernière version.
+- Nit, low, second avis 5 : `export-release` ne passe pas le registre, mais ne publie ni avertissement ni colonne AA. Rejeté.
+- Nit, low, second avis 6 : `epics.md` (revue 5.1) réaligné sur `llamacpp/inkling-2-mini:iq4_nl`. Corrigé.
+- Nit, low, second avis 7 : fin de campagne = dernière génération retenue ; le jugement ne change pas la période mesurée. Rejeté.
+- Nit, low, second avis 8 : un modèle absent du relevé de référence a une case vide dans le tableau AA du rapport, donc visible. Rejeté.
+- Nit, low, reviewer : sans relevé de la version de référence, `summary.aa_reference` est `null` et le chemin et l'empreinte du relevé de la dernière version ne sont pas consignés (version et date restent dans `spearman.latest`). Reporté : sans effet tant que v4.3.2 existe.
+
 ## Epic 2 — Règle de RAM bureautique
 
 ### 2.1 Au moins 2 Gio de RAM disponibles à la pointe
@@ -178,7 +191,7 @@ Pour chaque candidat, vérifier : le tag Ollama ou le GGUF, la taille, la licenc
 ##### Passe 1 (2026-12-09, SHA revu 324253f, CI absente : story de docs et de registre, tests du registre lancés en local)
 - Important, high, second avis 1 : « Q2_0 lu par llama.cpp amont, b13097 suffit » contredit par le precheck du 2026-10-29 (tenseurs PQ2_0, type 142, dans les fichiers nommés Q2_0). Corrigé : affirmation marquée non rejouée, Bonsai 2 « retenus sous réserve de chargement » sous `llama-server` b13097 avant 5.3.
 - Important, medium, second avis 2 : doublons Bonsai 2. Corrigé : anciennes entrées `hf.co/prism-ml/...:Q2_0` gardées (lues par `bonsai2-20261023.yaml` et `tests/test_campaign_files.py`), note « remplacée » ; existant cité dans `deferred-work.md`.
-- Rejeté, medium, second avis 3 : pas de KeyError (`_spearman` filtre `entry["model"] in index`), mais un tag AA non aligné exclut le modèle de Spearman sans message. Tags définitifs : `gemma4:26b-a4b-it-qat`, `llamacpp/inkling-2-mini:ud-q4_k_m` ; réalignement du relevé 1.1 par l'orchestrateur, exclusion silencieuse reportée à 1.2.
+- Rejeté, medium, second avis 3 : pas de KeyError (`_spearman` filtre `entry["model"] in index`), mais un tag AA non aligné exclut le modèle de Spearman sans message. Tags définitifs : `gemma4:26b-a4b-it-qat`, `llamacpp/inkling-2-mini:iq4_nl` (IQ4_NL, décision d'Anaël du 2026-12-09) ; réalignement du relevé 1.1 par l'orchestrateur, exclusion silencieuse reportée à 1.2.
 - Important, medium, second avis 4 : `thinking` de Nanbeige contraire à la sémantique du registre (champ `think` d'Ollama). Corrigé : retiré, avec motif dans la source.
 - Important, medium, second avis 5 : rangs AA lus par extraction automatique. Corrigé : scores 4 et 20 attribués au relevé 1.1 vérifié, rangs et jetons marqués non vérifiés.
 - Nit, low, second avis 6 : en-tête « une entrée par tag Ollama ». Corrigé (une ligne).

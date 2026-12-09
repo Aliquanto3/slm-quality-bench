@@ -33,7 +33,7 @@ ALLOWED = {
     re.compile(rf"sets/{_ID}/index\.jsonl"): "qb.set_index/1",
     re.compile(rf"sets/{_ID}/manifest\.json"): "qb.set_manifest/1",
     re.compile(rf"{_CAMPAIGN}/scores/[A-Za-z0-9._-]+\.jsonl"): "qb.score/1",
-    re.compile(rf"{_CAMPAIGN}/summary\.json"): "qb.report/1",
+    re.compile(rf"{_CAMPAIGN}/summary\.json"): "qb.report/*",  # /1 et /2
     re.compile(rf"{_CAMPAIGN}/manifest\.json"): "qb.manifest/1",
     re.compile(rf"{_CAMPAIGN}/report\.md"): None,
     re.compile(rf"{_CAMPAIGN}/charts/[A-Za-z0-9._-]+\.svg"): None,

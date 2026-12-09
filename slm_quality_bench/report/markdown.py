@@ -1,4 +1,4 @@
-"""Rapport Markdown en français (AD-6) : produit depuis le résumé ``qb.report/1`` seul, sans
+"""Rapport Markdown en français (AD-6) : produit depuis le résumé ``qb.report/1`` ou ``/2`` seul, sans
 texte de question, sortie de modèle ni identifiant de question. Nombres au format français."""
 
 from __future__ import annotations

@@ -737,6 +737,53 @@ _REPORT_SCOPE = _closed(
         "continuous": {"oneOf": [_REPORT_CONTINUOUS, {"type": "null"}]},
     }
 )
+_REPORT_SPEARMAN_V1 = _closed(
+    {
+        "status": {"enum": ["absent", "computed"]},
+        "variant": {"enum": list(AA_VARIANTS)},
+        "n": _COUNT,
+        "models": {"type": "array", "items": _NON_EMPTY},
+        "rho": _MAYBE_NUMBER,
+        "p": _MAYBE_NUMBER,
+        "ci_low": _MAYBE_NUMBER,
+        "ci_high": _MAYBE_NUMBER,
+        "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
+    }
+)
+# ``qb.report/2`` (story 1.2) : version du relevé de référence, colonne « dernière version »
+# (corrélation propre) et valeurs AA par modèle ; facultatifs quand aucun relevé n'est lu.
+_REPORT_SPEARMAN_V2 = _closed(
+    {
+        **_REPORT_SPEARMAN_V1["properties"],
+        "version": _AA_VERSION,
+        "latest": _closed(
+            {
+                "status": {"enum": ["absent", "computed", "too_few"]},
+                "version": {"oneOf": [_AA_VERSION, {"type": "null"}]},
+                "date": {"oneOf": [_DATE, {"type": "null"}]},
+                "n": _COUNT,
+                "models": {"type": "array", "items": _NON_EMPTY},
+                "rho": _MAYBE_NUMBER,
+                "p": _MAYBE_NUMBER,
+                "ci_low": _MAYBE_NUMBER,
+                "ci_high": _MAYBE_NUMBER,
+                "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
+            }
+        ),
+        "rows": {
+            "type": "array",
+            "items": _closed(
+                {
+                    "model": _NON_EMPTY,
+                    "mean": _MAYBE_NUMBER,
+                    "reference": _MAYBE_NUMBER,
+                    "latest": _MAYBE_NUMBER,
+                }
+            ),
+        },
+    },
+    required=list(_REPORT_SPEARMAN_V1["required"]),
+)
 _REPORT_TRACK = _closed(
     {
         "track": {"enum": list(TRACKS)},
@@ -752,58 +799,7 @@ _REPORT_TRACK = _closed(
                 },
             }
         ),
-        "spearman": _closed(
-            {
-                "status": {"enum": ["absent", "computed"]},
-                "variant": {"enum": list(AA_VARIANTS)},
-                "n": _COUNT,
-                "models": {"type": "array", "items": _NON_EMPTY},
-                "rho": _MAYBE_NUMBER,
-                "p": _MAYBE_NUMBER,
-                "ci_low": _MAYBE_NUMBER,
-                "ci_high": _MAYBE_NUMBER,
-                "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
-                # Story 1.2, facultatifs : version du relevé de référence, colonne « dernière
-                # version » (corrélation propre) et valeurs AA par modèle.
-                "version": _AA_VERSION,
-                "latest": _closed(
-                    {
-                        "status": {"enum": ["absent", "computed", "too_few"]},
-                        "version": {"oneOf": [_AA_VERSION, {"type": "null"}]},
-                        "date": {"oneOf": [_DATE, {"type": "null"}]},
-                        "n": _COUNT,
-                        "models": {"type": "array", "items": _NON_EMPTY},
-                        "rho": _MAYBE_NUMBER,
-                        "p": _MAYBE_NUMBER,
-                        "ci_low": _MAYBE_NUMBER,
-                        "ci_high": _MAYBE_NUMBER,
-                        "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
-                    }
-                ),
-                "rows": {
-                    "type": "array",
-                    "items": _closed(
-                        {
-                            "model": _NON_EMPTY,
-                            "mean": _MAYBE_NUMBER,
-                            "reference": _MAYBE_NUMBER,
-                            "latest": _MAYBE_NUMBER,
-                        }
-                    ),
-                },
-            },
-            required=[
-                "status",
-                "variant",
-                "n",
-                "models",
-                "rho",
-                "p",
-                "ci_low",
-                "ci_high",
-                "conclusion",
-            ],
-        ),
+        "spearman": _REPORT_SPEARMAN_V1,
     }
 )
 
@@ -874,38 +870,44 @@ REPORT_V1: dict[str, Any] = _closed(
             ),
         },
         "tracks": {"type": "array", "items": _REPORT_TRACK},
+        "aa_reference": {
+            "oneOf": [
+                _closed({"path": _NON_EMPTY, "sha256": _HASH, "date": _DATE}),
+                {"type": "null"},
+            ]
+        },
+    }
+)
+
+_AA_FILE = {"path": _NON_EMPTY, "sha256": _HASH, "date": _DATE, "version": _AA_VERSION}
+# ``qb.report/2`` (story 1.2) : ``qb.report/1`` plus la version de chaque relevé AA, le relevé de
+# la dernière version, ses colonnes et sa corrélation, et ``aa_warnings`` (relevé plus ancien que
+# la campagne, tag absent du registre). Le schéma ``/1`` reste fermé et inchangé : les résumés
+# déjà publiés le gardent.
+REPORT_V2: dict[str, Any] = _closed(
+    {
+        **REPORT_V1["properties"],
+        "schema": {"const": "qb.report/2"},
+        "tracks": {
+            "type": "array",
+            "items": _closed(
+                {**_REPORT_TRACK["properties"], "spearman": _REPORT_SPEARMAN_V2},
+            ),
+        },
         "aa_warnings": {"type": "array", "items": _NON_EMPTY},
         "aa_reference": {
             "oneOf": [
                 _closed(
                     {
-                        "path": _NON_EMPTY,
-                        "sha256": _HASH,
-                        "date": _DATE,
-                        "version": _AA_VERSION,
-                        "latest": {
-                            "oneOf": [
-                                _closed(
-                                    {
-                                        "path": _NON_EMPTY,
-                                        "sha256": _HASH,
-                                        "date": _DATE,
-                                        "version": _AA_VERSION,
-                                    }
-                                ),
-                                {"type": "null"},
-                            ]
-                        },
-                    },
-                    required=["path", "sha256", "date"],
+                        **_AA_FILE,
+                        "latest": {"oneOf": [_closed(_AA_FILE), {"type": "null"}]},
+                    }
                 ),
                 {"type": "null"},
             ]
         },
     }
 )
-# Les avertissements AA (story 1.2) sont facultatifs : un résumé antérieur reste valide.
-REPORT_V1["required"].remove("aa_warnings")
 
 # Indices Artificial Analysis datés, fournis hors ligne (AD-17) :
 # benchmarks/quality/references/aa-<AAAA-MM-JJ>.json.
@@ -977,6 +979,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.batch/1": BATCH_V1,
     "qb.score/1": SCORE_V1,
     "qb.report/1": REPORT_V1,
+    "qb.report/2": REPORT_V2,
     "qb.aa_reference/1": AA_REFERENCE_V1,
     "qb.aa_reference/2": AA_REFERENCE_V2,
     "qb.label/1": LABEL_V1,
