@@ -163,3 +163,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 11:47 · 4.1 · dev · fini : calib-llamacpp-20261209.yaml (mainline-b13097, sampling top_k 64, top_p 0.95, min_p 0, repeat_penalty 1.0, repeat_last_n 64), registre llamacpp/gemma4-e4b-it-qat:q4_0, 102 tests ciblés verts · 6128eb5
 - 2026-12-09 11:47 · 4.1 · second-avis · 1 high (repeat_penalty 1.0 contre un défaut possible de 1.1 sous Ollama 0.40.5, la version de la référence), 3 medium (justification sur 0.40.21, sampling figé en dur dans le test, écart « du moteur » qui inclut le rendu du gabarit) · 6128eb5
 - 2026-12-09 11:47 · 4.1 · review · lancé (Opus, avec la liste du second avis) · —
+- 2026-12-09 11:53 · 4.1 · review · passe 1 : 2 Important corrigés (justification sur 0.40.5, écart du moteur complet), high du second avis rejeté (repeat_penalty 1.0 confirmé aux tags v0.40.5 et v0.40.21) · 09dd983
+- 2026-12-09 11:53 · 4.1 · PR · #68 ouverte · 09dd983
