@@ -1,5 +1,22 @@
 # Journal des modifications
 
+## 0.5.0 - 2026-12-09
+
+### Contenu
+
+- Export `qb.results/1` des cinq campagnes : `benchmarks/quality/releases/0.5.0/slm-quality-results.json`.
+- **Campagne `qwen4-ud-20261208`** (Ollama 0.40.21, même jeu `set-v3` et mêmes réglages, juge opus, PR #55) : Qwen4 35B-A3B (Alibaba, MoE de 35 Md de paramètres dont ~3 Md actifs) en versions Unsloth très compressées UD-IQ2_XXS (2 bits) et UD-IQ1_S (1 bit), sans et avec raisonnement. Génération de 18 h 03 sur la tour, complète (3 200 lignes).
+- Score global : 72,0 % (2 bits) et 71,3 % (1 bit) sans raisonnement ; 75,6 % et 72,3 % avec. La version 2 bits devance la version 1 bit avec raisonnement (+3,3 pts, p = 0,007).
+- **Hors usage bureautique** (décision d'Anaël du 2026-12-09) : la RAM de la machine entière monte jusqu'à 30,8 Gio sur 31,1. Scores gardés, modèles exclus des recommandations.
+- Les campagnes `full-20261018`, `admission-20261026`, `lfm3-20261029` et `minicpm5-20261205` sont inchangées : leurs 48 résultats et 28 fiches de modèles sont identiques à ceux de la 0.4.0.
+
+### Limites
+
+- Ce sont des **versions dégradées, mesurées comme des modèles distincts** de Qwen4-35B-A3B, pas une mesure de Qwen4 lui-même. Le tag officiel `qwen4:35b-a3b` (37 Go) reste hors de portée de la tour.
+- Beaucoup de réponses tronquées avec raisonnement (93 et 104 sur 800), surtout en raisonnement et en suivi de consignes.
+- Comparaison entre campagnes : Ollama 0.40.21 contre 0.40.5 pour `full-20261018`. Les écarts avec les autres modèles sont indicatifs, sans test apparié.
+- Pas d'indice Artificial Analysis daté pour ces modèles dans `references/aa-2026-10-17.json`.
+
 ## 0.4.0 - 2026-12-08
 
 ### Contenu
