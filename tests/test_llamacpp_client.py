@@ -690,6 +690,13 @@ def test_serveur_qui_ne_s_arrete_pas_est_une_erreur_du_banc_et_garde_le_pid(tmp_
     process.terminate = lambda: None  # sourd à terminate comme à kill
     process.kill = lambda: None
     process.wait = stuck
-    with pytest.raises(BackendUnavailableError, match="pid 4000.*ne s'arrête pas en 10 s"):
+    # Erreur fatale (ni essai ni relance) : changer de couple ou relancer ne pose jamais un
+    # second serveur sur le premier, et le fichier pid garde le serveur sourd.
+    with pytest.raises(BackendGoneError, match="pid 4000.*ne s'arrête pas en 10 s"):
+        chat(backend, num_ctx=4096)
+    with pytest.raises(BackendGoneError, match="pid 4000"):
+        backend.recover()
+    with pytest.raises(BackendGoneError, match="pid 4000.*ne s'arrête pas en 10 s"):
         backend.close()
+    assert len(server.processes) == 1
     assert pid_path.read_text(encoding="utf-8").strip() == "4000"  # arrêté au prochain lancement

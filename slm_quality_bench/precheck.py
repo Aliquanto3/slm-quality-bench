@@ -265,7 +265,14 @@ def run_checks(
             if not guarded("aucun llama-server resté vivant (llamacpp.pid)", leftover_check):
                 return failures
         client = generation.open_backend(campaign_config, base_url)
-        stack.callback(client.close)
+
+        def close_client() -> None:
+            try:
+                client.close()
+            except BackendError as exc:  # llama-server sourd à l'arrêt : refus, pas de trace
+                record("llama-server arrêté après les contrôles", str(exc))
+
+        stack.callback(close_client)
         _engine_checks(client, campaign_config, plan, expected_version, guarded)
     return failures
 

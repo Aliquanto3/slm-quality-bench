@@ -471,9 +471,13 @@ class LlamaServerBackend:
                 else:
                     proc.wait(timeout=STOP_TIMEOUT_S)  # libère le journal et le Job Object
             except subprocess.TimeoutExpired as exc:
-                # Fichier pid gardé : le prochain lancement arrêtera ce serveur.
-                raise BackendUnavailableError(
-                    f"llama-server (pid {proc.pid}) ne s'arrête pas en {STOP_TIMEOUT_S:g} s"
+                # Processus et fichier pid gardés : aucun serveur n'est relancé par-dessus
+                # (chaque lancement retente l'arrêt) et le prochain banc l'arrêtera. Erreur
+                # fatale, jamais un essai du modèle ni une relance (``recover``).
+                self._proc = proc
+                raise BackendGoneError(
+                    f"llama-server (pid {proc.pid}) ne s'arrête pas en {STOP_TIMEOUT_S:g} s : "
+                    f"arrêt du banc, {PID_FILE} gardé pour le prochain lancement"
                 ) from exc
         self._pid_path.unlink(missing_ok=True)
 
