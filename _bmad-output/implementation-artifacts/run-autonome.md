@@ -180,3 +180,6 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 14:49 · 5.2 · CI · verte · 78a8bd4
 - 2026-12-09 14:49 · 5.2 · fusion · PR #69 MERGED (nouveaux-slm-ollama-20261209b) ; checkout principal laissé à 546c51e tant que 4.1 génère · 26b86f2
 - 2026-12-09 14:49 · 3.6 · dev · lancé (Sonnet, worktree, feat/llamacpp-marque), avancée pendant la génération 4.1 ; écart de calibration en source configurable, rempli après 4.1 · —
+- 2026-12-09 14:59 · 3.6 · dev · fini, 371 tests ciblés verts ; écart de calibration dans slm_quality_bench/calibration_gap.yaml (gap: null) · af4d984
+- 2026-12-09 14:59 · 3.6 · second-avis · 1 high (schéma qb.results/1 publié sans backend ni backend_version : exports invalides), 3 medium (‡ absent de plusieurs tableaux, qb.report/2 élargi sans incrément, backend_version omis si inconnu) · af4d984
+- 2026-12-09 14:59 · 3.6 · review · lancé (Opus, avec la liste du second avis) · —
