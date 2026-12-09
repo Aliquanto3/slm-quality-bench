@@ -171,3 +171,8 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 12:03 · 4.1 · fusion · PR #68 MERGED (YAML ; génération après 5.2 et essai de chargement) · 546c51e
 - 2026-12-09 14:35 · 5.2 · décision · Anaël : arrêt et scission. G9v3 think_on tourne en boucle (~180 tronquées sur ~230, ~6 h restantes pour un score très bas) ; aucun moyen de sauter une piste dans une campagne commencée (pistes dans le manifeste bloquant) ; STOP posé, G9v3 reste dans la campagne d'origine (rapport --partial), Nanbeige et Gemma 4 26B dans nouveaux-slm-ollama-20261209b · —
 - 2026-12-09 14:35 · 5.2 · dev · lancé (Sonnet, worktree, bench/nouveaux-slm-ollama-20261209b) · —
+- 2026-12-09 14:36 · 5.2 · CI · arrêt propre à 14:35 : 1041 lignes (ok 837, truncated 193, context_exceeded 11), G9v3 think_off complète, think_on partielle · 546c51e
+- 2026-12-09 14:36 · 4.1 · CI · precheck : 43/43 couches sur le GPU, 57,1 tok/s, capacités completion/thinking/tools ; blob Ollama lu par b13097 ; STOP indicatif à 29,7 h (plafond num_predict), contre 6,2 h réelles sous Ollama dans full-20261018 · 546c51e
+- 2026-12-09 14:36 · 4.1 · dev · génération lancée en détaché (pid 14220, journal data/quality_bench/logs/generate-calib-llamacpp-20261209-20261209-1436.*.log) ; status --watch 60 --notify (pid 368) · 546c51e
+- 2026-12-09 14:36 · 5.2 · dev · fini : nouveaux-slm-ollama-20261209b (Nanbeige think_on, Gemma 4 26B), 104 tests ciblés verts · a696974
+- 2026-12-09 14:36 · 5.2 · second-avis · lancé · a696974
