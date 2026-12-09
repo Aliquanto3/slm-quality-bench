@@ -80,6 +80,7 @@ def test_gap_file_null_and_filled(tmp_path, monkeypatch):
         (GAP_YAML.replace("  source: docs/deferred-work.md\n", ""), "gap attend exactement"),
         (GAP_YAML.replace('"2026-12-15"', "2026-12-15"), "gap.date attendu"),
         (GAP_YAML.replace('"2026-12-15"', '"15/12/2026"'), "AAAA-MM-JJ"),
+        (GAP_YAML.replace('"2026-12-15"', '"2026-02-30"'), "AAAA-MM-JJ"),
         (GAP_YAML.replace("-2.5", "beaucoup"), "gap.global_points attendu .nombre"),
         (GAP_YAML.replace("-4.0", ".inf"), "gap.ci_low attendu fini"),
         (GAP_YAML.replace("-4.0", "-2.0"), "ci_low <= gap.global_points <= gap.ci_high"),
@@ -154,6 +155,16 @@ def test_llamacpp_report_marks_every_model_and_cites_the_gap(tmp_path, monkeypat
     ]
     assert len(score_rows) >= len(synthetic.models)
     assert all(re.match(rf"[^|]*\|[^|]*\|[^|]*\| `model-\d:4b`{NBSP}‡ \|", r) for r in score_rows)
+    # Toute autre mention d'un modèle mesuré (comparaisons au meneur, matrice, k̂_Bonferroni,
+    # colonnes AA, meneurs) porte aussi la marque (revue de la story 3.6).
+    mentions = re.findall(r"`(model-\d:4b)`(.?.?)", markdown)
+    assert len(mentions) > 3 * len(synthetic.models)
+    assert all(after == f"{NBSP}‡" for _, after in mentions), [
+        line for line in markdown.splitlines() if re.search(r"`model-\d:4b`(?!\xa0‡)", line)
+    ]
+    assert re.search(rf"Meneur : `model-\d:4b`{NBSP}‡", markdown)
+    assert "bat chaque modèle" in markdown
+    assert re.search(rf"\| `model-\d:4b`{NBSP}‡ \| \d+ / \d+ \|", markdown)  # k̂_Bonferroni
     note = engine_note(summary["engine"])
     assert f"> {note}" in markdown
     assert "−2,5" in note and "non encore mesuré" not in markdown

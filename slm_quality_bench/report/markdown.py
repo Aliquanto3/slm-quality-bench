@@ -118,6 +118,12 @@ def mark_suffix(mark: str) -> str:
     return f"{NBSP}{mark}" if mark else ""
 
 
+def _tag(model: str, mark: str = "") -> str:
+    """Tag en code suivi de la marque du moteur : chaque mention d'un modèle dans le rapport
+    d'une campagne llama.cpp porte ``‡`` (AD-19)."""
+    return f"`{model}`{mark_suffix(mark)}"
+
+
 def engine_note(engine: Mapping[str, Any]) -> str:
     """Note de la marque ‡ : moteur, avertissement de comparabilité et écart de calibration
     mesuré par la story 4.1 (ou son absence). Aucun score n'est corrigé."""
@@ -186,8 +192,7 @@ def _models_table(
         [
             DASH if e["group"] is None else str(e["group"]),
             DASH if e["rank"] is None else str(e["rank"]),
-            f"`{e['model']}`{mark_suffix(mark)}"
-            + (f" ({OFFICE_UNFIT})" if e["model"] in unfit else ""),
+            _tag(e["model"], mark) + (f" ({OFFICE_UNFIT})" if e["model"] in unfit else ""),
             fr_percent(e["mean"]),
             fr_interval(e["ci_low"], e["ci_high"]),
             fr_interval(e["sim_ci_low"], e["sim_ci_high"]),
@@ -219,7 +224,7 @@ def _models_table(
     return _table(headers, rows)
 
 
-def _comparisons_table(scope: Mapping[str, Any]) -> list[str]:
+def _comparisons_table(scope: Mapping[str, Any], mark: str = "") -> list[str]:
     binary = scope["method"] == "mcnemar"
     headers = ["Modèle", "Unités", "Différence", "ET appariée", "IC 95 %"]
     headers += ["b", "c"] if binary else ["IC bootstrap"]
@@ -227,7 +232,7 @@ def _comparisons_table(scope: Mapping[str, Any]) -> list[str]:
     rows = []
     for c in scope["comparisons"]:
         row = [
-            f"`{c['model']}`",
+            _tag(c["model"], mark),
             fr_int(c["n"]),
             fr_points(c["diff"]),
             fr_decimal(c["se"], 3),
@@ -250,14 +255,14 @@ def _comparisons_table(scope: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def _matrix_lines(scope: Mapping[str, Any]) -> list[str]:
+def _matrix_lines(scope: Mapping[str, Any], mark: str = "") -> list[str]:
     wins = []
     for pair in scope["matrix"]:
         if not pair["reject"] or pair["diff"] is None or pair["diff"] == 0:
             continue
         winner, loser = (pair["a"], pair["b"]) if pair["diff"] > 0 else (pair["b"], pair["a"])
         wins.append(
-            f"- `{winner}` devant `{loser}` ({fr_points(abs(pair['diff']))}, "
+            f"- {_tag(winner, mark)} devant {_tag(loser, mark)} ({fr_points(abs(pair['diff']))}, "
             f"p BH {fr_pvalue(pair['p_bh'])})"
         )
     if not wins:
@@ -271,12 +276,12 @@ def _continuous_lines(block: Mapping[str, Any], mark: str = "") -> list[str]:
     label = METRIC_LABELS[block["metric"]]
     lines = [
         f"Métrique continue : {label} (`{block['metric']}`), meneur "
-        f"{DASH if block['leader'] is None else '`' + block['leader'] + '`'}.",
+        f"{DASH if block['leader'] is None else _tag(block['leader'], mark)}.",
         "",
     ]
     rows = [
         [
-            f"`{e['model']}`{mark_suffix(mark)}",
+            _tag(e["model"], mark),
             fr_percent(e["mean"]),
             fr_int(e["n"]),
             f"{fr_percent(e['mean_all'])} ({fr_int(e['n_all'])})",
@@ -300,7 +305,7 @@ def _continuous_lines(block: Mapping[str, Any], mark: str = "") -> list[str]:
         lines += ["", "Différence au meneur, IC bootstrap apparié à 95 % :", ""]
         rows = [
             [
-                f"`{c['model']}`",
+                _tag(c["model"], mark),
                 fr_int(c["n"]),
                 fr_points(c["diff"]),
                 fr_interval(c["bootstrap_ci_low"], c["bootstrap_ci_high"], points=True),
@@ -326,12 +331,14 @@ def _scope_lines(
         "",
         f"Méthode : {METHOD_LABELS[scope['method']]}. Unités : {fr_int(scope['units'])}, dont "
         f"{fr_int(scope['common_units'])} communes aux modèles classés (classement, meneur et "
-        f"comparaisons). Meneur : {DASH if leader is None else '`' + leader + '`'}.",
+        f"comparaisons). Meneur : {DASH if leader is None else _tag(leader, mark)}.",
         "",
     ]
     ineligible = [e for e in scope["models"] if not e["eligible"]]
     if ineligible:
-        names = ", ".join(f"`{e['model']}` ({fr_percent(e['coverage'])})" for e in ineligible)
+        names = ", ".join(
+            f"{_tag(e['model'], mark)} ({fr_percent(e['coverage'])})" for e in ineligible
+        )
         lines += [
             f"Avertissement : hors classement, couverture sous le seuil : {names}. Leur score "
             "sur leurs seules unités définies est publié sans rang, groupe ni comparaison.",
@@ -349,36 +356,37 @@ def _scope_lines(
             "périmètre) :",
             "",
         ]
-        lines += _comparisons_table(scope)
+        lines += _comparisons_table(scope, mark)
     lines += ["", "Matrice exploratoire « qui bat qui » (BH) :", ""]
-    lines += _matrix_lines(scope)
+    lines += _matrix_lines(scope, mark)
     if scope["continuous"] is not None:
         lines += [""] + _continuous_lines(scope["continuous"], mark)
     return lines + [""]
 
 
-def _k_lines(block: Mapping[str, Any]) -> list[str]:
+def _k_lines(block: Mapping[str, Any], mark: str = "") -> list[str]:
     lines = ["### Conclusion transversale (k̂_Bonferroni)", ""]
     if block["leader"] is None or not block["models"]:
         return lines + ["Sans objet : moins de deux modèles comparables.", ""]
     lines += [
         f"Nombre d'usages, sur {fr_int(block['usages'])}, où le meneur global "
-        f"`{block['leader']}` bat chaque modèle au seuil α/m = "
+        f"{_tag(block['leader'], mark)} bat chaque modèle au seuil α/m = "
         f"{fr_decimal(block['alpha_per_test'], 4)} :",
         "",
     ]
     rows = [
-        [f"`{m['model']}`", f"{fr_int(m['wins'])} / {fr_int(m['tests'])}"] for m in block["models"]
+        [_tag(m["model"], mark), f"{fr_int(m['wins'])} / {fr_int(m['tests'])}"]
+        for m in block["models"]
     ]
     return lines + _table(["Modèle", "Usages gagnés"], rows) + [""]
 
 
-def _spearman_lines(block: Mapping[str, Any]) -> list[str]:
+def _spearman_lines(block: Mapping[str, Any], mark: str = "") -> list[str]:
     lines = ["### Validation externe (Spearman contre l'indice AA)", ""]
     variant = VARIANT_LABELS[block["variant"]]
     if block["status"] == "absent":
         lines += [f"Indice AA absent : aucune référence pour l'indice {variant}.", ""]
-        return lines + _aa_columns_lines(block)
+        return lines + _aa_columns_lines(block, mark)
     lines += [
         f"Indice AA {variant}, modèles mesurés appariés par tag : {fr_int(block['n'])}.",
         "",
@@ -388,10 +396,10 @@ def _spearman_lines(block: Mapping[str, Any]) -> list[str]:
         f"- Conclusion : {CONCLUSION_LABELS[block['conclusion']]}.",
         "",
     ]
-    return lines + _aa_columns_lines(block)
+    return lines + _aa_columns_lines(block, mark)
 
 
-def _aa_columns_lines(block: Mapping[str, Any]) -> list[str]:
+def _aa_columns_lines(block: Mapping[str, Any], mark: str = "") -> list[str]:
     """Colonne de référence et colonne « dernière version » (story 1.2) ; vide sans ces champs."""
     if "rows" not in block:
         return []
@@ -403,7 +411,7 @@ def _aa_columns_lines(block: Mapping[str, Any]) -> list[str]:
     rows = []
     for row in block["rows"]:
         cells = [
-            f"`{row['model']}`",
+            _tag(row["model"], mark),
             fr_percent(row["mean"]),
             fr_decimal(row["reference"], 1),
         ]
@@ -489,7 +497,7 @@ def render(summary: Mapping[str, Any]) -> str:
     mark = engine_mark(summary)
     rows = [
         [
-            f"`{m['tag']}`{mark_suffix(mark)}",
+            _tag(m["tag"], mark),
             m["family"],
             ", ".join(m["tracks"]),
             f"`{m['digest'].split(':')[-1][:12]}`",
@@ -503,7 +511,9 @@ def render(summary: Mapping[str, Any]) -> str:
         lines += [f"> {engine_note(summary['engine'])}", ""]
     silent = [m for m in summary["models"] if m.get("silent_truncations")]
     if silent:
-        counts = ", ".join(f"`{m['tag']}` {fr_int(m['silent_truncations'])}" for m in silent)
+        counts = ", ".join(
+            f"{_tag(m['tag'], mark)} {fr_int(m['silent_truncations'])}" for m in silent
+        )
         lines += [
             "Prompts tronqués en silence par Ollama, reclassés en dépassement de contexte à "
             f"limite du banc (unités nulles, hors comparaisons) : {counts}.",
@@ -511,7 +521,7 @@ def render(summary: Mapping[str, Any]) -> str:
         ]
     unfit = office_unfit(summary)
     if unfit:
-        names = ", ".join(f"`{tag}`" for tag in sorted(unfit))
+        names = ", ".join(_tag(tag, mark) for tag in sorted(unfit))
         lines += [
             f"Modèles {OFFICE_UNFIT} (règle du 2026-10-29 : au moins 1 Gio de VRAM libre aux "
             "paliers 8 192 et 16 384, au plus 20 h projetées) : "
@@ -529,8 +539,8 @@ def render(summary: Mapping[str, Any]) -> str:
                 unfit,
                 mark,
             )
-        lines += _k_lines(block["k_bonferroni"])
-        lines += _spearman_lines(block["spearman"])
+        lines += _k_lines(block["k_bonferroni"], mark)
+        lines += _spearman_lines(block["spearman"], mark)
     aa = summary["aa_reference"]
     lines += ["## Références", ""]
     if aa is None:

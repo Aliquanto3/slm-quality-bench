@@ -34,6 +34,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ..common.config import BACKEND_LLAMACPP
 from ..common.schemas import TRACKS, USAGES
 from ..stats import ALPHA
 from ..stats.bootstrap import DEFAULT_RESAMPLES, DEFAULT_SEED, paired_bootstrap_ci
@@ -49,7 +50,6 @@ from ..stats.multiple import benjamini_hochberg, bonferroni_wins, holm
 from ..stats.spearman import spearman_test
 from ..stats.units import unit_scores
 from ..stats.wilson import wilson_interval, z_value
-from ..common.config import BACKEND_LLAMACPP
 from .inputs import CampaignInputs, Row, campaign_engine, load_engine_gap
 
 WRITING = "writing"

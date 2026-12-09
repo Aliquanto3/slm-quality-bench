@@ -233,6 +233,18 @@ Tests : `tests/test_llamacpp_mark.py` (réglage, note, rapport, graphiques, expo
 - Rapport : `summary.json` reçoit `engine` (`backend`, `version`, `calibration_gap`) sous llama.cpp seulement (facultatif dans `qb.report/2`, absent sous Ollama : exports Ollama inchangés) ; `‡` après chaque tag des tableaux de modèles et de scores, des graphiques SVG ; note en citation sous le tableau des modèles.
 - Report : la frontière de Pareto et la page publique ne sont pas dans ce dépôt ; elles marquent ‡ les résultats dont `campaigns[].backend` vaut `llamacpp` (chaque `results[].campaign` s'y rattache). La calibration `calib-llamacpp-*` n'entre dans l'export que si elle est nommée à `--campaign` (à décider en 6.1).
 
+#### Revue (story 3.6)
+
+##### Passe 1 (2026-12-09, SHA revu af4d984, CI absente : pas de PR, la CI ne tourne que sur `pull_request` ; ruff, black, isort et tests ciblés en local)
+- Rejeté, high, second avis 1 : `backend` et `backend_version` sont dans les `properties` de `campaigns[]` de `docs/schemas/qb.results-1.schema.json` depuis la story 3.1 (b926b01), hors `required` ; `test_release_matches_the_schema_and_carries_the_measures` et l'export mixte de `test_llamacpp_mark.py` valident contre ce fichier et passent. La note de livraison est exacte.
+- Important, medium, second avis 2 : corrigé. Seuls le tableau des modèles, les tableaux de score et de métrique continue et les graphiques portaient ‡ ; meneurs, comparaisons au meneur (binaire et continue), matrice BH, hors classement, k̂_Bonferroni, colonnes AA, troncatures silencieuses et liste hors usage citaient le tag sans marque. Toute mention passe par `_tag(model, mark)` (`report/markdown.py`) ; test : chaque tag entre accents graves du rapport llama.cpp est suivi de `NBSP‡`, vérifié en échec sur le code revu.
+- Rejeté, medium, second avis 3 : clé facultative, absente sous Ollama ; les `summary.json` `qb.report/2` déjà écrits restent valides et gardent leur sens. Usage établi du dépôt : `models[].office_use`, `silent_truncations` et `method.excluded_sources` ajoutés à `qb.report/1` sans incrément (story E), `backend`/`backend_version` ajoutés à `qb.results/1` sans incrément (AD-19) ; `/1` → `/2` n'a eu lieu que pour des champs requis. Aucun lecteur de `summary.json` dans le paquet hors l'écrivain.
+- Rejeté, low, second avis 4 : `backend_version` est `minLength 1` au schéma publié (pas de `null`) ; une campagne llama.cpp a toujours `blocking.backend_version` (`dependentRequired`), seul un manifeste Ollama ancien à `ollama_version` nul l'omet, et `ollama_version: null` le dit déjà dans le même objet.
+- Confirmé, second avis 5 : empreinte `251f92d4…` recalculée sur le code de 26b86f2 (worktree séparé, même export, version du banc figée) : identique.
+- Nit, low, second avis 6 : corrigé. `gap.date` validée aussi par `datetime.date.fromisoformat` (`"2026-02-30"` refusé), cas ajouté au test paramétré.
+- Important, medium, reviewer : `isort --check-only .` échouait sur `report/campaign.py` (import de `..common.config` après `..stats`) ; la CI `lint` aurait été rouge. Corrigé.
+- Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; sens des imports respecté (`report/` → `common/`) ; écart de calibration relevé à la main (`gap: null` livré, jamais deviné) ; « Complexité : 0 constat ».
+
 ## Epic 4 — Calibration Ollama contre llama.cpp (chantier D)
 
 ### 4.1 `gemma4:e4b-it-qat` sous llama.cpp (génération)

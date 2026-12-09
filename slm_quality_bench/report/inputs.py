@@ -21,6 +21,7 @@ contenu de question ni de réponse.
 
 from __future__ import annotations
 
+import datetime
 import json
 import logging
 import math
@@ -341,7 +342,13 @@ def load_engine_gap() -> dict[str, Any] | None:
     for key in ("date", "model", "source"):
         if not isinstance(gap[key], str) or not gap[key]:
             raise config.ConfigError(f"{path} : gap.{key} attendu (texte non vide)")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", gap["date"]):
+    try:
+        valid_date = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", gap["date"])) and bool(
+            datetime.date.fromisoformat(gap["date"])
+        )
+    except ValueError:
+        valid_date = False
+    if not valid_date:
         raise config.ConfigError(f"{path} : gap.date au format AAAA-MM-JJ (entre guillemets)")
     for key in ("global_points", "ci_low", "ci_high"):
         value = gap[key]
