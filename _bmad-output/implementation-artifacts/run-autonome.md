@@ -92,3 +92,45 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 09:23 · 5.3 · décision · essai de chargement Bonsai 2 2B Q2_0 sous llama-server b13097 réussi (réponse cohérente en français, réflexion séparée) : fork PrismML inutile pour le fichier Q2_0 ; journal sous data/quality_bench/review/essai-bonsai2-20261209 · —
 - 2026-12-09 09:25 · cadrage · fusion · PR #58 MERGED ; PR #59 reciblée sur main · eda2f95
 - 2026-12-09 09:25 · 3.1 · dev · lancé (Opus, worktree, feat/llamacpp-contrat) · —
+- 2026-12-09 09:31 · 3.0 · fini · Anaël : CUDA 13.5 (nvcc V13.5.79) et VS 2022 Build Tools (MSVC 14.44, SDK 10.0.26100, cl via vcvars64) installés, vérifiés ; cmake 4.4.4 · —
+- 2026-12-09 09:31 · 3.1 · dev · agent interrompu par la fin de session, relancé (seul common/backend.py écrit) · —
+- 2026-12-09 09:31 · 3.5 · dev · lancé, avancée car 3.0 faite (fork OVHcloud seul ; PrismML inutile ; PR #32704 à vérifier) · —
+- 2026-12-09 09:36 · 5.1 · CI · verte · 8d0423b
+- 2026-12-09 09:36 · 5.1 · fusion · PR #59 MERGED · 15f1b81
+- 2026-12-09 09:42 · 3.1 · dev · fini, 931 tests ciblés verts ; empreintes des campagnes Ollama figées en dur ; preflight déplacé dans common/ · b926b01
+- 2026-12-09 09:42 · 3.1 · second-avis · lancé · b926b01
+- 2026-12-09 09:42 · 3.2 · dev · lancé (Sonnet, empilée sur feat/llamacpp-contrat) · —
+- 2026-12-09 09:43 · 3.5 · dev · fini : fork OVHcloud 7c8d1e7 compilé en 9 min sous C:\tools\llama-ovh-7c8d1e7, Olala Q5_K_M chargé (37/37 couches GPU, 6135 Mio de VRAM à -c 4096) ; PR #32704 dans b13097 · 4390383
+- 2026-12-09 09:43 · 3.5 · second-avis · lancé · 4390383
+- 2026-12-09 09:44 · 3.5 · second-avis · 3 medium (essai Olala sans les arguments d'AD-19, marge de VRAM non établie aux paliers 8192/16384) · 4390383
+- 2026-12-09 09:44 · 3.5 · review · lancé (Opus, avec nouvel essai Olala aux paliers 8192 et 16384) · —
+- 2026-12-09 09:46 · 3.5 · review · 6 constats corrigés ; Olala aux paliers AD-19 : 2069 Mio libres à 8192, 1725 Mio à 16384 ; PR #61 · 9e39ab2
+- 2026-12-09 09:46 · 3.1 · second-avis · 0 high ; generate ne refuse pas encore une campagne llamacpp, extra_args peut réécrire --host · b926b01
+- 2026-12-09 09:46 · 3.1 · review · lancé (Opus, fusion de main avec 2.1 d'abord) · —
+- 2026-12-09 09:48 · 3.2 · dev · fini, 301 tests ciblés verts, test d'intégration réel sur b13097 passé (2,1 s) ; écarts de noms /props (n_ctx_train dans /v1/models, n_ctx dans default_generation_settings) · 8619328
+- 2026-12-09 09:48 · 3.2 · second-avis · lancé · 8619328
+- 2026-12-09 09:50 · 3.2 · second-avis · 8 medium (classement erreur banc / échec modèle dans le flux SSE, comparaison de version par sous-chaîne, pid orphelin, Job Object silencieux) ; revue après celle de 3.1 (pile) · 8619328
+- 2026-12-09 09:53 · 3.1 · review · 2 corrigés (refus de generate/precheck sous llamacpp avant 3.3, extra_args sans --host/--port/-m/-c/-ngl/-hf) ; PR #62 · 491d2fe
+- 2026-12-09 09:53 · 3.2 · review · lancé (Opus, rebasé sur 3.1 revue) · —
+- 2026-12-09 09:55 · 3.5 · CI · verte · 9e39ab2
+- 2026-12-09 09:55 · 3.5 · fusion · PR #61 MERGED · a914cd5
+- 2026-12-09 09:56 · 3.2 · review · passe 1 : 10 corrigés (anomalies de flux = erreur du banc, version par premier segment, Job Object) ; AD-19 réaligné ; pid orphelin reporté à 3.3 ; préexistant côté Ollama (flux illisible = échec du modèle) à reporter · 99979dd
+- 2026-12-09 10:00 · 3.2 · review · passe 2 : 0 Important, 1 nit corrigé ; main fusionné · 6bbb2ca
+- 2026-12-09 10:00 · 3.2 · décision · PR #63 vers main (pile 3.1 + 3.2), à fusionner après #62 · 6bbb2ca
+- 2026-12-09 10:02 · 3.1 · CI · verte · 491d2fe
+- 2026-12-09 10:02 · 3.1 · fusion · PR #62 MERGED · ea214d8
+- 2026-12-09 10:03 · 3.3 · dev · lancé (Opus, empilée sur feat/llamacpp-client) · —
+- 2026-12-09 10:03 · 1.2 · dev · lancé (Sonnet, avec le relevé 1.1) · —
+- 2026-12-09 10:09 · 3.2 · CI · verte · 6bbb2ca
+- 2026-12-09 10:09 · 3.2 · fusion · PR #63 MERGED · 9342f99
+- 2026-12-09 10:10 · 5.2 · dev · lancé (Sonnet : YAML de campagne nouveaux-slm-ollama-20261209) ; téléchargement des 3 modèles Ollama lancé en détaché · —
+- 2026-12-09 10:12 · 5.2 · dev · fini : YAML aux réglages de minicpm5-20261205, Nanbeige en think_off seul (think nul) faute de capacité thinking déclarée · e266d03
+- 2026-12-09 10:12 · 5.2 · second-avis · lancé · e266d03
+- 2026-12-09 10:13 · 5.2 · second-avis · 1 medium (aucun arrêt automatique à 20 h dans le code : STOP posé par l'orchestrateur) + 2 low, corrigés dans l'en-tête ; revue Opus non lancée (YAML seul, réglages vérifiés par test) · d3ac3c5
+- 2026-12-09 10:13 · 1.2 · dev · fini, 349 tests ciblés verts · 13fdf04
+- 2026-12-09 10:13 · 1.2 · second-avis · lancé · 13fdf04
+- 2026-12-09 10:15 · 3.3 · dev · fini, 773 tests ciblés verts ; reports pour 3.4 (rejeu de precheck, moteur dans status, journaux écrasés) et 3.6 · 6244c4f
+- 2026-12-09 10:15 · 3.3 · second-avis · lancé · 6244c4f
+- 2026-12-09 10:15 · 5.2 · décision · essai Nanbeige sous Ollama 0.40.21 : thinking déclaré, think false non respecté (réflexion entre balises dans la réponse) → piste think_on seule, capacité rendue au registre (décision d'Anaël 4d) · —
+- 2026-12-09 10:16 · 1.2 · second-avis · 3 medium (ancienneté de la référence, --aa-date contourne aa.yaml, qb.report/1 fermé élargi) · 13fdf04
+- 2026-12-09 10:16 · 1.2 · review · lancé (Opus) · —
