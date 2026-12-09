@@ -537,8 +537,8 @@ models:
     sources:
       - {ref: "https://huggingface.co/Nanbeige/Nanbeige4.1-3B", date: "2026-12-09", note: "story 5.1 ; dense llama 3 933,6M, contexte 262 144, Apache 2.0, langues en et zh ; raisonne toujours (pas d'enable_thinking dans le gabarit), d'où thinking non retenu (champ think d'Ollama non confirmé) : think_off à contrôler avant le premier generate ; capacités déduites de la fiche : à vérifier par ollama show"}
       - {ref: "https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF", date: "2026-12-09", note: "Q4_K_M de 2,44 Go"}
-  llamacpp/inkling-2-mini:ud-q4_k_m:
-    name: Inkling 2 Mini (Unsloth UD-Q4_K_M)
+  llamacpp/inkling-2-mini:iq4_nl:
+    name: Inkling 2 Mini (IQ4_NL)
     editor: Thinking Machines Lab
     family: inkling
     moe: true
@@ -548,7 +548,8 @@ models:
     capabilities: [chat, tools]
     sources:
       - {ref: "https://huggingface.co/thinkingmachines/Inkling-2-Mini", date: "2026-12-09", note: "story 5.1 ; MoE bouclé 26,4B dont 3,4B actifs (~5,4B effectifs), contexte « jusqu'à 1M » (valeur exacte à lire par /props), Apache 2.0, multilingue général ; réflexion à vérifier par /props"}
-      - {ref: "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF", date: "2026-12-09", note: "fichier Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file (16,6 Go, à renommer en .gguf) ; llama.cpp amont à partir de b12611"}
+      - {ref: "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF", date: "2026-12-09", note: "fichier Inkling-2-Mini-IQ4_NL.gguf (17,6 Go), quantification la plus fidèle, choisie par Anaël le 2026-12-09 ; une version plus compressée (UD-Q4_K_M 16,6 Go ou UD-IQ3_XXS 11,7 Go, unsloth/Inkling-2-Mini-GGUF) sera un modèle distinct si celle-ci est trop lourde pour la bureautique ou le banc"}
+      - {ref: "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF", date: "2026-12-09", note: "alternative : fichier Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file (16,6 Go, à renommer en .gguf) ; llama.cpp amont à partir de b12611"}
   llamacpp/olala-v1.0-mini-7a1b:q5_k_m:
     name: Olala v1.0 mini 7A1B
     editor: OVHcloud

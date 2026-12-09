@@ -278,6 +278,7 @@ Relecture du 2026-12-09 pour toutes les sources citées (fiches Hugging Face, bi
    - AA v5.0.2 : la page existe sans score, voir relevé 1.1. Source : https://artificialanalysis.ai/models/nanbeige4-1-3b.
    - Frontière : chance faible à moyenne (verbosité, troncature).
 4. **Inkling 2 Mini (Thinking Machines) : retenu, sous llama.cpp amont, admission limite sur la durée.**
+   - Décision d'Anaël (2026-12-09) : IQ4_NL de ggml-org (17,6 Go), la plus fidèle, tag `llamacpp/inkling-2-mini:iq4_nl`, lancée avec arrêt automatique au-delà de 20 h projetées ; si elle est trop lourde pour la bureautique ou le banc, une version plus compressée entre comme modèle distinct.
    - Fichier : `unsloth/Inkling-2-Mini-GGUF`, `Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file`, 16,6 Go. Il existe aussi UD-IQ3_XXS (11,7 Go) et, chez ggml-org, `Inkling-2-Mini-IQ4_NL.gguf` (17,6 Go). Sources : https://huggingface.co/unsloth/Inkling-2-Mini-GGUF et https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF.
    - Modèle : MoE bouclé de 26,4B dont 3,4B actifs (environ 5,4B effectifs), contexte jusqu'à 1M. Langues : « English, general multilingual support », donc français non nommé. Licence Apache 2.0. Source : https://huggingface.co/thinkingmachines/Inkling-2-Mini.
    - Moteur : llama.cpp amont à partir de b12611 (b13097 sur la tour), sans fork, non rejoué. Pas sous Ollama hors Apple silicon (voir plus haut).
