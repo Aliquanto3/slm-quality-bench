@@ -245,6 +245,13 @@ Tests : `tests/test_llamacpp_mark.py` (réglage, note, rapport, graphiques, expo
 - Important, medium, reviewer : `isort --check-only .` échouait sur `report/campaign.py` (import de `..common.config` après `..stats`) ; la CI `lint` aurait été rouge. Corrigé.
 - Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; sens des imports respecté (`report/` → `common/`) ; écart de calibration relevé à la main (`gap: null` livré, jamais deviné) ; « Complexité : 0 constat ».
 
+##### Passe 2 (2026-12-09, SHA revu 35fde3b, CI verte : run 48319980688 ; branche à jour sur `origin/main` 26b86f2)
+- Correctif de passe 1 relu (`git diff af4d984 35fde3b`) : tient. Rapport Ollama inchangé à l'octet : campagne synthétique de 4 modèles rendue sur 26b86f2 et sur 35fde3b, `report.md`, `summary.json`, `manifest.json`, scores et 8 graphiques SVG d'empreintes identiques, sans `‡` ni NBSP de marque (`_tag(model, "")` rend `` `model` `` comme avant).
+- Contrôle llama.cpp hors du test : avec une troncature silencieuse et un modèle hors usage injectés dans le `summary.json`, toutes les mentions portent `NBSP‡`, aucune double marque (pas de `†` dans `report/` ; « (hors usage) » suit la marque). La note de calibration cite `gap.model` sans `‡` : c'est le modèle de référence mesuré sous les deux moteurs, pas un résultat llama.cpp.
+- Nit, low, reviewer : non corrigé, non bloquant. Le test llama.cpp n'exerce ni la ligne des troncatures silencieuses ni la liste hors usage ; vérifié à la main ci-dessus.
+- Pre-existing, low, reviewer : la ligne « Prompts tronqués en silence par Ollama » garde ce libellé sous llama.cpp ; sans objet tant que la détection reste propre à Ollama.
+- Aucun constat Important. ruff, black, isort et 220 tests ciblés (`test_llamacpp_mark`, `test_release`, `test_report_*`) verts en local ; « Complexité : 0 constat ».
+
 ## Epic 4 — Calibration Ollama contre llama.cpp (chantier D)
 
 ### 4.1 `gemma4:e4b-it-qat` sous llama.cpp (génération)
