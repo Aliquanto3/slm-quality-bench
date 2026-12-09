@@ -1446,3 +1446,43 @@ def test_unreadable_memory_jsonl_never_blocks_generation(env):
     assert path.read_bytes() == b"pas du json\n{}\n"
     log = paths.log_path(CAMPAIGN, "generate").read_text(encoding="utf-8")
     assert "Mémoire de la machine non mesurée" in log
+
+
+LLAMACPP_MODEL = {
+    "tag": "llamacpp/olala:q4_k_m",
+    "family": "olala",
+    "tracks": ["think_off"],
+    "think_off": False,
+    "num_ctx_max": 16384,
+    "gguf": "C:/modeles/olala.gguf",
+    "gguf_sha256": "ab" * 32,
+}
+LLAMACPP_BLOCK = {
+    "binary": "C:/tools/llama-b13097/llama-server.exe",
+    "fork": "ovh",
+    "build": "b13097",
+    "ngl": 99,
+    "sampling": {
+        "top_k": 40,
+        "top_p": 0.9,
+        "min_p": 0.0,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    },
+}
+
+
+def write_llamacpp_campaign(config_dir):
+    _write_campaign(
+        config_dir, models=[LLAMACPP_MODEL], backend="llamacpp", llamacpp=LLAMACPP_BLOCK
+    )
+
+
+def test_llamacpp_campaign_is_refused_before_any_call(env, capsys):
+    """Tant que le client llama-server n'est pas branché, generate refuse (code 2) sans
+    interroger Ollama ni rien écrire."""
+    write_llamacpp_campaign(env["config_dir"])
+    assert _run() == 2
+    assert "generation.backend: llamacpp pas encore pris en charge" in capsys.readouterr().err
+    assert env["fake"].requests == []
+    assert not paths.generation_path(CAMPAIGN).exists()

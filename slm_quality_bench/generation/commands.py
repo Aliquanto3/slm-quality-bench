@@ -78,6 +78,18 @@ def make_client(base_url: str) -> OllamaClient:
     return OllamaClient(base_url)
 
 
+def unsupported_backend(campaign_config: config.CampaignConfig) -> str | None:
+    """Refus d'un moteur que ``generate`` et ``precheck`` ne savent pas encore piloter (seul
+    Ollama l'est : le client llama-server n'y est pas branché) ; ``None`` sous Ollama."""
+    backend = campaign_config.generation.get("backend", config.BACKEND_OLLAMA)
+    if backend == config.BACKEND_OLLAMA:
+        return None
+    return (
+        f"generation.backend: {backend} pas encore pris en charge par generate ni precheck "
+        f"(seul {config.BACKEND_OLLAMA} l'est)"
+    )
+
+
 class GenerateError(RuntimeError):
     """Lancement impossible ou campagne interrompue : code 1."""
 
@@ -206,6 +218,9 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
     if not config_path.exists():
         raise config.ConfigError(f"configuration de campagne absente : {config_path}")
     campaign_config = config.load_campaign(config_path)
+    refusal = unsupported_backend(campaign_config)
+    if refusal is not None:
+        raise LaunchError(refusal)
     generation = campaign_config.generation
     questions, tracks, digest = load_set(campaign_config.set_id)
     plan = build_plan(generation, questions, tracks)

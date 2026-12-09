@@ -65,6 +65,18 @@ Premier commit poussé tôt : `common/backend.py` (protocole `Backend`, `ChatRes
 - Given un client simulé qui lève `BackendUnavailableError` service mort deux fois sur la même question, `recover_limit = 1`, When le runner tourne, Then un seul `recover()` est fait, puis `BackendGoneError` sort sans ligne ; avec `recover_limit = None` (Ollama), le comportement actuel est inchangé (tests existants du runner verts sans retouche de leurs attentes).
 - Given une ligne `backend: llamacpp` avec `ollama_version: null`, puis une ligne `backend: ollama` avec `ollama_version: null`, When elles sont validées, Then la première passe et la seconde est refusée.
 
+#### Revue (story 3.1)
+
+##### Passe 1 (2026-12-09, SHA revu b3a5a15, CI absente : la CI ne tourne que sur PR vers `main` ; tests ciblés des stories 2.1 et 3.1 en local, 677 verts)
+Fusion d'`origin/main` (15f1b81) sans conflit : la story 2.1 était déjà dans la base eda2f95.
+- Important, medium, second avis 1 : `generate` et `precheck` passaient une campagne `backend: llamacpp` au client Ollama (refus tardif et trompeur au préflight). Corrigé : `unsupported_backend` refuse ces campagnes avant tout appel (code 2 pour `generate`, refus nommé pour `precheck`), testé sur les deux commandes ; à retirer par 3.3.
+- Rejeté, medium, second avis 2 : `harness_hash` change, donc la reprise d'une campagne existante est refusée. C'est la règle d'AD-8 pour tout changement du harnais, et aucune génération n'est en cours.
+- Rejeté, low, second avis 3 : le commentaire « si et seulement si » porte sur les lignes `qb.generation/1`, dont le schéma l'impose (`if`/`then`/`else`) ; le `blocking` du manifeste garde `ollama_version` nullable comme avant la story.
+- Nit, low, second avis 4 : `make_backend` passe `expected_version=campaign.ollama_version`, éventuellement nul ; non appelée hors tests, et `generate` appelle `configure_recovery` avec la version servie. Reporté à 3.3 : au branchement, garder cet appel.
+- Important, low (invariant d'hôte local de REVIEW.md), second avis 5 : `extra_args` pouvait réécrire `--host`, `--port`, `-m`, `-c`, `-ngl` ou télécharger (`-hf`, `-mu`). Corrigé : options réservées refusées (formes `--opt v` et `--opt=v`), testé.
+- Rejeté, low, second avis 6 : `_capabilities`, `_check_think`, `_tag_candidates` sans appelant externe ni test qui les importe depuis `generation.preflight`.
+- Complexité : aucun constat (compteur `recovers` remis à zéro par question).
+
 ### 3.2 Client `llama-server` et faux serveur
 `llamacpp/client.py` (`LlamaServerBackend`) et `tests/llamacpp_fake.py`. Le client couvre le lancement injecté, `/health`, `/props`, `/v1/chat/completions` en streaming, la réflexion, les outils, `timings`, le 400 de contexte, l'arrêt dans un `finally` et l'hôte local seulement. Branche empilée sur celle de 3.1 dès que `common/backend.py` y est poussé (le client lève les erreurs `Backend*` et rend `ChatResult`) ; développement en parallèle du reste de 3.1. Toutes les traductions d'AD-19 (SSE, `response_format`, `tool_calls` réassemblés, historique rendu en forme OpenAI, `timings`, `sampling`, `--reasoning-format`) et le cycle de vie (Job Object, fichier pid, 503 de chargement, contrôle de `model_path` et `n_ctx` par `/props`).
 - Given un faux serveur SSE qui renvoie `reasoning_content`, des deltas `tool_calls` en morceaux et `timings`, When `chat` est appelé, Then `ChatResult` porte `thinking`, `tool_calls` en forme Ollama (`arguments` objet), `done_reason` et des durées en ns égales aux valeurs écrites en dur.

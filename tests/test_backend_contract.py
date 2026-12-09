@@ -415,3 +415,19 @@ def test_make_backend_refuses_llamacpp_until_its_client_exists(tmp_path):
     config = load_campaign(tmp_path / "olala-20261210.yaml")
     with pytest.raises(BackendNotAvailableError, match="moteur llamacpp non disponible"):
         make_backend(config)
+
+
+@pytest.mark.parametrize(
+    "arg",
+    ["--host", "--host=0.0.0.0", "--port", "-m", "--model=x.gguf", "-hf", "-c", "-ngl", "--jinja"],
+)
+def test_extra_args_cannot_override_what_the_client_sets(arg):
+    with pytest.raises(ConfigError) as caught:
+        resolve_generation(_llamacpp_generation(extra_args=[arg, "0.0.0.0"]))
+    assert "generation.llamacpp.extra_args : option " in str(caught.value)
+    assert arg.split("=")[0] in str(caught.value)
+
+
+def test_extra_args_keeps_free_options():
+    generation = resolve_generation(_llamacpp_generation(extra_args=["--flash-attn", "on"]))
+    assert generation["llamacpp"]["extra_args"] == ["--flash-attn", "on"]
