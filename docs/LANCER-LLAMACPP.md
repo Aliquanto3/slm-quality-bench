@@ -7,7 +7,7 @@ Dernière mise à jour : 2026-12-09 (story 3.5). Aucun binaire ni source tiers d
 | Build | Dossier | `llama-server --version` | Modèles |
 |---|---|---|---|
 | Amont b13097 | `C:\tools\llama-b13097` | `version: 1.1.1-dev (build 13097, commit 99cb21352)`, Clang 22.1.8 | Bonsai 2 (PQ2_0, tenseurs Q2_0), Inkling 2 Mini, tous les GGUF d'architectures amont |
-| Fork OVHcloud | `C:\tools\llama-ovh-7c8d1e7` | `version: 0.5.0-dev (build 10, commit 7c8d1e7d9)`, MSVC 19.44, CUDA | Olala (architecture `olala`), seul build qui la charge |
+| Fork OVHcloud | `C:\tools\llama-ovh-7c8d1e7` | `version: 0.5.0-dev (build 10, commit 7c8d1e7d9)`, MSVC 19.44, CUDA | Olala (architecture `olala`) ; seul build essayé pour elle (fork requis selon OVHcloud) |
 
 Le fork PrismML n'est pas compilé : l'amont b13097 charge Bonsai 2 (voir les essais). L'amont b13097 est téléchargé en binaire officiel, il n'est pas compilé ici.
 
@@ -34,15 +34,23 @@ Préalable : `git clone https://github.com/OVHai-LLM/llama.cpp.git C:\tools\src\
 
 Aucun contenu de réponse n'est consigné.
 
-- **Bonsai 2 2B, amont b13097** : `Ternary-Bonsai-2-2B-Q2_0.gguf` (`prism-ml/Ternary-Bonsai-2-2B-gguf`, sha256 `C2893FA6…0650`) chargé par `llama-server` b13097 : `/health` ok, réponse cohérente, environ 220 tokens/s. Le fork PrismML est donc inutile pour ce fichier.
-- **Olala v1.0 mini 7A1B Q5_K_M, fork OVHcloud 7c8d1e7** : fichier `Olala-v1.0-mini-7A1B-q5_k_m.gguf` (5,99 Go, `OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF`) sous `data/quality_bench/sources/gguf/olala/`. Commande :
-  `llama-server -m <gguf> -c 4096 -ngl 99 --host 127.0.0.1 --port 8099`
-  Résultat : `/health` = `{"status":"ok"}` ; 37/37 couches sur GPU (couche de sortie et 35 couches répétées) ; tampon modèle CUDA 5554 MiB, cache KV 168 MiB, état récurrent 239 MiB, calcul 44 MiB ; VRAM utilisée 6135 MiB sur 8192 (4 MiB au repos). Serveur arrêté ensuite. `-lv 4` est nécessaire pour voir les lignes de déchargement dans le journal.
+- **Bonsai 2 2B, amont b13097** : `Ternary-Bonsai-2-2B-Q2_0.gguf` (`prism-ml/Ternary-Bonsai-2-2B-gguf`, sha256 `C2893FA6…0650`) chargé par `llama-server` b13097 : `/health` ok, réponse cohérente, environ 220 tokens/s. Le fork PrismML est donc inutile pour ce fichier. Commande :
+  `llama-server -m <gguf> -c 4096 -ngl 99 --host 127.0.0.1 --port 8099 --reasoning-format deepseek`, puis une requête `POST /v1/chat/completions` (`temperature` 0, `seed` 1, `max_tokens` 200). Essai de fumée, hors arguments d'AD-19 (`--parallel 1`, `--jinja`) : VRAM non relevée.
+- **Olala v1.0 mini 7A1B Q5_K_M, fork OVHcloud 7c8d1e7** : fichier `Olala-v1.0-mini-7A1B-q5_k_m.gguf` (5,99 Go, `OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF`) sous `data/quality_bench/sources/gguf/olala/`.
+  - Premier essai, hors arguments d'AD-19 : `llama-server -m <gguf> -c 4096 -ngl 99 --host 127.0.0.1 --port 8099` (4 slots par défaut). `/health` = `{"status":"ok"}` ; 37/37 couches sur GPU (couche de sortie et 35 couches répétées) ; tampon modèle CUDA 5554 MiB, cache KV 168 MiB, état récurrent 239 MiB, calcul 44 MiB ; VRAM utilisée 6135 MiB sur 8192. `-lv 4` est nécessaire pour voir les lignes de déchargement dans le journal.
+  - Essai de revue, arguments d'AD-19 : `llama-server -m <gguf> -c <palier> -ngl 99 --parallel 1 --jinja --reasoning-format deepseek --host 127.0.0.1 --port 8099`, un palier à la fois, sans requête de chat. VRAM utilisée avant chargement : 4 MiB sur 8192 aux deux paliers (`nvidia-smi`, aucun autre modèle chargé).
+
+    | Palier `-c` | `/health` | `n_ctx` (`/props`) | VRAM utilisée après chargement | VRAM libre restante | Règle ≥ 1 Gio libre |
+    |---|---|---|---|---|---|
+    | 8 192 | ok | 8192 | 6123 MiB | 2069 MiB | respectée |
+    | 16 384 | ok | 16384 | 6467 MiB | 1725 MiB | respectée, avec réserve |
+
+    Réserve : au palier 16 384 (et au premier essai), le journal avertit `common_fit_params: failed to fit params to free device memory` : l'estimation de llama.cpp dépasse la mémoire libre moins sa marge, alors que la mesure au repos laisse 1725 MiB. Le pic pendant une génération n'est pas mesuré ; le relever avec `status` à la première campagne. Serveurs arrêtés par PID après chaque palier (VRAM revenue à 4 MiB).
 - Olala sous l'amont b13097 : non essayé (OVHcloud indique que le fork est requis).
 
 ## État de la PR #32704 (Inkling 2 Mini)
 
-`ggml-org/llama.cpp#32704` est fusionnée (2026-11-21, commit de fusion `690b87d88151`) ; b13097 (2026-12-09, commit `99cb21352`) en descend, comparaison GitHub « ahead ». Aucune compilation à part : Inkling se charge avec l'amont b13097. Son GGUF n'a pas été téléchargé ici.
+`ggml-org/llama.cpp#32704` (https://github.com/ggml-org/llama.cpp/pull/32704) est fusionnée (2026-11-21, commit de fusion `690b87d88151`) ; b13097 (2026-12-09, commit `99cb21352`) en descend : https://github.com/ggml-org/llama.cpp/compare/690b87d88151...b13097 rend `ahead`, 486 commits d'avance, 0 de retard (relu le 2026-12-09). Aucune compilation à part : Inkling se charge avec l'amont b13097. Son GGUF n'a pas été téléchargé ici.
 
 ## À vérifier avant chaque campagne
 
@@ -50,3 +58,4 @@ Aucun contenu de réponse n'est consigné.
 2. Charger Inkling 2 Mini en IQ4_NL sous b13097 (non essayé) ; vérifier la VRAM avec le contexte de la campagne.
 3. Refaire l'essai Olala si le fork ou le contexte (`-c`) change ; relever `--version` de chaque build et le consigner dans le manifeste de campagne (`backend_version`, story 3.6).
 4. Un seul serveur à la fois, aucun téléchargement pendant la campagne.
+5. Fixer l'échantillonnage dans `generation.llamacpp.sampling` (AD-19) : les défauts de `llama-server` diffèrent de ceux d'Ollama.

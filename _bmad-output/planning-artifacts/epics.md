@@ -106,6 +106,17 @@ Aucun binaire dans le dépôt.
 - Given chaque build, When `llama-server --version` tourne, Then le commit épinglé est affiché, et le guide le consigne.
 - Given le GGUF Olala, When un serveur du fork OVHcloud le charge, Then `/health` répond « ok » (essai consigné dans le guide, sans contenu de réponse).
 
+#### Revue
+
+##### Passe 1 (2026-12-09, SHA revu 105e529, CI absente : diff de documentation seule)
+- Important · medium · second avis 1 · corrigé : « seul build qui la charge » devient « seul build essayé » (Olala non essayé sous b13097).
+- Important · medium · second avis 2 · corrigé : essai Olala refait avec les arguments d'AD-19 (`--parallel 1 --jinja --reasoning-format deepseek`), premier essai marqué hors AD-19.
+- Important · medium · second avis 3 · corrigé : VRAM avant et après chargement aux paliers 8 192 (2069 MiB libres) et 16 384 (1725 MiB libres), règle ≥ 1 Gio respectée ; avertissement `common_fit_params` consigné en réserve ; pic de génération non mesuré.
+- Nit · low · second avis 4 · corrigé : URL de la PR et de la comparaison (`ahead`, 486 commits), relues par `gh`.
+- Nit · low · second avis 5 · corrigé : commande de l'essai Bonsai 2 ajoutée.
+- Nit · low · second avis 6 · corrigé : renvoi à `generation.llamacpp.sampling`.
+- Contrôle `REVIEW.md` : aucun contenu de réponse de modèle ni fichier de `data/` dans le diff.
+
 ### 3.6 Marque ‡ dans le rapport et l'export
 `campaigns[]` reçoit `backend` et `backend_version` (`report/release.py`, `docs/schemas/qb.results-1.schema.json` : dans `properties`, pas dans `required`, toujours écrits par le producteur). Le rapport et la frontière de Pareto marquent ‡ les résultats llama.cpp, avec en note l'écart de calibration (4.1).
 - Given une campagne llama.cpp et une campagne Ollama, When `report` et `export-release` tournent, Then chaque résultat llama.cpp porte ‡, la note cite l'écart mesuré, et le fichier valide le JSON Schema.
