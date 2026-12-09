@@ -317,10 +317,13 @@ def _write_json(path: Path, obj: Any) -> None:
     path.write_bytes(pretty_bytes(obj))
 
 
-def aa_reference(date: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
+def aa_reference(
+    date: str, entries: list[dict[str, Any]], version: str = "4.3.2"
+) -> dict[str, Any]:
     return {
-        "schema": "qb.aa_reference/1",
+        "schema": "qb.aa_reference/2",
         "date": date,
+        "version": version,
         "source": "Artificial Analysis (test)",
         "entries": entries,
     }

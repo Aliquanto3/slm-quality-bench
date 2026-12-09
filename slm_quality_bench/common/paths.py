@@ -306,6 +306,11 @@ def references_dir() -> Path:
     return exports_root() / "references"
 
 
+def aa_settings_path() -> Path:
+    """Réglage versionné de la version AA de référence : ``slm_quality_bench/aa.yaml``."""
+    return PACKAGE_DIR / "aa.yaml"
+
+
 def aa_reference_path(date: str) -> Path:
     """Indices Artificial Analysis datés : ``references/aa-<AAAA-MM-JJ>.json``."""
     if not isinstance(date, str) or not _AA_DATE_RE.fullmatch(date):
