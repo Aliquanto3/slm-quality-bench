@@ -239,3 +239,74 @@ Cadrés le 2026-12-09 : AD-19 (`docs/architecture/ARCHITECTURE-SPINE.md`), fiche
 - **Chantier E, publication** : release v0.6.0 et mise à jour de la page publique, selon la recette du 2026-12-08 (LISEZMOI de `rapport-collegues`).
 - **Règles d'admission à jour** (décisions d'Anaël du 2026-12-09) : la RAM compte pour l'usage bureautique, au moins 2 Gio de RAM disponibles à la pointe de la génération (machine entière, applications de bureau ouvertes) ; la règle de VRAM reste à 1 Gio libre aux paliers 8 192 et 16 384 ; plafond de 20 h par modèle inchangé. Les agents peuvent lancer les générations (règle dans `AGENTS.md`).
 - **Essai du 2026-12-09, Qwen4 UD sous llama.cpp** : la lecture du fichier sur disque (mmap) ne rend pas `qwen4-ud:35b-a3b-iq2_xxs` utilisable au bureau. Mémoire validée +4,6 Gio contre +14,7 sous Ollama, mais avec une application de 10 Gio ouverte, 0,1 à 0,5 Gio disponibles et 24 à 28 tok/s, contre 3,4 Gio et 36 à 38 tok/s sous Ollama. Le chantier C se justifie par les modèles qu'Ollama ne lit pas, pas par Qwen4. Pistes non essayées : `--no-mmap`, plus d'experts sur le GPU.
+
+### Candidats vérifiés le 2026-12-09 (story 5.1)
+
+Relecture du 2026-12-09 pour toutes les sources citées (fiches Hugging Face, bibliothèque d'Ollama, notes de version d'Ollama, pages d'Artificial Analysis). Tailles en Go (10^9 octets), lues dans la liste des fichiers des dépôts. Aucune mesure sur la tour : mémoire et durée sont des estimations, à confirmer par `precheck` puis par les premières lignes (`STOP` au-delà de 20 h). Repères du banc : `qwen3.6:35b-a3b` (fichier de 22,5 Go, pointe de RAM à 27,5 Go, 15,7 h), `qwen3.5:9b` (18,9 h), `bonsai:27b-q1_0` (dense 27B, 28,8 tok/s, 25 à 38 h projetées). Indice AA : seule la version v5.0.2 est citée ; « voir relevé 1.1 » quand la page n'existe pas ou ne donne pas de score.
+
+**Constats qui touchent le chantier C.**
+- Les Ternary Bonsai 2 et 2.5 publient aussi un fichier `Q2_0` que llama.cpp amont lit depuis b11556 (runtime d'activation de Hadamard). Le fork de PrismML n'est requis que pour PQ2_0 et PTQ1_0. Le build b13097 de la tour suffit donc pour Q2_0. Sources : https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf et https://docs.prismml.com/download/formats.md. La même page avertit qu'un moteur qui connaît le type Q2_0 sans ce runtime charge le fichier et produit du charabia, sans erreur.
+- Inkling 2 Mini tourne sur llama.cpp amont dès b12611 : la PR #32704 est fusionnée, contrairement à ce qu'écrit la section du 2026-11-21. Il faut les fichiers du dossier `Mainline_Support/` (extension `.gguf_file`, à renommer en `.gguf`) ; les fichiers à la racine du dépôt Unsloth suivent la disposition propre à Unsloth. Source : https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/blob/main/Mainline_Support/README.md.
+- Seul Olala exige encore un fork (OVHcloud). Source : https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF.
+- Les notes de version d'Ollama 0.40.13 à 0.40.22-rc1 ne mentionnent ni Q2_0, ni Hadamard, ni `olala`. Inkling 2 Mini n'y apparaît que pour Metal (Apple silicon). Source : https://github.com/ollama/ollama/releases.
+
+**Liste par priorité de passage** (sous Ollama d'abord, story 5.2, qui ne dépend pas du chantier C) :
+
+1. **Gemma 4 26B A4B : retenu, sous Ollama, admission limite sur la durée.**
+   - Tag : `gemma4:26b-a4b-it-qat`, 16 Go (texte et image, contexte de 256K). Source : https://ollama.com/library/gemma4/tags.
+   - Modèle : MoE de 25,2B dont 3,8B actifs. Capacités : réflexion configurable, appels d'outils, image. Source : https://ollama.com/library/gemma4.
+   - Licence : Apache 2.0. Source : https://huggingface.co/google/gemma-4-26B-A4B-it.
+   - Français : non nommé ; « out-of-the-box support for 35+ languages, pre-trained on 140+ languages ». Même source.
+   - Moteur : Ollama suffit (bibliothèque officielle).
+   - AA v5.0.2 : 4, 16ᵉ sur 17 modèles ouverts de 4B à 40B (médiane 11), 114k jetons de sortie par tâche contre une médiane de 86k. Page lue par extraction automatique, à confirmer par le relevé 1.1. Source : https://artificialanalysis.ai/models/gemma-4-26b-a4b.
+   - Frontière : chance moyenne. Il est plus petit que `qwen3.6:35b-a3b` (16 Go contre 22,5), donc la RAM devrait laisser plus de marge (estimation). Mais il a plus de paramètres actifs (3,8B contre 3B) et il est très verbeux : la durée risque de dépasser 20 h. Le score AA est bas.
+2. **G9v3-3B (AI9Stars) : retenu, sous Ollama.**
+   - Dépôt : `hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M`, 1,90 Go. Source : https://huggingface.co/bartowski/ai9stars_G9v3-3B-GGUF. Aucun tag officiel dans la bibliothèque d'Ollama ; seulement des envois communautaires (`schien/g9v3-3b`, Q8_0). Source : https://ollama.com/search?q=g9v3.
+   - Modèle : dense, environ 3B (2 988,7M), architecture `LlamaForCausalLM`, contexte de 131 072. Le gabarit de chat a `enable_thinking`, et la fiche annonce les appels d'outils. Sources : https://huggingface.co/ai9stars/G9v3-3B et ses fichiers `config.json` et `chat_template.jinja`. Sorti le 2026-07-23.
+   - Licence : Apache 2.0. Même source.
+   - Français : non déclaré (langues en, zh). Même source.
+   - Moteur : Ollama suffit a priori (architecture llama standard), à confirmer par `precheck`. La capacité `thinking` déduite du gabarit GGUF reste à vérifier.
+   - AA v5.0.2 : la page existe sans score, voir relevé 1.1. Source : https://artificialanalysis.ai/models/g9v3-3b.
+   - Frontière : chance moyenne sur la VRAM et le débit, avec un dense de 3B en Q4. La qualité en français est inconnue.
+3. **Nanbeige4.1-3B : retenu sous réserve, sous Ollama.**
+   - Dépôt : `hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M`, 2,44 Go. Source : https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF. Il n'y a pas de tag officiel, seulement des envois communautaires (`tomng/nanbeige4.1`…). Source : https://ollama.com/search?q=nanbeige.
+   - Modèle : dense de 3 933,6M paramètres, architecture llama, contexte de 262 144. Sources : https://huggingface.co/Nanbeige/Nanbeige4.1-3B et son `config.json`. Sorti le 2026-02-11.
+   - Licence : Apache 2.0. Même source.
+   - Français : non déclaré (en, zh). Même source.
+   - Moteur : Ollama a priori.
+   - Réserve : c'est un modèle de raisonnement sans interrupteur. Son `tokenizer_config.json` n'a pas de `enable_thinking`, et la fiche recommande 131 072 jetons de sortie. La piste `think_off` risque de ne pas être honorée (précédent : Flint), et le plafond de 4 096 jetons risque de tronquer. Avant le premier `generate`, il faut contrôler que `think_off` est honoré ; sinon, réduire à la seule piste `think_on`.
+   - AA v5.0.2 : la page existe sans score, voir relevé 1.1. Source : https://artificialanalysis.ai/models/nanbeige4-1-3b.
+   - Frontière : chance faible à moyenne (verbosité, troncature).
+4. **Inkling 2 Mini (Thinking Machines) : retenu, sous llama.cpp amont, admission limite sur la durée.**
+   - Fichier : `unsloth/Inkling-2-Mini-GGUF`, `Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file`, 16,6 Go. Il existe aussi UD-IQ3_XXS (11,7 Go) et, chez ggml-org, `Inkling-2-Mini-IQ4_NL.gguf` (17,6 Go). Sources : https://huggingface.co/unsloth/Inkling-2-Mini-GGUF et https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF.
+   - Modèle : MoE bouclé de 26,4B dont 3,4B actifs (environ 5,4B effectifs), contexte jusqu'à 1M. Langues : « English, general multilingual support », donc français non nommé. Licence Apache 2.0. Source : https://huggingface.co/thinkingmachines/Inkling-2-Mini.
+   - Moteur : llama.cpp amont à partir de b12611 (b13097 sur la tour), sans fork. Pas sous Ollama hors Apple silicon (voir plus haut).
+   - AA v5.0.2 : 20, 3ᵉ sur 17 modèles ouverts de 4B à 40B (médiane 11). Source : https://artificialanalysis.ai/models/inkling-2-mini.
+   - Frontière : meilleure chance sur la qualité. La RAM est probablement suffisante, avec un fichier plus petit que celui de `qwen3.6:35b-a3b` (estimation ; l'essai mmap de Qwen4 du 2026-12-09 invite à mesurer). Risque principal : le plafond de 20 h, car la boucle triple une partie des couches.
+5. **Olala-v1.0-mini-7A1B (OVHcloud) : retenu, sous le fork llama.cpp d'OVHcloud.**
+   - Fichier : `OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF`, `Olala-v1.0-mini-7A1B-q5_k_m.gguf`, 5,99 Go, le plus petit publié. Le Q4_K_M a été retiré par l'éditeur : de qualité moindre, il raisonnait 40 % plus longtemps. Source : https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF.
+   - Modèle : MoE hybride Mamba-3 et attention de 6,8B, dont environ 1B actifs (7 couches d'attention sur 36 gardent un cache KV). Contexte de 32K, entrée et sortie comprises : `-c` vaut au plus 32 768, et le palier 32 768 est donc à la limite. Raisonnement `disabled`, `low`, `medium` ou `high`, et appels d'outils. Source : https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B.
+   - Licence : Apache 2.0. Source : la fiche GGUF.
+   - Français : déclaré. `fr` figure dans les langues de la fiche GGUF ; il est préentraîné sur l'anglais et 36 autres langues.
+   - Moteur : fork `OVHai-LLM/llama.cpp` (CUDA 12 ou plus). Ni llama.cpp amont ni Ollama ne lisent l'architecture `olala`, d'après la fiche relue le 2026-12-09.
+   - AA v5.0.2 : pas de page (404 sur artificialanalysis.ai/models/olala-v1-0-mini-7a1b), voir relevé 1.1.
+   - Frontière : bonne chance sur le débit et la durée (1B actif), qualité inconnue. Mémoire : les experts inactifs sur le CPU sont tolérés ; le fichier de 6,0 Go dépasse les ~6 Gio de VRAM utilisables.
+6. **Ternary Bonsai 2 2B et 4B (PrismML) : retenus, sous llama.cpp amont.**
+   - Fichiers : `prism-ml/Ternary-Bonsai-2-2B-gguf`, `Ternary-Bonsai-2-2B-Q2_0.gguf` (0,55 Go), et `prism-ml/Ternary-Bonsai-2-4B-gguf`, `Ternary-Bonsai-2-4B-Q2_0.gguf` (1,21 Go). Sources : https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf et https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf.
+   - Modèles : bases Qwen3.5-2B et 4B, contexte de 262 144. Licence Apache 2.0. Français non déclaré (aucune langue sur la fiche).
+   - Moteur : llama.cpp amont à partir de b11556 avec Q2_0. Le fork de PrismML n'est utile que pour PQ2_0, PTQ1_0 et MTP, pas pour le banc. Ollama est à proscrire tant qu'il n'annonce pas le runtime de Hadamard (risque de charabia silencieux).
+   - AA v5.0.2 : aucune page trouvée, voir relevé 1.1.
+   - Frontière : chance réelle sur l'axe VRAM (0,55 et 1,21 Go). Intérêt : la perte face à `qwen3.5:2b` et `qwen3.5:4b`, déjà au banc.
+7. **Ternary Bonsai 2 9B : retenu, admission limite sur la durée.**
+   - Fichier : `Ternary-Bonsai-2-9B-Q2_0.gguf`, 2,56 Go. Source : https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf. Même moteur et même licence que les 2B et 4B.
+   - Mémoire : il tient sur le GPU. Durée : c'est un dense de 9B ; `qwen3.5:9b` a pris 18,9 h sous Ollama, donc `STOP` si les premières lignes projettent au-delà de 20 h.
+
+**Écarté :**
+- **Ternary Bonsai 2.5 27B (PrismML), règle de VRAM et plafond de 20 h.**
+  - Fichiers : `prism-ml/Ternary-Bonsai-2.5-27B-GGUF`, avec `Q2_0` à 7,67 Go (llama.cpp amont à partir de b11556) et `PTQ1_0` à 5,99 Go (fork PrismML). Source : https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF.
+  - Modèle : dense (base Qwen3.8-27B, 24,35B de langage). Licence Apache 2.0. Français non déclaré. AA v5.0.2 : pas de page (404), voir relevé 1.1.
+  - Raisons : le fichier Q2_0 dépasse les ~6 Gio de la RTX 3050 dès le palier 8 192, ce qui est interdit pour un dense (règle du 2026-10-29). Même le PTQ1_0 dépasse le budget d'environ 5 Gio, poids et cache compris. Et `bonsai:27b-q1_0`, entièrement sur le GPU, projetait déjà 25 à 38 h.
+  - Sous Ollama, le Q2_0 risque en outre une sortie fausse sans erreur, faute de runtime de Hadamard annoncé. L'essai de chargement prévu en 5.2 devient sans objet.
+  - Réexaminable avec une carte de plus de VRAM.
+
+**Champs non trouvés :** score AA v5.0.2 de G9v3-3B, Nanbeige4.1-3B, Olala, Ternary Bonsai 2 et 2.5 (relevé 1.1). Français non déclaré pour Gemma 4 26B A4B, G9v3, Nanbeige, Inkling et les Bonsai. Contexte exact d'Inkling (« jusqu'à 1M »). Débit, RAM de pointe et durée sur la tour pour tous les candidats.
