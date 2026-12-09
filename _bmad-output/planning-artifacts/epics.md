@@ -232,6 +232,20 @@ Aucun binaire dans le dépôt.
 Créer une campagne `calib-llamacpp-<date>`. Elle reprend le jeu et les réglages de la campagne où `gemma4:e4b-it-qat` a été mesuré, et désigne comme `gguf` le blob Ollama de ce modèle : mêmes poids. `generation.llamacpp.sampling` reprend les paramètres de `/api/show` de ce modèle et les défauts d'Ollama, pour que l'écart mesuré vienne du moteur, pas de l'échantillonnage. Lancer la génération en processus détaché, puis `grade`, le jugement et le rapport. Chiffrer l'écart par usage et en global, avec les intervalles, plus le débit et la mémoire. Consigner le résultat dans `docs/deferred-work.md`.
 - Given la campagne terminée, When le rapport de calibration est produit, Then l'écart global et par usage est affiché avec les intervalles, et la note ‡ de 3.6 le cite.
 
+#### Revue (story 4.1)
+
+##### Passe 1 (2026-12-09, SHA revu 6128eb5, CI absente : pas de PR, la CI ne tourne que sur `pull_request` ; ruff et tests ciblés en local)
+- Rejeté, high, second avis 1 : `RepeatPenalty: 1.0` dans `DefaultOptions` d'`api/types.go` aux tags v0.40.5 et v0.40.21 (relu par `gh api`) ; à temperature 0, `llama_sampler_temp_impl` de llama.cpp b11669 (embarqué par Ollama 0.40.5) et b13097 garde le seul logit maximal : gloutons des deux côtés, top_k, top_p et min_p sans effet sur le jeton retenu, pénalité neutre à 1.0. Commentaire du YAML complété.
+- Important, medium, second avis 2 : « depuis 0.40.21, plus de moteur Go » et « moteur de 0.40.5 non relu » faux : `llm/llama_server.go` de v0.40.5 lance déjà llama-server et transmet les mêmes options. Corrigé (commentaire du YAML : relu sur v0.40.5, seule différence de 0.40.21 : `repeat_last_n -1`).
+- Rejeté, medium, second avis 3 : valeurs attendues écrites en dur, conformes à `REVIEW.md` 5 ; leur source est dans le YAML, désormais vérifiée sur le code d'Ollama.
+- Important, medium, second avis 4 : « l'écart vient du moteur » surpromettait. gemma4 a un renderer Ollama, donc Ollama rend le prompt en Go et appelle `/completion`, alors que le banc passe par `--jinja` et le gabarit du GGUF. Corrigé : l'écart mesuré = moteur complet (llama.cpp b11669 contre b13097, rendu du gabarit, analyse de la réflexion). Gabarit présent dans le GGUF et lisant `enable_thinking`, vérifié sur l'en-tête du blob. Client inchangé.
+- Rejeté, low, second avis 5 : AD-19 exige un chemin absolu, lu tel quel (`_absolute_path`, sans expansion) ; « Utilisateur » est le nom de compte générique de la machine, pas une donnée personnelle.
+- Rejeté, low, second avis 6 : `-lv, --verbosity, --log-verbosity N` présent dans `llama-server --help` de b13097.
+- Nit, low, second avis 7 : les références non URL sont l'usage du registre (`ollama show …`, catalogue figé). Précisée quand même (entrée du registre et en-tête GGUF) ; quantification Q4_0 lue (`general.file_type` 2) au lieu de « supposée ».
+- Reporté, low, second avis 8 : `export-release` ne prend que les campagnes nommées (`--campaign`) ; tag distinct `llamacpp/…`, donc pas confondu avec le point Ollama de gemma. La marque ‡ et la note d'écart relèvent de 3.6. À vérifier par 3.6 et 6.1 : la calibration ne doit pas entrer dans l'export comme point Pareto ordinaire.
+- Reporté : génération détachée, `grade`, jugement, rapport, chiffrage de l'écart et entrée dans `docs/deferred-work.md` (critère d'acceptation) restent à faire après la génération ; hors de ce diff.
+- Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; registre et famille alignés (`test_shipped_registry_families_match_the_campaign_configuration`).
+
 ## Epic 5 — Nouveaux petits modèles (chantier B)
 
 ### 5.1 Vérification des candidats (Opus, recherche web)
