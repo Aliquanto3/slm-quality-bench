@@ -12,4 +12,10 @@
 #     ci_low: 0.0
 #     ci_high: 0.0
 #     source: docs/deferred-work.md
-gap: null
+gap:
+  date: "2026-12-09"
+  model: gemma4:e4b-it-qat
+  global_points: 0.6
+  ci_low: -0.5
+  ci_high: 1.8
+  source: docs/deferred-work.md

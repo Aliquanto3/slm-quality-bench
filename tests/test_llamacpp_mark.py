@@ -59,9 +59,11 @@ GAP_YAML = """gap:
 # -- Écart de calibration versionné -----------------------------------------------------------
 
 
-def test_shipped_gap_file_loads_and_is_not_measured_yet():
-    # Le fichier livré est valide ; son contenu change quand la story 4.1 aura mesuré l'écart.
-    assert load_engine_gap() is None
+def test_shipped_gap_file_loads_the_story_4_1_measurement():
+    # Le fichier livré est valide et porte l'écart mesuré par la story 4.1 (calib-llamacpp-20261209).
+    gap = load_engine_gap()
+    assert gap is not None and gap["model"] == "gemma4:e4b-it-qat"
+    assert gap["ci_low"] <= gap["global_points"] <= gap["ci_high"]
 
 
 def test_gap_file_null_and_filled(tmp_path, monkeypatch):

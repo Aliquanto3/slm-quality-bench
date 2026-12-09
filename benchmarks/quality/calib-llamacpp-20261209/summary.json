@@ -1,0 +1,801 @@
+{
+  "aa_reference": {
+    "date": "2026-10-17",
+    "latest": {
+      "date": "2026-12-09",
+      "path": "references/aa-2026-12-09.json",
+      "sha256": "3b16c691f9d879f6acb31e8b423ccf210622661b3f33dffe187381d2233c0a61",
+      "version": "5.0.2"
+    },
+    "path": "references/aa-2026-10-17.json",
+    "sha256": "14860c29f48f80cb9321905db49e52f812af791891665390732bf9c28a18770b",
+    "version": "4.3.2"
+  },
+  "aa_warnings": [],
+  "campaign": "calib-llamacpp-20261209",
+  "completeness": {
+    "awaiting_judgment": 0,
+    "config_discordant": false,
+    "expected": 1600,
+    "generation_discordant": 0,
+    "generation_missing": 0,
+    "grading_discordant": 0,
+    "grading_missing": 0,
+    "retained": 1600
+  },
+  "engine": {
+    "backend": "llamacpp",
+    "calibration_gap": {
+      "ci_high": 1.8,
+      "ci_low": -0.5,
+      "date": "2026-12-09",
+      "global_points": 0.6,
+      "model": "gemma4:e4b-it-qat",
+      "source": "docs/deferred-work.md"
+    },
+    "version": "mainline-b13097"
+  },
+  "generation_manifest": "69787d5e5c99162ea52e67a32ee68f9b9cecb94721390136a9005df5ffecd8b5",
+  "judgment_manifest": "712769d6a6f53a39b34dd1181dfd5f4c538956dcb39c632a81d25b7f242a0809",
+  "k": 1,
+  "method": {
+    "alpha": 0.05,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 20261011,
+    "common_min_coverage": 0.9,
+    "excluded_sources": [
+      {
+        "decided": "2026-10-29",
+        "reason": "la tâche ne mesure plus le modèle : prompts sous-estimés d'environ 27 % par est_prompt_tokens, contexte dépassé pour presque tous les modèles (160 context_exceeded sur 248 lignes dès le palier 8 192, troncature silencieuse d'Ollama aux paliers 16 384 et 32 768)",
+        "source": "oneruler-fr-cwe"
+      }
+    ]
+  },
+  "models": [
+    {
+      "digest": "sha256:e8b6a059ba86947a44ace84d6e5679795bc41862c25c30513142588f0e9dba1d",
+      "family": "gemma",
+      "office_use": null,
+      "silent_truncations": 0,
+      "tag": "llamacpp/gemma4-e4b-it-qat:q4_0",
+      "tracks": [
+        "think_off",
+        "think_on"
+      ]
+    }
+  ],
+  "partial": false,
+  "schema": "qb.report/2",
+  "set": {
+    "hash": "8081ad7474a1428882631fe98234c85ef8f1a100718efc033960a0d4b8e22e1d",
+    "id": "set-v3"
+  },
+  "tracks": [
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 736,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.730969943293,
+              "ci_low": 0.665316288591,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 776,
+              "group": 1,
+              "mean": 0.698143115942,
+              "mean_all": 0.698143115942,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 736,
+              "n_all": 736,
+              "rank": 1,
+              "se": 0.0167486890626,
+              "sim_ci_high": 0.730969943293,
+              "sim_ci_low": 0.665316288591,
+              "truncated": 23,
+              "truncation_rate": 0.0296391752577
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 90,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.481002359418,
+              "ci_low": 0.284559682386,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.377777777778,
+              "mean_all": 0.377777777778,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 90,
+              "n_all": 90,
+              "rank": 1,
+              "se": 0.0511057431427,
+              "sim_ci_high": 0.481002359418,
+              "sim_ci_low": 0.284559682386,
+              "truncated": 23,
+              "truncation_rate": 0.176923076923
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.74358974359,
+                "mean_all": 0.74358974359,
+                "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+                "n": 130,
+                "n_all": 130
+              }
+            ]
+          },
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.737201050891,
+              "ci_low": 0.576603060107,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.661538461538,
+              "mean_all": 0.661538461538,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0415011886247,
+              "sim_ci_high": 0.737201050891,
+              "sim_ci_low": 0.576603060107,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.701721668523,
+              "ci_low": 0.537367177952,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.623076923077,
+              "mean_all": 0.623076923077,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0425035809356,
+              "sim_ci_high": 0.701721668523,
+              "sim_ci_low": 0.537367177952,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 75,
+                "mean": 0.74978602468,
+                "mean_all": 0.74978602468,
+                "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+                "n": 35,
+                "n_all": 35
+              }
+            ]
+          },
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.848770438197,
+              "ci_low": 0.695846616453,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.781818181818,
+              "mean_all": 0.781818181818,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0393791029489,
+              "sim_ci_high": 0.848770438197,
+              "sim_ci_low": 0.695846616453,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 86,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 36,
+                "mean": 0.627986091589,
+                "mean_all": 0.627986091589,
+                "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+                "n": 50,
+                "n_all": 50
+              }
+            ]
+          },
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.658372616411,
+              "ci_low": 0.452934569951,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 86,
+              "group": 1,
+              "mean": 0.558139534884,
+              "mean_all": 0.558139534884,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 86,
+              "n_all": 86,
+              "rank": 1,
+              "se": 0.0535506491919,
+              "sim_ci_high": 0.658372616411,
+              "sim_ci_low": 0.452934569951,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.968835481986,
+              "ci_low": 0.874442538118,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.936363636364,
+              "mean_all": 0.936363636364,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0232744059312,
+              "sim_ci_high": 0.968835481986,
+              "sim_ci_low": 0.874442538118,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 80,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.969847793405,
+              "ci_low": 0.925985539928,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 80,
+              "group": 1,
+              "mean": 0.947916666667,
+              "mean_all": 0.947916666667,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 80,
+              "n_all": 80,
+              "rank": 1,
+              "se": 0.0111895559874,
+              "sim_ci_high": 0.969847793405,
+              "sim_ci_low": 0.925985539928,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "latest": {
+          "ci_high": null,
+          "ci_low": null,
+          "conclusion": null,
+          "date": "2026-12-09",
+          "models": [],
+          "n": 0,
+          "p": null,
+          "rho": null,
+          "status": "too_few",
+          "version": "5.0.2"
+        },
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "rows": [
+          {
+            "latest": null,
+            "mean": 0.698143115942,
+            "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "reference": null
+          }
+        ],
+        "status": "computed",
+        "variant": "non_reasoning",
+        "version": "4.3.2"
+      },
+      "track": "think_off"
+    },
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 736,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.74613262848,
+              "ci_low": 0.681448893259,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 776,
+              "group": 1,
+              "mean": 0.71379076087,
+              "mean_all": 0.71379076087,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 736,
+              "n_all": 736,
+              "rank": 1,
+              "se": 0.0165012560768,
+              "sim_ci_high": 0.74613262848,
+              "sim_ci_low": 0.681448893259,
+              "truncated": 37,
+              "truncation_rate": 0.0476804123711
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 90,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.424331621672,
+              "ci_low": 0.234667711862,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.322222222222,
+              "mean_all": 0.322222222222,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 90,
+              "n_all": 90,
+              "rank": 1,
+              "se": 0.0492606516094,
+              "sim_ci_high": 0.424331621672,
+              "sim_ci_low": 0.234667711862,
+              "truncated": 33,
+              "truncation_rate": 0.253846153846
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.75,
+                "mean_all": 0.75,
+                "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+                "n": 130,
+                "n_all": 130
+              }
+            ]
+          },
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.744229683956,
+              "ci_low": 0.584517479947,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.669230769231,
+              "mean_all": 0.669230769231,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0412647126905,
+              "sim_ci_high": 0.744229683956,
+              "sim_ci_low": 0.584517479947,
+              "truncated": 1,
+              "truncation_rate": 0.00769230769231
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.723075551405,
+              "ci_low": 0.560842453784,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.646153846154,
+              "mean_all": 0.646153846154,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.041937595879,
+              "sim_ci_high": 0.723075551405,
+              "sim_ci_low": 0.560842453784,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 74,
+                "mean": 0.685071236097,
+                "mean_all": 0.685071236097,
+                "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+                "n": 36,
+                "n_all": 36
+              }
+            ]
+          },
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.908440780245,
+              "ci_low": 0.776722611089,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.854545454545,
+              "mean_all": 0.854545454545,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0336151373723,
+              "sim_ci_high": 0.908440780245,
+              "sim_ci_low": 0.776722611089,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 86,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 35,
+                "mean": 0.717778507334,
+                "mean_all": 0.717778507334,
+                "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+                "n": 51,
+                "n_all": 51
+              }
+            ]
+          },
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.690708767221,
+              "ci_low": 0.487382730958,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 86,
+              "group": 1,
+              "mean": 0.593023255814,
+              "mean_all": 0.593023255814,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 86,
+              "n_all": 86,
+              "rank": 1,
+              "se": 0.0529750570835,
+              "sim_ci_high": 0.690708767221,
+              "sim_ci_low": 0.487382730958,
+              "truncated": 1,
+              "truncation_rate": 0.0116279069767
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.974764172949,
+              "ci_low": 0.88608213924,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.945454545455,
+              "mean_all": 0.945454545455,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0216522616778,
+              "sim_ci_high": 0.974764172949,
+              "sim_ci_low": 0.88608213924,
+              "truncated": 2,
+              "truncation_rate": 0.0181818181818
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 80,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/gemma4-e4b-it-qat:q4_0",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.973706921114,
+              "ci_low": 0.935043078886,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 80,
+              "group": 1,
+              "mean": 0.954375,
+              "mean_all": 0.954375,
+              "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+              "n": 80,
+              "n_all": 80,
+              "rank": 1,
+              "se": 0.00986340630077,
+              "sim_ci_high": 0.973706921114,
+              "sim_ci_low": 0.935043078886,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "latest": {
+          "ci_high": null,
+          "ci_low": null,
+          "conclusion": null,
+          "date": "2026-12-09",
+          "models": [],
+          "n": 0,
+          "p": null,
+          "rho": null,
+          "status": "too_few",
+          "version": "5.0.2"
+        },
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "rows": [
+          {
+            "latest": null,
+            "mean": 0.71379076087,
+            "model": "llamacpp/gemma4-e4b-it-qat:q4_0",
+            "reference": null
+          }
+        ],
+        "status": "computed",
+        "variant": "reasoning",
+        "version": "4.3.2"
+      },
+      "track": "think_on"
+    }
+  ]
+}
