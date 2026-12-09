@@ -8,7 +8,7 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 - `benchmarks/quality/` n'est écrit que par `build-set`, `report` et `export-release` ; seules `references/aa-<date>.json` s'éditent à la main.
 - Sens des imports (spine, « Sens des dépendances ») : `generation/` n'importe ni `grading/`, ni `judge/`, ni `stats/`, ni `report/` ; `stats/` n'importe rien du paquet ; `llamacpp/` et `ollama/` n'importent que `common/`.
 - Seuls `ollama/client.py` et `llamacpp/client.py` construisent des requêtes de modèle (AD-9, AD-19) ; hôte `localhost` ou `127.0.0.1` seulement.
-- Un seul écrivain par fichier (AD-2) ; JSON canonique et empreintes (AD-4) ; un champ de schéma changé incrémente `qb.<type>/<n>`.
+- Un seul écrivain par fichier (AD-2) ; JSON canonique et empreintes (AD-4) ; un champ requis ajouté, ou un champ dont le sens ou le type change, incrémente `qb.<type>/<n>` ; un champ facultatif ajouté ne l'incrémente pas (les anciens lecteurs l'ignorent).
 - Erreur du banc ≠ échec du modèle : aucun `except` ne convertit l'un en l'autre.
 - `disable_telemetry()` en tête de la CLI et avant tout import de `huggingface_hub`.
 - Tests sans Ollama, sans `llama-server`, sans GPU ni réseau : `tests/ollama_fake.py`, `tests/llamacpp_fake.py`, processus injectés.
