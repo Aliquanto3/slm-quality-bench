@@ -194,3 +194,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 20:52 · 4.1 · décision · jugement opus de la calibration, plafond relevé de 4 à 10 $ (estimation prudente 8,37 $), dépensé 1,91 $ · 9ed4640
 - 2026-12-09 20:52 · 4.1 · PR · #72 ouverte (écart global +0,6 pt [−0,5 ; +1,8]) · 6460248
 - 2026-12-09 20:52 · 5.2 · contrôle · Nanbeige : réflexion séparée, sans balise ; 27 tronquées sur 53 (RAG) ; projection 5,1 h, Gemma 26B 12,2 h · 9ed4640
+- 2026-12-09 21:02 · 4.1 · fusion · #72 fusionnée (CI verte) · 2f4ca90
+- 2026-12-09 21:02 · 5.2 · PR · #73 ouverte, rapport partiel G9v3 (juge 0,86 $) · 2f4ca90
