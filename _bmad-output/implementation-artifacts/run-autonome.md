@@ -183,3 +183,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 14:59 · 3.6 · dev · fini, 371 tests ciblés verts ; écart de calibration dans slm_quality_bench/calibration_gap.yaml (gap: null) · af4d984
 - 2026-12-09 14:59 · 3.6 · second-avis · 1 high (schéma qb.results/1 publié sans backend ni backend_version : exports invalides), 3 medium (‡ absent de plusieurs tableaux, qb.report/2 élargi sans incrément, backend_version omis si inconnu) · af4d984
 - 2026-12-09 14:59 · 3.6 · review · lancé (Opus, avec la liste du second avis) · —
+- 2026-12-09 15:07 · 3.6 · review · passe 1 : 2 Important corrigés (‡ sur toutes les mentions de modèle, isort), high du second avis rejeté (champs déjà dans le schéma depuis 3.1), qb.report/2 sans incrément (champ facultatif, usage du dépôt) ; passe 2 lancée · 35fde3b
+- 2026-12-09 15:07 · 3.6 · PR · #70 ouverte · 35fde3b
