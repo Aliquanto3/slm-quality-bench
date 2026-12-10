@@ -241,3 +241,6 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 10:38 · 5.4 · génération · lancer-5.4.ps1 détaché : attend la fin de lancer-5.3 (Olala puis Bonsai), fast-forward de main, precheck puis generate de admission-llamacpp-ovh-raisonnement-20261210 · a695680
 - 2026-12-10 10:54 · 5.3 · contrôle · Olala 268/800, fin estimée 15:15 (~5,8 h, ralentie) ; llama-server 12 Gio de RAM, RAM libre 3,6 Gio : cache de prompts en RAM de llama-server activé par défaut (8 192 Mio, --cache-ram), inutile (cache_prompt false) ; ma boucle d'attente tuée par manque de mémoire (Claude Code) · —
 - 2026-12-10 10:54 · 5.5 · dev · lancé (fix/llamacpp-cache-ram : --cache-ram 0 dans les arguments fixes du client, generation_hash inchangés) ; à fusionner et tirer sur le checkout principal AVANT la fin d'Olala pour que Bonsai en profite (risque accepté : reprise d'Olala bloquée si interrompue après) · —
+- 2026-12-10 11:07 · 5.5 · second-avis · aucun high (harness_hash connu) · 58ccfbd
+- 2026-12-10 11:07 · 5.5 · review · aucun Important (Sonnet, story mécanique) ; 2 Nit corrigés · f4abe79
+- 2026-12-10 11:07 · 5.5 · fusion · #77 MERGED (CI verte) ; checkout principal avancé en fast-forward pendant Olala (risque accepté) : Bonsai partira avec --cache-ram 0 · 545d255
