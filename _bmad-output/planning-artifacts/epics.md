@@ -299,6 +299,25 @@ Une campagne, aux réglages de `minicpm5-20261205`, avec les candidats Ollama re
 Même recette, avec `backend: llamacpp` et une campagne par fork. Modèles : Olala (fork OVHcloud), Inkling 2 Mini (amont avec la PR #32704), Bonsai 2 (fork PrismML).
 - Given chaque modèle, When le rapport est produit, Then ses résultats portent ‡, et son verdict `office_use` est écrit.
 
+#### Revue (story 5.3)
+
+##### Passe 1 (2026-12-10, SHA revu 50f4743, CI absente : la CI ne tourne que sur PR vers `main`, PR non ouverte ; contrôles et tests ciblés en local)
+- Périmètre : deux fichiers de campagne, registre d'Olala et tests, sans lancement. Écart à la spec assumé : Bonsai 2 sous l'amont b13097 et non le fork PrismML (tenseurs `q2_0` lus par b13097, essai du 2026-12-10). Critère d'acceptation (‡, `office_use`) : après la génération, hors de ce diff.
+- Nit, medium (second avis 1) : Bonsai en think_on au décodage glouton, déconseillé par la fiche. Température 0 = règle du banc (AD), pas un choix de la story. Reporté : commentaire de campagne et entrée de `docs/deferred-work.md` (avec `presence_penalty` et la traduction de `think` en `reasoning_effort`, signalées « remontées » sans trace écrite).
+- Nit, low (second avis 2) : commentaire du sha256 du 9B périmé. Corrigé : le hash local du 9B complet est celui publié.
+- Nit, low (second avis 3) : gabarit d'Inkling non vérifié sur le fichier local. Reporté au point 2 de « À vérifier » de `docs/LANCER-LLAMACPP.md` ; le préflight refuse `think: null` s'il lit `enable_thinking` : arrêt au precheck, pas silencieux. Gabarits locaux vérifiés en revue : les trois Bonsai lisent `enable_thinking` et pas `reasoning_effort` (l'option commune est sans effet sur eux), Olala lit `reasoning_effort` et pas `enable_thinking`.
+- Nit, low (second avis 4) : `_version_from` ne compare que le premier segment. Rejeté : `build_info` du fork = `b10-7c8d1e7d9` (relevé le 2026-12-10), la version attendue `ovh-b10` passe. Fait consigné dans la campagne OVH et le guide.
+- Sans défaut (second avis 5 et 6) : `--chat-template-kwargs` hors des options réservées, fusionné par llama-server avec `chat_template_kwargs` de chaque requête ; sha256 d'Olala, du 4B et du 9B conformes.
+- Nit, low (second avis 7) : les tests recopient les valeurs du YAML. Rejeté : valeurs écrites en dur, comme le veut `REVIEW.md` § 5 ; ils gardent la campagne contre une modification non voulue.
+- Nit, low (second avis 8) : échantillonnage d'Inkling repris des Bonsai. Rejeté : sans effet à la température 0 (choix glouton), dit dans la campagne.
+- Nit, low (second avis 9) : cohérence registre et `/props` non testée pour Olala et Inkling. Rejeté : le préflight compare au lancement ; un test ne peut pas lire `/props` sans serveur.
+- Nit, low (second avis 10) : chemins absolus `C:\Users\Utilisateur\…` dans un dépôt public. Rejeté : `config.py` exige un chemin absolu, précédent de `calib-llamacpp-20261209`, nom de compte Windows générique.
+- Second avis 11 : `.venv` du worktree ignoré par git, rien à commiter.
+- Nit, low (revue) : `extra_args` et `ngl` entrent dans `generation_hash` ; ajouter `--n-cpu-moe` pour Inkling après le début des Bonsai bloquerait la reprise (AD-12). Corrigé (commentaire de campagne, point 2 du guide) : trancher Inkling avant le lancement. Décision à Anaël : options d'Inkling dans la même campagne, ou campagne à part.
+- Avis, `num_ctx_max` 32 768 pour Olala : gardé. La règle ≥ 1 Gio libre tient (1 040 Mio à 32 768) ; llama.cpp réserve cache KV et tampon de calcul au chargement, donc la mesure au repos est proche de la pointe ; l'avertissement `common_fit_params` est l'estimation de llama.cpp qui renonce à ajuster `-ngl` imposé, pas un débordement (37/37 couches sur le GPU) ; 32 768 est le contexte publié du modèle, et seules les questions longues prennent ce palier. Marge de 16 Mio seulement : VRAM à vide à vérifier au lancement (guide, point 3) ; si un débordement apparaît (préremplissage sous le seuil à la chauffe), passer à 16 384, avec une nouvelle campagne.
+- Essais de chargement du 2026-12-10 (Bonsai 4B et 9B, Olala aux trois paliers) ajoutés au guide, points 1 et 3 de « À vérifier » cochés. Une réponse du 4B et du 9B reste à regarder (charabia possible sans erreur, format Q2_0).
+- Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; registre et familles alignés ; pas de code modifié.
+
 ## Epic 6 — Publication v0.6.0 (chantier E)
 
 ### 6.1 Release v0.6.0 et page publique (mixte)

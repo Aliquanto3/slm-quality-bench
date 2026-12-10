@@ -48,14 +48,29 @@ Aucun contenu de réponse n'est consigné.
     Réserve : au palier 16 384 (et au premier essai), le journal avertit `common_fit_params: failed to fit params to free device memory` : l'estimation de llama.cpp dépasse la mémoire libre moins sa marge, alors que la mesure au repos laisse 1725 MiB. Le pic pendant une génération n'est pas mesuré ; le relever avec `status` à la première campagne. Serveurs arrêtés par PID après chaque palier (VRAM revenue à 4 MiB).
 - Olala sous l'amont b13097 : non essayé (OVHcloud indique que le fork est requis).
 
+## Essais de chargement (2026-12-10, revue de la story 5.3)
+
+Aucun contenu de réponse n'est consigné ; aucune requête de chat. Arguments d'AD-19 plus ceux des campagnes : `llama-server -m <gguf> -c <palier> -ngl 99 --parallel 1 --jinja --reasoning-format deepseek --host 127.0.0.1 --port <port> -lv 4`, un palier à la fois, serveur arrêté après chaque palier. VRAM utilisée avant chargement : 2 MiB sur 8192 (`nvidia-smi`). Journaux hors dépôt (`data/quality_bench/review/essais-5.3/`).
+
+| Modèle, build | `build_info` (`/props`) | Couches GPU | Types des poids | VRAM utilisée 8 192 / 16 384 / 32 768 | Libre à 32 768 | Gabarit |
+|---|---|---|---|---|---|---|
+| Bonsai 2 4B Q2_0, amont b13097 | `b13097-99cb21352` | 33/33 | `q2_0` (201 tenseurs) et `f32` | 1634 / 1898 / 2426 MiB | 5766 MiB | lit `enable_thinking`, pas `reasoning_effort` |
+| Bonsai 2 9B Q2_0, amont b13097 | `b13097-99cb21352` | 33/33 | `q2_0` (202 tenseurs) et `f32` | 2738 / 3002 / 3530 MiB | 4662 MiB | lit `enable_thinking`, pas `reasoning_effort` |
+| Olala v1.0 mini 7A1B Q5_K_M, fork OVHcloud b10 | `b10-7c8d1e7d9` | 37/37 | `q5_K`, `q6_K`, `q8_0`, `bf16`, `f32` | 6120 / 6464 / 7152 MiB | 1040 MiB | lit `reasoning_effort`, pas `enable_thinking` |
+
+- `--version` : amont `1.1.1-dev (build 13097, commit 99cb21352)` ; fork OVHcloud `0.5.0-dev (build 10, commit 7c8d1e7d9)`. Le client compare le premier segment de `build_info` au build de la campagne : versions servies `mainline-b13097` et `ovh-b10`, comme attendu.
+- Bonsai 2 : les tenseurs sont du type `q2_0` (pas PQ2_0, type 142, trouvé le 2026-10-29 par Ollama) ; le fork PrismML n'est pas requis pour ces fichiers. Une réponse sensée n'a été vérifiée que pour le 2B (2026-12-09) : pour le 4B et le 9B, la regarder sur les premières lignes de la campagne (le format Q2_0 sans runtime de Hadamard donnerait du charabia sans erreur).
+- Olala : `common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort` aux paliers 16 384 et 32 768. C'est l'estimation de llama.cpp (avec sa propre marge) qui renonce à ajuster `-ngl` fixé par le banc, pas un débordement mesuré : les 37 couches sont sur le GPU. À 32 768, la règle ≥ 1 Gio libre tient de 16 MiB (1040 MiB libres). Le cache KV et le tampon de calcul sont réservés au chargement par llama.cpp, la mesure au repos est donc proche de la pointe ; un autre programme qui prend de la VRAM au lancement suffit à passer sous la règle.
+- Inkling 2 Mini : non essayé (téléchargement en cours).
+
 ## État de la PR #32704 (Inkling 2 Mini)
 
 `ggml-org/llama.cpp#32704` (https://github.com/ggml-org/llama.cpp/pull/32704) est fusionnée (2026-11-21, commit de fusion `690b87d88151`) ; b13097 (2026-12-09, commit `99cb21352`) en descend : https://github.com/ggml-org/llama.cpp/compare/690b87d88151...b13097 rend `ahead`, 486 commits d'avance, 0 de retard (relu le 2026-12-09). Aucune compilation à part : Inkling se charge avec l'amont b13097. Son GGUF n'a pas été téléchargé ici.
 
 ## À vérifier avant chaque campagne
 
-1. Charger sous b13097 `/health` ok, `/props`, couches GPU et VRAM pour Bonsai 2 4B et 9B (non essayés).
-2. Charger Inkling 2 Mini en IQ4_NL sous b13097 (non essayé) ; vérifier la VRAM avec le contexte de la campagne.
-3. Refaire l'essai Olala si le fork ou le contexte (`-c`) change ; relever `--version` de chaque build et le consigner dans le manifeste de campagne (`backend_version`, story 3.6).
+1. [x] Charger sous b13097 `/health` ok, `/props`, couches GPU et VRAM pour Bonsai 2 4B et 9B : fait le 2026-12-10 (section ci-dessus). Reste à regarder une réponse du 4B et du 9B sur les premières lignes.
+2. Charger Inkling 2 Mini en IQ4_NL sous b13097 (non essayé) ; vérifier la VRAM avec le contexte de la campagne, que le gabarit ne lit pas `enable_thinking` (sinon le préflight refuse `think: null`) et le sha256 du fichier local. Décider les options (`--n-cpu-moe`…) avant de lancer `admission-llamacpp-amont-20261210` : `extra_args` entre dans `generation_hash`, le changer ensuite bloque la reprise.
+3. [x] Refaire l'essai Olala si le fork ou le contexte (`-c`) change ; relever `--version` de chaque build et le consigner dans le manifeste de campagne (`backend_version`, story 3.6) : fait le 2026-12-10 aux paliers 8 192, 16 384 et 32 768 (section ci-dessus). Au lancement, VRAM utilisée à vide de quelques MiB seulement : sinon le palier 32 768 passe sous 1 Gio libre.
 4. Un seul serveur à la fois, aucun téléchargement pendant la campagne.
 5. Fixer l'échantillonnage dans `generation.llamacpp.sampling` (AD-19) : les défauts de `llama-server` diffèrent de ceux d'Ollama.

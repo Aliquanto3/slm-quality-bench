@@ -356,3 +356,12 @@ Même débit ; llama.cpp prend environ 1,1 Gio de VRAM de moins et finit 6 % plu
 - source_spec: `_bmad-output/planning-artifacts/epics.md` (story 4.1)
   summary: Refaire la calibration pour le fork OVHcloud (5.3) si ses résultats doivent être comparés finement aux scores Ollama : l'écart ci-dessus vaut pour llama.cpp mainline b13097 et un modèle Gemma 4.
   evidence: Une seule paire moteur-modèle mesurée ; le rendu du gabarit et l'analyse de la réflexion dépendent du modèle et du build.
+
+## Campagnes d'admission llama.cpp (story 5.3, 2026-12-10)
+
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.3)
+  summary: Bonsai 2 en think_on au décodage glouton. La fiche Bonsai déconseille la température 0 avec réflexion (boucles) et demande au moins 8 192 jetons de sortie ; le banc garde temperature 0 et les plafonds de 4 096 pour tous les modèles (comparabilité). À relire au rapport : part de réponses tronquées au plafond en think_on.
+  evidence: `slm_quality_bench/campaigns/admission-llamacpp-amont-20261210.yaml` (en-tête, ÉCHANTILLONNAGE).
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.3)
+  summary: Clés absentes de `generation.llamacpp.sampling` : `presence_penalty` (fiche Bonsai : 1,0 en réflexion, 1,5 sans), non appliquée. Et `think` ne se traduit pas en `reasoning_effort` (Olala, Inkling) : leurs campagnes ne mesurent que la piste think_off, réflexion coupée ou minimale par `--chat-template-kwargs`. Les deux demanderaient un changement de `config.py` et du client (AD-19).
+  evidence: en-têtes de `admission-llamacpp-amont-20261210.yaml` et `admission-llamacpp-ovh-20261210.yaml`.

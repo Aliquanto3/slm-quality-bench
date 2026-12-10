@@ -4,11 +4,11 @@
 # qui exige le fork OVHcloud, est dans admission-llamacpp-ovh-20261210. Mêmes jeu, plafonds, paliers
 # et grading que nouveaux-slm-ollama-20261209b (K = 1, juge opus). Lancement comme calib-llamacpp.
 # POIDS (sha256, relevé le 2026-12-10) :
-#  - Bonsai 2B et 4B : calculés sur les fichiers locaux, identiques à l'oid LFS de Hugging Face.
-#  - Bonsai 9B (2,56 Go) et Inkling (17,6 Go) : téléchargement en cours à la rédaction. Valeur =
-#    oid LFS publié par Hugging Face (API tree/main de prism-ml/Ternary-Bonsai-2-9B-gguf et de
-#    ggml-org/Inkling-2-Mini-GGUF). A RECONTRÔLER sur le fichier local avant le lancement
-#    (certutil -hashfile <fichier> SHA256) : le chargement refuse un écart.
+#  - Bonsai 2B, 4B et 9B : calculés sur les fichiers locaux, identiques à l'oid LFS de Hugging Face
+#    (9B, 2,56 Go : recalculé après la fin du téléchargement, revue de 5.3).
+#  - Inkling (17,6 Go) : téléchargement en cours à la revue. Valeur = oid LFS publié par Hugging
+#    Face (API tree/main de ggml-org/Inkling-2-Mini-GGUF). A RECONTRÔLER sur le fichier local avant
+#    le lancement (certutil -hashfile <fichier> SHA256) : le chargement refuse un écart.
 # ÉCHANTILLONNAGE (AD-19 : explicite ; un seul bloc pour toute la campagne). Bonsai 2 (base Qwen3.5) :
 # en-tête GGUF des fichiers 2B et 4B (general.sampling.*, lu le 2026-12-10) : temp 1.0, top_k 20,
 # top_p 0.95, min_p 0.0, penalty_repeat 1.0 ; fiche (README, « Generation Parameters ») : mêmes valeurs
@@ -22,7 +22,9 @@
 # temperature 0 (llamacpp/client.py) : à ce régime le choix est glouton, top_k, top_p et min_p ne
 # changent pas le jeton retenu, donc partager un bloc n'influe pas sur Inkling. Réserve de la
 # fiche Bonsai : « éviter le décodage glouton avec la réflexion » (boucles) et au moins 8192 jetons
-# de sortie en réflexion ; les plafonds de 4096 sont ceux de la campagne (comparabilité).
+# de sortie en réflexion ; les plafonds de 4096 sont ceux de la campagne (comparabilité). La
+# température 0 est la règle du banc pour tous les modèles, pas un choix de cette campagne : risque
+# de boucles en think_on noté dans docs/deferred-work.md (section de la story 5.3).
 # RÉFLEXION.
 #  - Bonsai 2 : le gabarit du GGUF (7756 caractères, identique en 2B et 4B) lit enable_thinking
 #    (`enable_thinking is false` : bloc <think> vide ; sinon réflexion, comportement par défaut). Les
@@ -39,7 +41,9 @@
 # MÉMOIRE (à vérifier avant le lancement, docs/LANCER-LLAMACPP.md « À vérifier ») : `ngl` 99 est
 # commun aux quatre modèles ; Inkling (17,6 Go, MoE) dépasse les 8 Go de VRAM de la tour : essai de
 # chargement à faire (ajout éventuel de --n-cpu-moe dans extra_args, sans effet sur Bonsai qui est
-# dense) avant de lancer ; la règle ≥ 1 Gio libre vaut aussi.
+# dense) avant de lancer ; la règle ≥ 1 Gio libre vaut aussi. extra_args et ngl entrent dans
+# generation_hash : les changer après le début de la génération des Bonsai bloque la reprise
+# (AD-12). Trancher Inkling (options, ou campagne à part) AVANT le lancement.
 set: set-v3
 generation:
   backend: llamacpp
@@ -71,7 +75,6 @@ generation:
       num_ctx_max: 32768
       gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\bonsai2\\Ternary-Bonsai-2-4B-Q2_0.gguf"
       gguf_sha256: "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4"
-    # sha256 publié par Hugging Face (téléchargement en cours) : à recontrôler sur le fichier local.
     - tag: "llamacpp/ternary-bonsai-2-9b:q2_0"
       family: bonsai2
       tracks: [think_off, think_on]

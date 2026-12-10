@@ -6,9 +6,10 @@
 # Avant le lancement (docs/LANCER-LA-CAMPAGNE.md) : `precheck --campaign admission-llamacpp-ovh-20261210`
 # dans un terminal à part, `generate` détaché, `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"`.
 # VERSION ATTENDUE : "ovh-b10" (fork ovh, build b10). `llama-server --version` du fork :
-# « version: 0.5.0-dev (build 10, commit 7c8d1e7d9) » ; /props build_info devrait donc valoir
-# b10-7c8d1e7d9 (même forme que b13097-99cb21352 de l'amont) : à confirmer par le precheck (un écart
-# arrête le serveur, BackendVersionChangedError).
+# « version: 0.5.0-dev (build 10, commit 7c8d1e7d9) » ; /props build_info relevé le 2026-12-10
+# (essai de chargement de la revue de 5.3) : b10-7c8d1e7d9, même forme que b13097-99cb21352 de
+# l'amont. Le client compare le premier segment (b10) au build attendu : la version vaut ovh-b10.
+# Un écart arrête le serveur (BackendVersionChangedError).
 # POIDS : Olala-v1.0-mini-7A1B-q5_k_m.gguf (5,99 Go, OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF). sha256
 # calculé sur le fichier local le 2026-12-10 et identique à l'oid LFS publié par Hugging Face
 # (API tree/main, même date) : ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860.
