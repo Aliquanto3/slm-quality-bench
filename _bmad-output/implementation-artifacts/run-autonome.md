@@ -215,3 +215,7 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 08:53 · 5.3 · décision · Anaël : génération dès que prête ; applications ouvertes tout le long, nuit comprise (bureautique simulée, p. ex. agents de code en run autonome) ; préparation tout de suite · —
 - 2026-12-10 08:57 · 5.3 · reprise · Bonsai 2 4B complet ; 9B figé à 11 Mo (processus orphelin) tué et relancé avec Inkling en processus détaché (journal data/quality_bench/logs/telechargements-5.3.log) ; ancien status --watch de 20261209b arrêté · —
 - 2026-12-10 08:57 · 5.3 · dev · lancé (Sonnet, bench/admission-llamacpp-20261210 : admission-llamacpp-ovh-20261210 et admission-llamacpp-amont-20261210) · —
+- 2026-12-10 09:07 · 5.3 · téléchargement · Bonsai 2 9B fini 09:01 ; second téléchargement Inkling concurrent (reste de la session précédente) tué, un seul en cours · —
+- 2026-12-10 09:07 · 5.3 · essais de chargement · b13097 : Bonsai 4B et 9B 33/33 couches GPU, VRAM 2,4 et 3,5 Gio à 32K, enable_thinking ; fork OVH : Olala 37/37, VRAM 7 152/8 192 Mio à 32K (1 040 Mio libres, limite), build_info b10-7c8d1e7d9, gabarit reasoning_effort ; résultats sous data/quality_bench/review/essais-5.3/ · —
+- 2026-12-10 09:07 · 5.3 · dev · fini : deux YAML, Olala et Inkling en think_off seule (reasoning_effort fixé par --chat-template-kwargs), 3 questions pour Anaël · 50f4743
+- 2026-12-10 09:07 · 5.3 · second-avis · lancé · 50f4743
