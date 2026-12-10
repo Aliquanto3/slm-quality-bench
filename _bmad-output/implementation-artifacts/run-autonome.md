@@ -227,3 +227,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 09:28 · 5.3 · génération · lancer-5.3.ps1 détaché (precheck puis generate, ovh puis amont, QUALITY_BENCH_MACHINE=tour-rtx3050) ; precheck Olala OK, 37/37 GPU, 28,6 tok/s, 29,6 h projetées au plafond (avertissement) : à juger sur status · 7abe0cc
 - 2026-12-10 09:28 · 6.1 · note · calib-llamacpp-20261209 et nouveaux-slm-ollama-20261209b portent le nom d'hôte (machine) : relabel-machine avant export-release · —
 - 2026-12-10 09:49 · 5.3 · contrôle · Olala 112/800 en 20 min, 4 tronquées, 0 % d'échecs, fin estimée 11:16 (~2 h réelles, sous 20 h) ; amont (Bonsai) s'enchaîne ensuite par lancer-5.3.ps1 · 7abe0cc
+- 2026-12-10 09:55 · 5.3 · décision · Anaël : Inkling 2 Mini retiré (trop juste en VRAM) ; Olala à séparer en 4 modèles, un par niveau de raisonnement (disabled, low, medium, high) ; recommandation pour Bonsai 2 demandée · —
