@@ -364,6 +364,15 @@ Constat (2026-12-10, `admission-llamacpp-ovh-20261210`) : `llama-server` (amont 
 - Given `extra_args` contenant `--cache-ram` ou `-cram`, When la configuration est résolue, Then `ConfigError`.
 - Given les campagnes llama.cpp existantes, When elles sont chargées, Then `generation_hash` est inchangé.
 
+#### Revue (story 5.5)
+
+Passe 1 (2026-12-10, SHA revu 58ccfbd, CI absente : relecture locale, 149 tests ciblés verts).
+- Nit, low, second avis : ligne de 140 caractères dans `tests/test_backend_contract.py` ; corrigé (`black`).
+- Nit, low, second avis : `docs/LANCER-LLAMACPP.md` décrivait une commande non lancée pour les essais du 2026-12-10 ; corrigé (commande réellement lancée, argument signalé pour la suite).
+- Medium, second avis : `harness_hash` change, reprise d'une génération en cours bloquée ; rejeté, connu et accepté (journal du run, campagne Olala démarrée sur 7abe0cc).
+- Low, second avis : aucun test n'épingle le `generation_hash` ; rejeté, `test_existing_llamacpp_campaigns_keep_their_generation_hash` existe et passe sans changement de constantes.
+- Aucun constat Important.
+
 ## Epic 6 — Publication v0.6.0 (chantier E)
 
 ### 6.1 Release v0.6.0 et page publique (mixte)

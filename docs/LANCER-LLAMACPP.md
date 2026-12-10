@@ -50,7 +50,7 @@ Aucun contenu de réponse n'est consigné.
 
 ## Essais de chargement (2026-12-10, revue de la story 5.3)
 
-Aucun contenu de réponse n'est consigné ; aucune requête de chat. Arguments d'AD-19 plus ceux des campagnes : `llama-server -m <gguf> -c <palier> -ngl 99 --parallel 1 --jinja --reasoning-format deepseek --cache-ram 0 --host 127.0.0.1 --port <port> -lv 4`, un palier à la fois, serveur arrêté après chaque palier. VRAM utilisée avant chargement : 2 MiB sur 8192 (`nvidia-smi`). Journaux hors dépôt (`data/quality_bench/review/essais-5.3/`).
+Aucun contenu de réponse n'est consigné ; aucune requête de chat. Arguments d'AD-19 plus ceux des campagnes : `llama-server -m <gguf> -c <palier> -ngl 99 --parallel 1 --jinja --reasoning-format deepseek --host 127.0.0.1 --port <port> -lv 4` (lancés sans `--cache-ram 0`, ajouté ensuite par la story 5.5 : les lancements du banc et les essais futurs l'incluent, après `--reasoning-format deepseek`), un palier à la fois, serveur arrêté après chaque palier. VRAM utilisée avant chargement : 2 MiB sur 8192 (`nvidia-smi`). Journaux hors dépôt (`data/quality_bench/review/essais-5.3/`).
 
 | Modèle, build | `build_info` (`/props`) | Couches GPU | Types des poids | VRAM utilisée 8 192 / 16 384 / 32 768 | Libre à 32 768 | Gabarit |
 |---|---|---|---|---|---|---|
