@@ -1,0 +1,97 @@
+# Campagne admission-llamacpp-amont-20261210 (story 5.3, amont b13097) : admission de Ternary Bonsai 2
+# (2B, 4B, 9B, Q2_0) puis d'Inkling 2 Mini (IQ4_NL, en dernier : 17,6 Go, le plus lourd) sous
+# llama-server amont b13097 (docs/LANCER-LLAMACPP.md ; version attendue « mainline-b13097 »). Olala,
+# qui exige le fork OVHcloud, est dans admission-llamacpp-ovh-20261210. Mêmes jeu, plafonds, paliers
+# et grading que nouveaux-slm-ollama-20261209b (K = 1, juge opus). Lancement comme calib-llamacpp.
+# POIDS (sha256, relevé le 2026-12-10) :
+#  - Bonsai 2B et 4B : calculés sur les fichiers locaux, identiques à l'oid LFS de Hugging Face.
+#  - Bonsai 9B (2,56 Go) et Inkling (17,6 Go) : téléchargement en cours à la rédaction. Valeur =
+#    oid LFS publié par Hugging Face (API tree/main de prism-ml/Ternary-Bonsai-2-9B-gguf et de
+#    ggml-org/Inkling-2-Mini-GGUF). A RECONTRÔLER sur le fichier local avant le lancement
+#    (certutil -hashfile <fichier> SHA256) : le chargement refuse un écart.
+# ÉCHANTILLONNAGE (AD-19 : explicite ; un seul bloc pour toute la campagne). Bonsai 2 (base Qwen3.5) :
+# en-tête GGUF des fichiers 2B et 4B (general.sampling.*, lu le 2026-12-10) : temp 1.0, top_k 20,
+# top_p 0.95, min_p 0.0, penalty_repeat 1.0 ; fiche (README, « Generation Parameters ») : mêmes valeurs
+# en mode réflexion, top_p 0.8 hors réflexion, fenêtre des pénalités 64 jetons (défaut de llama.cpp),
+# et presence_penalty 1.0 (1.5 hors réflexion), que `sampling` ne sait pas exprimer (clés permises :
+# top_k, top_p, min_p, repeat_penalty, repeat_last_n) : non appliquée, question remontée avec la
+# story. Valeurs retenues : celles du GGUF Bonsai (trois modèles sur quatre), repeat_last_n 64 =
+# défaut de llama-server (`--help` b13097, 2026-12-10). Inkling 2 Mini : generation_config.json du
+# dépôt thinkingmachines/Inkling-2-Mini ne publie que temperature 1.0 (do_sample) ; pour le reste
+# ses défauts seraient ceux de llama-server (top_k 40, top_p 0.95, min_p 0.05). Le banc fixe
+# temperature 0 (llamacpp/client.py) : à ce régime le choix est glouton, top_k, top_p et min_p ne
+# changent pas le jeton retenu, donc partager un bloc n'influe pas sur Inkling. Réserve de la
+# fiche Bonsai : « éviter le décodage glouton avec la réflexion » (boucles) et au moins 8192 jetons
+# de sortie en réflexion ; les plafonds de 4096 sont ceux de la campagne (comparabilité).
+# RÉFLEXION.
+#  - Bonsai 2 : le gabarit du GGUF (7756 caractères, identique en 2B et 4B) lit enable_thinking
+#    (`enable_thinking is false` : bloc <think> vide ; sinon réflexion, comportement par défaut). Les
+#    deux pistes : think_off false, think_on true, comme le client le transmet par requête.
+#  - Inkling 2 Mini : le gabarit du dépôt (chat_template.jinja) ne lit PAS enable_thinking mais
+#    `reasoning_effort` (none, minimal, low, medium, high, xhigh, max ou nombre 0,0 à 0,99 ; 0,9
+#    « high » par défaut). Registre : capabilities [chat, tools], donc think null (préflight) et
+#    piste think_off seule ; le raisonnement est ramené à `none` (0.0) pour toute la campagne par
+#    `--chat-template-kwargs` {"reasoning_effort":"none"}. La fiche précise que le minimum ne coupe pas
+#    entièrement le raisonnement : think_off = effort minimal, pas absence de réflexion. Les gabarits
+#    Bonsai ignorent la clé reasoning_effort (variable non lue) : l'option commune est sans effet sur eux.
+# CONTEXTE : num_ctx_max = min(contexte du modèle, 32768) = 32768 (Bonsai 262144 ; Inkling : jusqu'à
+# 1M annoncé).
+# MÉMOIRE (à vérifier avant le lancement, docs/LANCER-LLAMACPP.md « À vérifier ») : `ngl` 99 est
+# commun aux quatre modèles ; Inkling (17,6 Go, MoE) dépasse les 8 Go de VRAM de la tour : essai de
+# chargement à faire (ajout éventuel de --n-cpu-moe dans extra_args, sans effet sur Bonsai qui est
+# dense) avant de lancer ; la règle ≥ 1 Gio libre vaut aussi.
+set: set-v3
+generation:
+  backend: llamacpp
+  llamacpp:
+    binary: "C:\\tools\\llama-b13097\\llama-server.exe"
+    fork: mainline
+    build: b13097
+    ngl: 99
+    wait_s: 900
+    extra_args: ["-lv", "4", "--chat-template-kwargs", "{\"reasoning_effort\":\"none\"}"]
+    sampling: {top_k: 20, top_p: 0.95, min_p: 0.0, repeat_penalty: 1.0, repeat_last_n: 64}
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  models:
+    - tag: "llamacpp/ternary-bonsai-2-2b:q2_0"
+      family: bonsai2
+      tracks: [think_off, think_on]
+      think_off: false
+      think_on: true
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\bonsai2\\Ternary-Bonsai-2-2B-Q2_0.gguf"
+      gguf_sha256: "c2893fa6f951daee8b7263d5f49b455e57989ef56417a22125b03566dc560650"
+    - tag: "llamacpp/ternary-bonsai-2-4b:q2_0"
+      family: bonsai2
+      tracks: [think_off, think_on]
+      think_off: false
+      think_on: true
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\bonsai2\\Ternary-Bonsai-2-4B-Q2_0.gguf"
+      gguf_sha256: "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4"
+    # sha256 publié par Hugging Face (téléchargement en cours) : à recontrôler sur le fichier local.
+    - tag: "llamacpp/ternary-bonsai-2-9b:q2_0"
+      family: bonsai2
+      tracks: [think_off, think_on]
+      think_off: false
+      think_on: true
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\bonsai2\\Ternary-Bonsai-2-9B-Q2_0.gguf"
+      gguf_sha256: "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d"
+    # sha256 publié par Hugging Face (téléchargement en cours) : à recontrôler sur le fichier local.
+    - tag: "llamacpp/inkling-2-mini:iq4_nl"
+      family: inkling
+      tracks: [think_off]
+      think_off: null
+      think_on: null
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\inkling\\Inkling-2-Mini-IQ4_NL.gguf"
+      gguf_sha256: "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4"
+grading:
+  judge: opus
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom, la règle de
+# mémoire à vide continue de s'appliquer.
+gpu_check:
+  allowed_processes: [Overwolf.exe]

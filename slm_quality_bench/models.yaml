@@ -569,8 +569,9 @@ models:
     params_total_b: 6.8
     params_active_b: 1.0
     context_length: 32768
-    capabilities: [chat, tools, thinking]
+    capabilities: [chat, tools]
     sources:
+      - {ref: "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF", date: "2026-12-10", note: "story 5.3 ; « thinking » retiré : le gabarit (Olala-v1.0-mini-7A1B-chat-template.jinja et tokenizer.chat_template du GGUF) lit reasoning_effort (disabled, low, medium, high), pas enable_thinking ; le banc ne pilote que enable_thinking sous llama.cpp (AD-19), campagne en piste think_off seule avec --chat-template-kwargs reasoning_effort disabled"}
       - {ref: "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B", date: "2026-12-09", note: "story 5.1 ; MoE hybride Mamba-3 et attention, 6,8B dont ~1B actif, contexte 32K entrée et sortie comprises, raisonnement disabled, low, medium, high, appels d'outils ; capacités à vérifier par /props"}
       - {ref: "https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF", date: "2026-12-09", note: "fichier Olala-v1.0-mini-7A1B-q5_k_m.gguf (5,99 Go), Apache 2.0, français déclaré ; fork OVHai-LLM/llama.cpp requis"}
   llamacpp/ternary-bonsai-2-2b:q2_0:
