@@ -417,6 +417,10 @@ class LlamaServerBackend:
         self.expected_version = f"{self._cfg['fork']}-{self._cfg['build']}"
         self._ggufs = {m["tag"]: Path(m["gguf"]) for m in models}
         self._sha = {m["tag"]: m.get("gguf_sha256") for m in models}
+        # Niveau de raisonnement par modèle (gabarit qui lit reasoning_effort, AD-19) ; absent = enable_thinking.
+        self._effort = {
+            m["tag"]: m["reasoning_effort"] for m in models if m.get("reasoning_effort")
+        }
         self._factory = process_factory
         self._port_factory = port_factory or (lambda: free_port(self.host))
         self._sleep = sleep
@@ -653,6 +657,8 @@ class LlamaServerBackend:
                     f"({digest})"
                 )
             self._ggufs[tag] = gguf
+            if model.get("reasoning_effort"):
+                self._effort[tag] = model["reasoning_effort"]
             self._launch(tag, PREFLIGHT_NUM_CTX)
             try:
                 props = self._get_json("/props")
@@ -660,7 +666,9 @@ class LlamaServerBackend:
             finally:
                 self._stop()
             show = {
-                "capabilities": sorted(_capabilities(props, listing)),
+                "capabilities": sorted(
+                    _capabilities(props, listing, bool(model.get("reasoning_effort")))
+                ),
                 "model_info": {
                     "general.architecture": "llamacpp",
                     "llamacpp.context_length": _n_ctx_train(listing),
@@ -715,7 +723,11 @@ class LlamaServerBackend:
         elif format == "json":
             body["response_format"] = {"type": "json_object"}
         if think is not None:
-            body["chat_template_kwargs"] = {"enable_thinking": think}
+            effort = self._effort.get(model)
+            if effort is not None and think:
+                body["chat_template_kwargs"] = {"reasoning_effort": effort}
+            else:
+                body["chat_template_kwargs"] = {"enable_thinking": think}
         if tools is not None:
             if "tools" not in capabilities:
                 raise ValueError(f"tools fourni alors que {model} ne déclare pas « tools »")
@@ -929,9 +941,12 @@ def _read_timings(timings: Mapping[str, Any], result: ChatResult) -> None:
     }
 
 
-def _capabilities(props: Mapping[str, Any], listing: Mapping[str, Any]) -> set[str]:
+def _capabilities(
+    props: Mapping[str, Any], listing: Mapping[str, Any], has_effort: bool = False
+) -> set[str]:
     """Capacités : ``/v1/models`` (``models[0].capabilities``), plus ``tools`` si le gabarit les
-    déclare (``/props``) et ``thinking`` si le gabarit lit ``enable_thinking``."""
+    déclare (``/props``) et ``thinking`` si le gabarit lit ``enable_thinking``, ou lit
+    ``reasoning_effort`` et que le modèle porte ce niveau (``has_effort``)."""
     capabilities = {"completion"}
     models = listing.get("models")
     declared = models[0].get("capabilities") if isinstance(models, list) and models else None
@@ -941,7 +956,9 @@ def _capabilities(props: Mapping[str, Any], listing: Mapping[str, Any]) -> set[s
     if isinstance(caps, Mapping) and caps.get("supports_tools"):
         capabilities.add("tools")
     template = props.get("chat_template")
-    if isinstance(template, str) and "enable_thinking" in template:
+    if isinstance(template, str) and (
+        "enable_thinking" in template or (has_effort and "reasoning_effort" in template)
+    ):
         capabilities.add("thinking")
     return capabilities
 

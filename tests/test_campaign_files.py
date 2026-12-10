@@ -764,3 +764,116 @@ def test_inkling_stays_out_of_the_admission_campaigns_and_is_registered_without_
         assert tag not in [m["tag"] for m in campaign.generation["models"]]
     # Le gabarit d'Inkling lit reasoning_effort, pas enable_thinking.
     assert "thinking" not in load_models()[tag].capabilities
+
+
+# Empreintes de génération figées sur la base 7abe0cc, avant la story 5.4 : la clé facultative
+# `reasoning_effort` absente, rien ne change (AD-19, compatibilité des empreintes).
+FROZEN_GENERATION_HASHES = {
+    CALIB_LLAMACPP: "61e40227dd6760db4fcb126882178a15932ddbd88016f5899159290f999759ba",
+    ADMISSION_OVH: "3bc7c0260c085383d5e22afba5428763445b86b93343173c5a20bb0f7f3c48b3",
+    ADMISSION_AMONT: "88bf2f4b261e0c2c98c78abdd556cf25b091cc2a89df49cdb4c08b3f396ef271",
+}
+
+
+@pytest.mark.parametrize("name", sorted(FROZEN_GENERATION_HASHES))
+def test_existing_llamacpp_campaigns_keep_their_generation_hash(name):
+    campaign = config.load_campaign(paths.campaign_config_path(name))
+    assert campaign.generation_hash == FROZEN_GENERATION_HASHES[name]
+    for model in campaign.generation["models"]:
+        assert "reasoning_effort" not in model
+
+
+OVH_REASONING = "admission-llamacpp-ovh-raisonnement-20261210"
+OLALA_SHA = "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+
+
+def test_olala_reasoning_campaign_runs_the_three_levels_on_the_same_weights():
+    from slm_quality_bench.common.registry import load_models
+
+    campaign = config.load_campaign(paths.campaign_config_path(OVH_REASONING))
+    reference = config.load_campaign(paths.campaign_config_path(ADMISSION_OVH))
+    generation = campaign.generation
+    assert campaign.set_id == reference.set_id == "set-v3"
+    assert campaign.grading == reference.grading
+    assert campaign.gpu_check == reference.gpu_check
+    for key in ("request", "caps", "num_ctx_tiers", "backend"):
+        assert generation[key] == reference.generation[key], key
+    llamacpp = generation["llamacpp"]
+    assert llamacpp["extra_args"] == ["-lv", "4"]
+    for key in ("binary", "fork", "build", "ngl", "wait_s", "sampling"):
+        assert llamacpp[key] == reference.generation["llamacpp"][key], key
+    models = generation["models"]
+    assert [m["tag"] for m in models] == [
+        "llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m",
+        "llamacpp/olala-v1.0-mini-7a1b-medium:q5_k_m",
+        "llamacpp/olala-v1.0-mini-7a1b-high:q5_k_m",
+    ]
+    assert [m["reasoning_effort"] for m in models] == ["low", "medium", "high"]
+    (olala,) = reference.generation["models"]
+    registry = load_models()
+    for model in models:
+        assert (model["tracks"], model["think_off"], model["think_on"]) == (
+            ["think_on"],
+            None,
+            True,
+        )
+        assert model["gguf_sha256"] == OLALA_SHA == olala["gguf_sha256"]
+        assert model["gguf"] == olala["gguf"]
+        assert model["family"] == registry[model["tag"]].family == "olala"
+        assert "thinking" in registry[model["tag"]].capabilities
+    # Le niveau « sans » reste l'entrée d'origine, sans thinking.
+    assert "thinking" not in registry[olala["tag"]].capabilities
+
+
+def _olala_variant(tmp_path, **changes):
+    import yaml
+
+    raw = yaml.safe_load(paths.campaign_config_path(OVH_REASONING).read_text(encoding="utf-8"))
+    raw["generation"]["models"] = [{**raw["generation"]["models"][0], **changes}]
+    path = tmp_path / "essai-20261210.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"tracks": ["think_off"], "think_off": False, "think_on": None},
+        {"tracks": ["think_off", "think_on"], "think_off": False},
+        {"think_on": False},
+        {"think_on": None},
+        {"reasoning_effort": ""},
+        {"reasoning_effort": 3},
+    ],
+)
+def test_reasoning_effort_needs_the_think_on_track_alone_and_a_text(tmp_path, changes):
+    with pytest.raises(config.ConfigError, match=r"generation\.models\[0\]\.reasoning_effort"):
+        config.load_campaign(_olala_variant(tmp_path, **changes))
+
+
+def test_reasoning_effort_refused_under_ollama(tmp_path):
+    import yaml
+
+    path = tmp_path / "ollama-20261210.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "set": "set-v3",
+                "generation": {
+                    "models": [
+                        {
+                            "tag": "qwen3.5:4b",
+                            "family": "qwen",
+                            "tracks": ["think_on"],
+                            "think_on": True,
+                            "reasoning_effort": "low",
+                            "num_ctx_max": 32768,
+                        }
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(config.ConfigError, match="permis seulement avec generation.backend"):
+        config.load_campaign(path)
