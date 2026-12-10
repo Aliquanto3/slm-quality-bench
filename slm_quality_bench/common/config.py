@@ -95,6 +95,8 @@ _LLAMACPP_RESERVED_ARGS = frozenset(
         "--jinja",
         "--no-jinja",
         "--reasoning-format",
+        "-cram",
+        "--cache-ram",
     }
 )
 _SAMPLING_KEYS = ("top_k", "top_p", "min_p", "repeat_penalty", "repeat_last_n")

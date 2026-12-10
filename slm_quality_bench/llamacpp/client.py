@@ -527,6 +527,8 @@ class LlamaServerBackend:
             "1",
             "--reasoning-format",
             "deepseek",
+            "--cache-ram",
+            "0",
             "--port",
             str(port),
             *self._cfg.get("extra_args", ()),

@@ -357,6 +357,13 @@ Contraintes : sens des imports et règles de `REVIEW.md` ; seul `llamacpp/client
 - Contrôle `REVIEW.md` : aucun fichier de `data/` ni extrait de réponse ; seul `llamacpp/client.py` construit la requête ; imports inchangés ; registre aligné (trois tags, famille `olala`) ; campagnes en génération non modifiées.
 - Reste à Anaël : lancement après `admission-llamacpp-ovh-20261210` (`precheck` puis `generate` détaché), `STOP` au-delà de 20 h projetées.
 
+### 5.5 Cache de prompts en RAM coupé
+Constat (2026-12-10, `admission-llamacpp-ovh-20261210`) : `llama-server` (amont b13097 et fork OVH b10) active par défaut un cache de prompts en RAM de 8 192 Mio et y sauve les slots inactifs. Le banc envoie `cache_prompt: false`, donc il ne sert à rien, mais le working set monte à 12 Gio pour un GGUF de 6 Go entièrement sur GPU (RAM libre 3,6 Gio) : la mesure de RAM (usage bureautique, 2.1) est faussée et diffère d'Ollama. Correctif : `--cache-ram 0` dans les arguments fixes d'AD-19, `--cache-ram` et `-cram` réservés.
+
+- Given un lancement de `llama-server` par le client, When la ligne de commande est construite, Then elle contient `--cache-ram 0` avant `extra_args`.
+- Given `extra_args` contenant `--cache-ram` ou `-cram`, When la configuration est résolue, Then `ConfigError`.
+- Given les campagnes llama.cpp existantes, When elles sont chargées, Then `generation_hash` est inchangé.
+
 ## Epic 6 — Publication v0.6.0 (chantier E)
 
 ### 6.1 Release v0.6.0 et page publique (mixte)

@@ -432,7 +432,7 @@ def test_make_backend_builds_llama_server_backend_for_a_llamacpp_campaign(tmp_pa
 
 @pytest.mark.parametrize(
     "arg",
-    ["--host", "--host=0.0.0.0", "--port", "-m", "--model=x.gguf", "-hf", "-c", "-ngl", "--jinja"],
+    ["--host", "--host=0.0.0.0", "--port", "-m", "--model=x.gguf", "-hf", "-c", "-ngl", "--jinja", "--cache-ram", "-cram", "--cache-ram=0"],
 )
 def test_extra_args_cannot_override_what_the_client_sets(arg):
     with pytest.raises(ConfigError) as caught:
