@@ -660,3 +660,107 @@ def test_built_set_v3_passes_the_plan_of_the_bonsai2_campaign():
     campaign = config.load_campaign(paths.campaign_config_path(BONSAI2))
     plan = build_plan(campaign.generation, by_id, tracks)
     assert len(plan["think_off"]) == len(plan["think_on"]) == 800
+
+
+ADMISSION_OVH = "admission-llamacpp-ovh-20261210"
+ADMISSION_AMONT = "admission-llamacpp-amont-20261210"
+NOUVEAUX_B = "nouveaux-slm-ollama-20261209b"
+
+
+def test_admission_llamacpp_campaigns_share_the_settings_of_nouveaux_slm_b():
+    reference = config.load_campaign(paths.campaign_config_path(NOUVEAUX_B))
+    for name in (ADMISSION_OVH, ADMISSION_AMONT):
+        campaign = config.load_campaign(paths.campaign_config_path(name))
+        assert campaign.set_id == reference.set_id == "set-v3"
+        assert campaign.grading == reference.grading == {"judge": "opus"}
+        assert campaign.gpu_check == reference.gpu_check
+        assert campaign.generation["backend"] == "llamacpp"
+        for key in ("request", "caps", "num_ctx_tiers"):
+            assert campaign.generation[key] == reference.generation[key], (name, key)
+        for model in campaign.generation["models"]:
+            assert model["num_ctx_max"] == 32768
+            assert re.fullmatch(r"[0-9a-f]{64}", model["gguf_sha256"])
+            assert model["gguf"].endswith(".gguf")
+
+
+def test_admission_ovh_runs_olala_with_the_ovh_fork_without_reasoning():
+    from slm_quality_bench.common.registry import load_models
+
+    campaign = config.load_campaign(paths.campaign_config_path(ADMISSION_OVH))
+    llamacpp = campaign.generation["llamacpp"]
+    assert (llamacpp["fork"], llamacpp["build"]) == ("ovh", "b10")
+    assert config.llamacpp_version(campaign.generation) == "ovh-b10"
+    assert llamacpp["binary"].endswith("llama-ovh-7c8d1e7\\llama-server.exe")
+    assert llamacpp["extra_args"] == [
+        "-lv",
+        "4",
+        "--chat-template-kwargs",
+        '{"reasoning_effort":"disabled"}',
+    ]
+    assert llamacpp["sampling"] == {
+        "top_k": 40,
+        "top_p": 0.9,
+        "min_p": 0.05,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    }
+    (model,) = campaign.generation["models"]
+    assert model["tag"] == "llamacpp/olala-v1.0-mini-7a1b:q5_k_m"
+    assert (model["tracks"], model["think_off"], model["think_on"]) == (["think_off"], None, None)
+    assert (
+        model["gguf_sha256"] == "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+    )
+    assert model["gguf"].endswith("sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf")
+    registry = load_models()
+    assert registry[model["tag"]].family == model["family"] == "olala"
+    # Le gabarit lit reasoning_effort, pas enable_thinking : pas de capacité « thinking ».
+    assert "thinking" not in registry[model["tag"]].capabilities
+
+
+def test_admission_amont_runs_only_the_three_bonsai2_on_b13097():
+    from slm_quality_bench.common.registry import load_models
+
+    campaign = config.load_campaign(paths.campaign_config_path(ADMISSION_AMONT))
+    llamacpp = campaign.generation["llamacpp"]
+    assert (llamacpp["fork"], llamacpp["build"]) == ("mainline", "b13097")
+    assert config.llamacpp_version(campaign.generation) == "mainline-b13097"
+    assert llamacpp["binary"].endswith("llama-b13097\\llama-server.exe")
+    assert llamacpp["extra_args"] == ["-lv", "4"]
+    assert llamacpp["wait_s"] == 600
+    assert llamacpp["sampling"] == {
+        "top_k": 20,
+        "top_p": 0.95,
+        "min_p": 0.0,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    }
+    models = campaign.generation["models"]
+    assert [m["tag"] for m in models] == [
+        "llamacpp/ternary-bonsai-2-2b:q2_0",
+        "llamacpp/ternary-bonsai-2-4b:q2_0",
+        "llamacpp/ternary-bonsai-2-9b:q2_0",
+    ]
+    assert [m["gguf_sha256"] for m in models] == [
+        "c2893fa6f951daee8b7263d5f49b455e57989ef56417a22125b03566dc560650",
+        "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4",
+        "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d",
+    ]
+    for model in models:
+        assert model["family"] == "bonsai2"
+        assert model["tracks"] == ["think_off", "think_on"]
+        assert (model["think_off"], model["think_on"]) == (False, True)
+    registry = load_models()
+    for model in models:
+        assert model["family"] == registry[model["tag"]].family
+        assert "thinking" in registry[model["tag"]].capabilities
+
+
+def test_inkling_stays_out_of_the_admission_campaigns_and_is_registered_without_thinking():
+    from slm_quality_bench.common.registry import load_models
+
+    tag = "llamacpp/inkling-2-mini:iq4_nl"
+    for name in (ADMISSION_OVH, ADMISSION_AMONT):
+        campaign = config.load_campaign(paths.campaign_config_path(name))
+        assert tag not in [m["tag"] for m in campaign.generation["models"]]
+    # Le gabarit d'Inkling lit reasoning_effort, pas enable_thinking.
+    assert "thinking" not in load_models()[tag].capabilities
