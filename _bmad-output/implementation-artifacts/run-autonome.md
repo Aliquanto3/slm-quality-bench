@@ -219,3 +219,6 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 09:07 · 5.3 · essais de chargement · b13097 : Bonsai 4B et 9B 33/33 couches GPU, VRAM 2,4 et 3,5 Gio à 32K, enable_thinking ; fork OVH : Olala 37/37, VRAM 7 152/8 192 Mio à 32K (1 040 Mio libres, limite), build_info b10-7c8d1e7d9, gabarit reasoning_effort ; résultats sous data/quality_bench/review/essais-5.3/ · —
 - 2026-12-10 09:07 · 5.3 · dev · fini : deux YAML, Olala et Inkling en think_off seule (reasoning_effort fixé par --chat-template-kwargs), 3 questions pour Anaël · 50f4743
 - 2026-12-10 09:07 · 5.3 · second-avis · lancé · 50f4743
+- 2026-12-10 09:14 · 5.3 · second-avis · 10 constats (1 medium : think_on glouton, règle du banc), aucun high · 50f4743
+- 2026-12-10 09:14 · 5.3 · review · aucun Important ; essais consignés dans LANCER-LLAMACPP.md ; Olala gardé à 32 768 (1 040 Mio libres) · ec1373f
+- 2026-12-10 09:14 · 5.3 · décision · orchestrateur : Inkling sort de la campagne amont (Bonsai seuls), campagne à part après son essai de chargement (ngl, --n-cpu-moe dans generation_hash) ; dev relancé · ec1373f
