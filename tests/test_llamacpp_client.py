@@ -441,6 +441,8 @@ def test_arguments_de_lancement_pid_et_journal(tmp_path, models, gguf):
         "1",
         "--reasoning-format",
         "deepseek",
+        "--cache-ram",
+        "0",
         "--port",
         "8099",
         "--no-warmup",
