@@ -246,3 +246,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 11:07 · 5.5 · fusion · #77 MERGED (CI verte) ; checkout principal avancé en fast-forward pendant Olala (risque accepté) : Bonsai partira avec --cache-ram 0 · 545d255
 - 2026-12-10 18:05 · 5.3 · décision · Olala sans raisonnement fini à 16:52 (code 0) ; Bonsai 2B think_on gardé : 58 tronquées sur 253 (23 %, seuil 40 %) ; llama-server à 1,2 Go de RAM, sans cache de prompts · —
 - 2026-12-10 18:33 · 5.3 · report · pause demandée par Anaël (jeu vidéo) : lancer-5.4 tué, STOP posé, Bonsai arrêté proprement à 18:33 (lancer-5.3.log écrit « fin des deux campagnes » à tort) ; reprise : supprimer STOP, relancer generate amont puis la campagne raisonnement · —
+- 2026-12-10 19:19 · 5.3 · décision · reprise demandée par Anaël : lancer-reprise.ps1 détaché (STOP retiré, Bonsai amont puis Olala raisonnement, sans git merge pour garder le harness_hash) · —
