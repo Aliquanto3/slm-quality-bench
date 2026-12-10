@@ -844,6 +844,8 @@ def _olala_variant(tmp_path, **changes):
         {"think_on": None},
         {"reasoning_effort": ""},
         {"reasoning_effort": 3},
+        {"reasoning_effort": "disabled"},
+        {"reasoning_effort": "None"},
     ],
 )
 def test_reasoning_effort_needs_the_think_on_track_alone_and_a_text(tmp_path, changes):

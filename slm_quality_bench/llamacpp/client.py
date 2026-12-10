@@ -945,8 +945,9 @@ def _capabilities(
     props: Mapping[str, Any], listing: Mapping[str, Any], has_effort: bool = False
 ) -> set[str]:
     """Capacités : ``/v1/models`` (``models[0].capabilities``), plus ``tools`` si le gabarit les
-    déclare (``/props``) et ``thinking`` si le gabarit lit ``enable_thinking``, ou lit
-    ``reasoning_effort`` et que le modèle porte ce niveau (``has_effort``)."""
+    déclare (``/props``) et ``thinking`` si le gabarit lit la clé que le client enverra :
+    ``reasoning_effort`` pour un modèle qui porte ce niveau (``has_effort``), ``enable_thinking``
+    sinon (un niveau posé sur un gabarit qui ne le lit pas est refusé au préflight)."""
     capabilities = {"completion"}
     models = listing.get("models")
     declared = models[0].get("capabilities") if isinstance(models, list) and models else None
@@ -956,8 +957,9 @@ def _capabilities(
     if isinstance(caps, Mapping) and caps.get("supports_tools"):
         capabilities.add("tools")
     template = props.get("chat_template")
-    if isinstance(template, str) and (
-        "enable_thinking" in template or (has_effort and "reasoning_effort" in template)
+    if (
+        isinstance(template, str)
+        and ("reasoning_effort" if has_effort else "enable_thinking") in template
     ):
         capabilities.add("thinking")
     return capabilities

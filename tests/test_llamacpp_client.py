@@ -733,3 +733,15 @@ def test_capacite_thinking_du_gabarit_reasoning_effort(tmp_path, models):
         )
     assert without["capabilities"] == ["completion", "tools"]
     assert with_effort["capabilities"] == ["completion", "thinking", "tools"]
+
+
+def test_reasoning_effort_sur_un_gabarit_enable_thinking_refuse_au_preflight(tmp_path, models):
+    # Le gabarit par défaut du faux serveur lit enable_thinking, pas reasoning_effort : le niveau
+    # ne serait jamais lu, la piste think_on est refusée au lieu de partir sans effet.
+    server = FakeLlamaServer()
+    effort = [{**models[0], "tracks": ["think_on"], "reasoning_effort": "high"}]
+    with (
+        make_backend(tmp_path, server, models) as backend,
+        pytest.raises(LaunchError, match="sans capacité « thinking »"),
+    ):
+        backend.resolve_models(effort)

@@ -63,6 +63,8 @@ _LLAMACPP_MODEL_KEYS = ("gguf", "gguf_sha256")
 # Clé facultative sous llama.cpp (AD-19, story 5.4) : niveau de ``reasoning_effort`` pour un gabarit
 # qui ne lit pas ``enable_thinking``. Émise seulement si présente : l'empreinte des autres ne change pas.
 _REASONING_EFFORT_KEY = "reasoning_effort"
+# Valeurs qui coupent le raisonnement (gabarit d'Olala) : refusées, la clé ne vaut qu'en think_on.
+_REASONING_EFFORT_OFF = ("none", "disabled")
 _LLAMACPP_KEYS = {"binary", "fork", "build", "ngl", "extra_args", "wait_s", "sampling"}
 _LLAMACPP_REQUIRED = ("binary", "fork", "build", "ngl", "sampling")
 DEFAULT_LLAMACPP_WAIT_S = 600
@@ -361,6 +363,11 @@ def _resolve_model(raw: Any, index: int, backend: str = BACKEND_OLLAMA) -> dict[
                 raise ConfigError(
                     f"{where}.{_REASONING_EFFORT_KEY} ({model['tag']}) : exige tracks: [think_on] "
                     "et think_on: true"
+                )
+            if effort.strip().lower() in _REASONING_EFFORT_OFF:
+                raise ConfigError(
+                    f"{where}.{_REASONING_EFFORT_KEY} ({model['tag']}) : {effort!r} coupe le "
+                    "raisonnement, contraire à la piste think_on"
                 )
             model[_REASONING_EFFORT_KEY] = effort
     return model

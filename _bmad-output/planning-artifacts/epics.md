@@ -341,6 +341,22 @@ Contraintes : sens des imports et règles de `REVIEW.md` ; seul `llamacpp/client
 - Given les trois campagnes llama.cpp existantes, When elles sont chargées, Then `generation_hash` est égal à la valeur écrite en dur avant le changement.
 - Given la nouvelle campagne, When elle est chargée, Then trois modèles low, medium, high, think_on seule, tags présents au registre, même `gguf_sha256` que la campagne Olala.
 
+#### Revue (story 5.4)
+
+##### Passe 1 (2026-12-10, SHA revu 3e40acc, CI absente : la CI ne tourne que sur PR vers `main`, PR non ouverte ; contrôles et tests ciblés en local)
+- Base à jour (origin/main = 7abe0cc), pas de rebase. Critères d'acceptation couverts par des tests à valeurs écrites en dur ; les trois `generation_hash` figés recalculés sur 7abe0cc (worktree détaché) : identiques. `reasoning_effort` entre dans `generation_hash` de la nouvelle campagne (section `generation` entière). Rapport, export, Pareto et `office_use` indexent par tag : deux tags de même `digest` ne sont ni dédoublonnés ni refusés.
+- Nit, medium (second avis 1) : `client.py` est sous `harness_hash`, une reprise d'une génération lancée avant la fusion serait bloquée. Rejeté pour le code (blocage voulu, AD-12) ; exploitation : checkout principal mis à jour entre deux campagnes seulement (journal du run).
+- Nit, medium (second avis 2) : ~30 h projetées par modèle, au-delà de la règle des 20 h. Rejeté : décision d'Anaël (ordre low, medium, high, `STOP` au-delà de 20 h au vu de `status`), dite dans l'en-tête de la campagne.
+- Nit, low (second avis 3) : `reasoning_effort` sans liste fermée. Gabarit d'Olala relu dans le GGUF local : la valeur est recopiée telle quelle dans le prompt système, une faute de frappe partirait donc sans erreur. Liste fermée rejetée (valeurs propres à chaque gabarit, Inkling en accepte d'autres) ; les valeurs de la campagne sont figées par test. Corrigé en partie : `none` et `disabled` (qui coupent le raisonnement, contraires à think_on) refusés par `config.py`, test ajouté.
+- Nit, low (second avis 4) : ETA de `status`, les niveaux jumeaux (même famille, MoE, paramètres) se servent de référence alors que leurs durées diffèrent. Rejeté : seulement avant les 10 premières lignes d'un modèle (`OWN_USAGE_LINES`), ensuite sa propre moyenne ; la décision `STOP` se prend sur le modèle en cours. medium et high restent sous-estimés tant qu'ils n'ont pas commencé.
+- Nit, low (second avis 5) : tests manquants. `recover`, relance et paliers de `num_ctx` relisent `_effort` par tag, sans état de lancement : rien de plus à tester. Refus préflight d'un modèle à niveau sur un gabarit qui ne lit pas `reasoning_effort` : constat de revue ci-dessous, test ajouté. `resolve_models` : couvert (`test_capacite_thinking_du_gabarit_reasoning_effort`).
+- Nit, low (second avis 6) : plafond 4 096 en think_on peut couper medium et high. Rejeté : règle du banc (comparabilité entre modèles) ; une coupure se lit en `done_reason = "length"`.
+- Sans défaut (second avis 7 à 12) : empreintes figées sur la base réelle, `digest` partagé sans consommateur fautif, préflight, tag passé au corps.
+- Nit, low (revue) : un modèle à niveau sur un gabarit qui lit `enable_thinking` mais pas `reasoning_effort` recevait `thinking`, et le client envoyait un `reasoning_effort` que le gabarit ignore : piste think_on sans effet, sans erreur. Corrigé : pour un modèle à niveau, `thinking` seulement si le gabarit lit `reasoning_effort` (refus au préflight sinon) ; AD-19 complété, test ajouté.
+- Complexité : aucun constat (dictionnaire par tag, construit une fois).
+- Contrôle `REVIEW.md` : aucun fichier de `data/` ni extrait de réponse ; seul `llamacpp/client.py` construit la requête ; imports inchangés ; registre aligné (trois tags, famille `olala`) ; campagnes en génération non modifiées.
+- Reste à Anaël : lancement après `admission-llamacpp-ovh-20261210` (`precheck` puis `generate` détaché), `STOP` au-delà de 20 h projetées.
+
 ## Epic 6 — Publication v0.6.0 (chantier E)
 
 ### 6.1 Release v0.6.0 et page publique (mixte)
