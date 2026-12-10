@@ -228,3 +228,7 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 09:28 · 6.1 · note · calib-llamacpp-20261209 et nouveaux-slm-ollama-20261209b portent le nom d'hôte (machine) : relabel-machine avant export-release · —
 - 2026-12-10 09:49 · 5.3 · contrôle · Olala 112/800 en 20 min, 4 tronquées, 0 % d'échecs, fin estimée 11:16 (~2 h réelles, sous 20 h) ; amont (Bonsai) s'enchaîne ensuite par lancer-5.3.ps1 · 7abe0cc
 - 2026-12-10 09:55 · 5.3 · décision · Anaël : Inkling 2 Mini retiré (trop juste en VRAM) ; Olala à séparer en 4 modèles, un par niveau de raisonnement (disabled, low, medium, high) ; recommandation pour Bonsai 2 demandée · —
+- 2026-12-10 10:18 · 5.3 · décision · Anaël : Bonsai 2, option A (règles du banc, T=0 et 4 096 ; STOP de think_on si plus d'environ 40 % de tronquées sur ses ~50 premières lignes, think_off gardée, précédent G9v3) · —
+- 2026-12-10 10:18 · 5.4 · cadrage · fiche « Olala par niveau de raisonnement » (clé de modèle reasoning_effort, tags -low/-medium/-high, campagne admission-llamacpp-ovh-raisonnement-20261210, ordre low, medium, high, STOP au-delà de 20 h) · 7bff9aa
+- 2026-12-10 10:18 · 5.4 · dev · lancé (Sonnet, worktree slm-qb-54, feat/olala-niveaux-raisonnement) · —
+- 2026-12-10 10:18 · run · règle · ne pas mettre à jour le checkout principal pendant la génération amont (harness_hash : une reprise serait bloquée) ; fusionner 5.4 sur GitHub, tirer main seulement entre deux campagnes · —
