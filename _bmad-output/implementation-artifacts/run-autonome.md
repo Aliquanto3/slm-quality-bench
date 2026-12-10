@@ -234,3 +234,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 10:18 · run · règle · ne pas mettre à jour le checkout principal pendant la génération amont (harness_hash : une reprise serait bloquée) ; fusionner 5.4 sur GitHub, tirer main seulement entre deux campagnes · —
 - 2026-12-10 10:21 · 5.4 · dev · fini, 407 tests ciblés verts ; generation_hash des 3 campagnes llama.cpp figés et inchangés ; aucun dédoublonnage par digest trouvé · 3e40acc
 - 2026-12-10 10:21 · 5.4 · second-avis · lancé · 3e40acc
+- 2026-12-10 10:23 · 5.4 · second-avis · 6 constats (2 medium d'exploitation : harness_hash, durée ; 4 low), aucun high ; generation_hash vérifiés sur la base réelle · 3e40acc
+- 2026-12-10 10:23 · 5.4 · review · lancé (Opus) · —
