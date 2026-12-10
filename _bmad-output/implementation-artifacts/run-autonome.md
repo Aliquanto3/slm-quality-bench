@@ -55,12 +55,12 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - Contrat partagé envoyé tôt aux agents de V1 : signature du protocole `Backend` et noms des champs de configuration d'AD-19. Un changement de ces noms passe par l'orchestrateur et touche l'AD dans la même PR.
 - STOP de génération : selon la règle de mémoire de `docs/LANCER-LA-CAMPAGNE.md` et la durée projetée au-delà de 20 h.
 
-## À la reprise (après `/clear`, état du 2026-12-09 21:10)
+## À la reprise (après `/clear`, état du 2026-12-10 08:08)
 
-- En cours : génération détachée de `nouveaux-slm-ollama-20261209b` (Nanbeige `think_on`, puis `gemma4:26b-a4b-it-qat` deux pistes), lancée à 20:30, fin projetée vers le 2026-12-10 après-midi ; `status --watch 60 --notify` détaché. Vérifier par `status --campaign nouveaux-slm-ollama-20261209b --json` (fin : `generator.lock_held` faux, tous les modèles `done`). Checkout principal gelé tant qu'elle tourne.
-- Ensuite (5.2b) : `grade`, `judge --judge opus --max-cost-usd 10` (le plafond doit couvrir l'estimation prudente de 8,4 $ par lot ; dépense réelle ~1 à 2 $ par modèle), `grade`, `report` dans un worktree avec `QUALITY_BENCH_DATA` pointé sur `data/quality_bench` du checkout principal ; PR `bench/`. Puis 5.2 `done`.
-- Puis 5.3 (admissions llama.cpp) : demander à Anaël le créneau (bureautique ouverte pendant la génération). Puis 6.1 (Anaël valide la page publique).
-- Faits : 4.1 fusionnée (#72, écart +0,6 pt [−0,5 ; +1,8]) ; rapport partiel G9v3 fusionné (#73) ; règle de version des schémas précisée (#71).
+- 5.2 terminée : rapports partiels #73 (G9v3) et #74 (Nanbeige 24,6 %, Gemma 4 26B hors usage bureautique : RAM disponible 391 Mio à la pointe). Aucune génération en cours, machine libre.
+- Ensuite 5.3 (admissions llama.cpp : Olala, Inkling 2 Mini, Bonsai 2) : attendre le créneau d'Anaël (bureautique ouverte pendant une partie de la génération). Mettre d'abord le checkout principal à jour sur `main`.
+- Puis 6.1 : refaire le relevé AA daté (le rapport de 20261209b avertit : relevé du 2026-12-09 antérieur à la fin de campagne), validation d'Anaël avant la page publique et la release.
+- Les commandes de fond de Claude Code sont tuées quand la RAM manque (deux fois le 2026-12-10) : pour un suivi long pendant une génération, processus détaché (`Start-Process`) ou `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`.
 
 ## Journal
 
@@ -204,3 +204,8 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-09 21:02 · 4.1 · fusion · #72 fusionnée (CI verte) · 2f4ca90
 - 2026-12-09 21:02 · 5.2 · PR · #73 ouverte, rapport partiel G9v3 (juge 0,86 $) · 2f4ca90
 - 2026-12-09 21:14 · 5.2 · fusion · #73 fusionnée (CI verte), rapport partiel G9v3 ; reste 20261209b en génération · d6419ab
+- 2026-12-10 07:20 · 5.2 · décision · Anaël : Gemma 4 26B hors usage bureautique (RAM disponible 391 Mio à la pointe, la nuit, sans bureautique ; Nanbeige ~10 Gio) ; finir think_off puis STOP posé automatiquement à 799 lignes, think_on non générée, rapport --partial ; Nanbeige fini (492 tronquées sur 800) · —
+- 2026-12-10 07:53 · 5.2 · décision · Anaël : arrêt immédiat (STOP 07:53) : boucles de fond tuées par manque de mémoire, think_off ralentie (~5 h restantes) ; Gemma 4 26B think_off 427/800, partielle, hors usage (RAM) ; arrêt propre, 1 228 lignes · —
+- 2026-12-10 07:56 · 5.2 · grade+judge · 1 228 lignes ; juge opus 22 critères, 0,08 $ ; Nanbeige think_on 24,6 % [21,4 ; 27,7] ; Gemma 26B think_off partielle 74,5 % sur 420 unités, non représentative · —
+- 2026-12-10 07:56 · 5.2 · PR · #74 ouverte, rapport partiel 20261209b ; avertissement AA (relevé du 2026-12-09 antérieur à la fin de campagne, à refaire avant 6.1) · —
+- 2026-12-10 08:08 · 5.2 · fusion · #74 MERGED (CI verte), rapport partiel 20261209b ; 5.2 done · f4274f6

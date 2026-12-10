@@ -1,5 +1,5 @@
 # Statuts du run « nouveaux petits modèles et moteur llama.cpp » (run-autonome.md).
-last_updated: 2026-12-09 15:29
+last_updated: 2026-12-10 08:08
 development_status:
   epic-1: done
   1-1-releve-aa-v5: done
@@ -18,7 +18,7 @@ development_status:
   4-1-calibration-gemma4-llamacpp: done
   epic-5: in-progress
   5-1-verification-candidats: done
-  5-2-admission-ollama: in-progress
+  5-2-admission-ollama: done
   5-3-admission-llamacpp: backlog
   epic-6: backlog
   6-1-release-v0-6-0: backlog
