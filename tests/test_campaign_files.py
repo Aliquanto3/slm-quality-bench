@@ -717,7 +717,7 @@ def test_admission_ovh_runs_olala_with_the_ovh_fork_without_reasoning():
     assert "thinking" not in registry[model["tag"]].capabilities
 
 
-def test_admission_amont_runs_bonsai2_then_inkling_last_on_b13097():
+def test_admission_amont_runs_only_the_three_bonsai2_on_b13097():
     from slm_quality_bench.common.registry import load_models
 
     campaign = config.load_campaign(paths.campaign_config_path(ADMISSION_AMONT))
@@ -725,12 +725,8 @@ def test_admission_amont_runs_bonsai2_then_inkling_last_on_b13097():
     assert (llamacpp["fork"], llamacpp["build"]) == ("mainline", "b13097")
     assert config.llamacpp_version(campaign.generation) == "mainline-b13097"
     assert llamacpp["binary"].endswith("llama-b13097\\llama-server.exe")
-    assert llamacpp["extra_args"] == [
-        "-lv",
-        "4",
-        "--chat-template-kwargs",
-        '{"reasoning_effort":"none"}',
-    ]
+    assert llamacpp["extra_args"] == ["-lv", "4"]
+    assert llamacpp["wait_s"] == 600
     assert llamacpp["sampling"] == {
         "top_k": 20,
         "top_p": 0.95,
@@ -743,27 +739,28 @@ def test_admission_amont_runs_bonsai2_then_inkling_last_on_b13097():
         "llamacpp/ternary-bonsai-2-2b:q2_0",
         "llamacpp/ternary-bonsai-2-4b:q2_0",
         "llamacpp/ternary-bonsai-2-9b:q2_0",
-        "llamacpp/inkling-2-mini:iq4_nl",
     ]
     assert [m["gguf_sha256"] for m in models] == [
         "c2893fa6f951daee8b7263d5f49b455e57989ef56417a22125b03566dc560650",
         "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4",
         "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d",
-        "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4",
     ]
-    for model in models[:3]:
+    for model in models:
         assert model["family"] == "bonsai2"
         assert model["tracks"] == ["think_off", "think_on"]
         assert (model["think_off"], model["think_on"]) == (False, True)
-    inkling = models[3]
-    assert (inkling["tracks"], inkling["think_off"], inkling["think_on"]) == (
-        ["think_off"],
-        None,
-        None,
-    )
     registry = load_models()
     for model in models:
         assert model["family"] == registry[model["tag"]].family
-    assert "thinking" not in registry[inkling["tag"]].capabilities
-    for model in models[:3]:
         assert "thinking" in registry[model["tag"]].capabilities
+
+
+def test_inkling_stays_out_of_the_admission_campaigns_and_is_registered_without_thinking():
+    from slm_quality_bench.common.registry import load_models
+
+    tag = "llamacpp/inkling-2-mini:iq4_nl"
+    for name in (ADMISSION_OVH, ADMISSION_AMONT):
+        campaign = config.load_campaign(paths.campaign_config_path(name))
+        assert tag not in [m["tag"] for m in campaign.generation["models"]]
+    # Le gabarit d'Inkling lit reasoning_effort, pas enable_thinking.
+    assert "thinking" not in load_models()[tag].capabilities

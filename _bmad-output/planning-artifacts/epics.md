@@ -296,7 +296,7 @@ Une campagne, aux réglages de `minicpm5-20261205`, avec les candidats Ollama re
 - Given chaque modèle, When `precheck` tourne, Then un modèle au-delà de 20 h projetées, sous 1 Gio de VRAM libre aux paliers 8 192 et 16 384, ou sous 2 Gio de RAM disponible n'est pas lancé, et la raison est consignée.
 
 ### 5.3 Campagne d'admission sous llama.cpp
-Même recette, avec `backend: llamacpp` et une campagne par fork. Modèles : Olala (fork OVHcloud), Inkling 2 Mini (amont avec la PR #32704), Bonsai 2 (fork PrismML).
+Même recette, avec `backend: llamacpp` et une campagne par fork. Modèles : Olala (fork OVHcloud), Inkling 2 Mini (amont avec la PR #32704, campagne à part), Bonsai 2 (amont b13097).
 - Given chaque modèle, When le rapport est produit, Then ses résultats portent ‡, et son verdict `office_use` est écrit.
 
 #### Revue (story 5.3)
@@ -314,6 +314,7 @@ Même recette, avec `backend: llamacpp` et une campagne par fork. Modèles : Ola
 - Nit, low (second avis 10) : chemins absolus `C:\Users\Utilisateur\…` dans un dépôt public. Rejeté : `config.py` exige un chemin absolu, précédent de `calib-llamacpp-20261209`, nom de compte Windows générique.
 - Second avis 11 : `.venv` du worktree ignoré par git, rien à commiter.
 - Nit, low (revue) : `extra_args` et `ngl` entrent dans `generation_hash` ; ajouter `--n-cpu-moe` pour Inkling après le début des Bonsai bloquerait la reprise (AD-12). Corrigé (commentaire de campagne, point 2 du guide) : trancher Inkling avant le lancement. Décision à Anaël : options d'Inkling dans la même campagne, ou campagne à part.
+  Décision de l'orchestrateur (2026-12-10) : Inkling quitte `admission-llamacpp-amont-20261210` (Bonsai 2 seuls) et aura sa campagne après son essai de chargement ; texte d'en-tête déplacé dans `docs/deferred-work.md`.
 - Avis, `num_ctx_max` 32 768 pour Olala : gardé. La règle ≥ 1 Gio libre tient (1 040 Mio à 32 768) ; llama.cpp réserve cache KV et tampon de calcul au chargement, donc la mesure au repos est proche de la pointe ; l'avertissement `common_fit_params` est l'estimation de llama.cpp qui renonce à ajuster `-ngl` imposé, pas un débordement (37/37 couches sur le GPU) ; 32 768 est le contexte publié du modèle, et seules les questions longues prennent ce palier. Marge de 16 Mio seulement : VRAM à vide à vérifier au lancement (guide, point 3) ; si un débordement apparaît (préremplissage sous le seuil à la chauffe), passer à 16 384, avec une nouvelle campagne.
 - Essais de chargement du 2026-12-10 (Bonsai 4B et 9B, Olala aux trois paliers) ajoutés au guide, points 1 et 3 de « À vérifier » cochés. Une réponse du 4B et du 9B reste à regarder (charabia possible sans erreur, format Q2_0).
 - Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; registre et familles alignés ; pas de code modifié.
