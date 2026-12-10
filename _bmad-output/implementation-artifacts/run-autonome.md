@@ -209,3 +209,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 07:56 · 5.2 · grade+judge · 1 228 lignes ; juge opus 22 critères, 0,08 $ ; Nanbeige think_on 24,6 % [21,4 ; 27,7] ; Gemma 26B think_off partielle 74,5 % sur 420 unités, non représentative · —
 - 2026-12-10 07:56 · 5.2 · PR · #74 ouverte, rapport partiel 20261209b ; avertissement AA (relevé du 2026-12-09 antérieur à la fin de campagne, à refaire avant 6.1) · —
 - 2026-12-10 08:08 · 5.2 · fusion · #74 MERGED (CI verte), rapport partiel 20261209b ; 5.2 done · f4274f6
+- 2026-12-10 08:53 · 5.3 · décision · Anaël : génération dès que prête ; applications ouvertes tout le long, nuit comprise (bureautique simulée, p. ex. agents de code en run autonome) ; préparation tout de suite · —
