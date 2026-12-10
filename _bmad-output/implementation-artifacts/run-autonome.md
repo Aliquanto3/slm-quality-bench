@@ -222,3 +222,7 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 09:14 · 5.3 · second-avis · 10 constats (1 medium : think_on glouton, règle du banc), aucun high · 50f4743
 - 2026-12-10 09:14 · 5.3 · review · aucun Important ; essais consignés dans LANCER-LLAMACPP.md ; Olala gardé à 32 768 (1 040 Mio libres) · ec1373f
 - 2026-12-10 09:14 · 5.3 · décision · orchestrateur : Inkling sort de la campagne amont (Bonsai seuls), campagne à part après son essai de chargement (ngl, --n-cpu-moe dans generation_hash) ; dev relancé · ec1373f
+- 2026-12-10 09:28 · 5.3 · essais de chargement · Inkling 2 Mini IQ4_NL (sha256 local = publié) : tampon de calcul CUDA ~6,8 Gio quel que soit -ub ; experts sur CPU (--n-cpu-moe 99) 7 984/8 192 Mio, -fit on 0/49 couches et encore 7 320 Mio : règle ≥ 1 Gio libre impossible sous b13097 sur la RTX 3050 ; non admis, décision à confirmer par Anaël · —
+- 2026-12-10 09:28 · 5.3 · fusion · #75 MERGED (CI verte), campagnes ovh et amont (Bonsai seuls) · 7abe0cc
+- 2026-12-10 09:28 · 5.3 · génération · lancer-5.3.ps1 détaché (precheck puis generate, ovh puis amont, QUALITY_BENCH_MACHINE=tour-rtx3050) ; precheck Olala OK, 37/37 GPU, 28,6 tok/s, 29,6 h projetées au plafond (avertissement) : à juger sur status · 7abe0cc
+- 2026-12-10 09:28 · 6.1 · note · calib-llamacpp-20261209 et nouveaux-slm-ollama-20261209b portent le nom d'hôte (machine) : relabel-machine avant export-release · —
