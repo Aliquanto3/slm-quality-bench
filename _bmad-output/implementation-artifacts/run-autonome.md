@@ -236,3 +236,6 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 10:21 · 5.4 · second-avis · lancé · 3e40acc
 - 2026-12-10 10:23 · 5.4 · second-avis · 6 constats (2 medium d'exploitation : harness_hash, durée ; 4 low), aucun high ; generation_hash vérifiés sur la base réelle · 3e40acc
 - 2026-12-10 10:23 · 5.4 · review · lancé (Opus) · —
+- 2026-12-10 10:38 · 5.4 · review · aucun Important ; 2 Nit corrigés (thinking seulement si le gabarit lit reasoning_effort ; none et disabled refusés) · 401cc1d
+- 2026-12-10 10:38 · 5.4 · fusion · #76 MERGED (CI verte) sur GitHub ; checkout principal NON mis à jour (génération en cours) · a695680
+- 2026-12-10 10:38 · 5.4 · génération · lancer-5.4.ps1 détaché : attend la fin de lancer-5.3 (Olala puis Bonsai), fast-forward de main, precheck puis generate de admission-llamacpp-ovh-raisonnement-20261210 · a695680
