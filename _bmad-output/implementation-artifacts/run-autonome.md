@@ -55,12 +55,15 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - Contrat partagé envoyé tôt aux agents de V1 : signature du protocole `Backend` et noms des champs de configuration d'AD-19. Un changement de ces noms passe par l'orchestrateur et touche l'AD dans la même PR.
 - STOP de génération : selon la règle de mémoire de `docs/LANCER-LA-CAMPAGNE.md` et la durée projetée au-delà de 20 h.
 
-## À la reprise (après `/clear`, état du 2026-12-10 08:08)
+## À la reprise (après `/clear`, état du 2026-12-10 08:20)
 
-- 5.2 terminée : rapports partiels #73 (G9v3) et #74 (Nanbeige 24,6 %, Gemma 4 26B hors usage bureautique : RAM disponible 391 Mio à la pointe). Aucune génération en cours, machine libre.
-- Ensuite 5.3 (admissions llama.cpp : Olala, Inkling 2 Mini, Bonsai 2) : attendre le créneau d'Anaël (bureautique ouverte pendant une partie de la génération). Mettre d'abord le checkout principal à jour sur `main`.
-- Puis 6.1 : refaire le relevé AA daté (le rapport de 20261209b avertit : relevé du 2026-12-09 antérieur à la fin de campagne), validation d'Anaël avant la page publique et la release.
-- Les commandes de fond de Claude Code sont tuées quand la RAM manque (deux fois le 2026-12-10) : pour un suivi long pendant une génération, processus détaché (`Start-Process`) ou `CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1`.
+- 5.2 terminée (#73, #74). Aucune génération en cours ; checkout principal à jour sur `main` (f4274f6).
+- 5.3 décidée par Anaël : lancer dès que prête ; applications ouvertes tout le long, nuit comprise (bureautique simulée). Préparation lancée :
+  - Téléchargements lancés à 08:15 (`hf download`, session précédente ; peuvent avoir été coupés par le `/clear`) vers `data/quality_bench/sources/gguf/` : `bonsai2/Ternary-Bonsai-2-4B-Q2_0.gguf` (1,21 Go), `bonsai2/Ternary-Bonsai-2-9B-Q2_0.gguf` (2,56 Go), `inkling/Inkling-2-Mini-IQ4_NL.gguf` (17,6 Go, `ggml-org/Inkling-2-Mini-GGUF`). Déjà là : Bonsai 2 2B, Olala Q5_K_M. Vérifier tailles et sha256 ; relancer la même commande au besoin (reprise sans doublon). Aucun téléchargement pendant une campagne.
+  - YAML non commencés. Deux campagnes, une par build (`docs/LANCER-LLAMACPP.md`) : fork OVHcloud `C:\tools\llama-ovh-7c8d1e7` pour Olala ; amont b13097 pour Bonsai 2 (2B, 4B, 9B) et Inkling 2 Mini IQ4_NL. Gabarit : `slm_quality_bench/campaigns/calib-llamacpp-20261209.yaml` (backend llamacpp, `sampling` explicite relevé du modèle, `-lv 4`) ; réglages de génération de `nouveaux-slm-ollama-20261209b.yaml`. Entrées `llamacpp/...` déjà dans `models.yaml` (5.1). Tests de configuration : `tests/test_campaign_files.py`. Chaîne : dev-story → second-avis → reviewer, PR, puis essais de chargement (à faire : Bonsai 4B et 9B, Inkling ; section « À vérifier avant chaque campagne » du guide), `precheck`, génération détachée.
+  - Admissions limites : Inkling (17,6 Go, RAM, boucle de couches ; arrêt au-delà de 20 h projetées, décision du 2026-12-09) et Bonsai 2 9B (durée). Gemma 4 26B (16 Go) a laissé 391 Mio de RAM : Inkling risque le même verdict.
+- Suivi long pendant une génération : processus détaché (`Start-Process`), car Claude Code tue ses commandes de fond quand la RAM manque (deux fois le 2026-12-10).
+- Puis 6.1 : refaire le relevé AA daté (avertissement du rapport de 20261209b), validation d'Anaël avant la page publique et la release.
 
 ## Journal
 
