@@ -213,3 +213,5 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 07:56 · 5.2 · PR · #74 ouverte, rapport partiel 20261209b ; avertissement AA (relevé du 2026-12-09 antérieur à la fin de campagne, à refaire avant 6.1) · —
 - 2026-12-10 08:08 · 5.2 · fusion · #74 MERGED (CI verte), rapport partiel 20261209b ; 5.2 done · f4274f6
 - 2026-12-10 08:53 · 5.3 · décision · Anaël : génération dès que prête ; applications ouvertes tout le long, nuit comprise (bureautique simulée, p. ex. agents de code en run autonome) ; préparation tout de suite · —
+- 2026-12-10 08:57 · 5.3 · reprise · Bonsai 2 4B complet ; 9B figé à 11 Mo (processus orphelin) tué et relancé avec Inkling en processus détaché (journal data/quality_bench/logs/telechargements-5.3.log) ; ancien status --watch de 20261209b arrêté · —
+- 2026-12-10 08:57 · 5.3 · dev · lancé (Sonnet, bench/admission-llamacpp-20261210 : admission-llamacpp-ovh-20261210 et admission-llamacpp-amont-20261210) · —
