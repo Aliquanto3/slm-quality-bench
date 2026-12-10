@@ -700,3 +700,48 @@ def test_serveur_qui_ne_s_arrete_pas_est_une_erreur_du_banc_et_garde_le_pid(tmp_
         backend.close()
     assert len(server.processes) == 1
     assert pid_path.read_text(encoding="utf-8").strip() == "4000"  # arrêté au prochain lancement
+
+
+def test_reasoning_effort_remplace_enable_thinking(tmp_path, models):
+    server = FakeLlamaServer()
+    server.chats += [sse(content=["a"]), sse(content=["b"])]
+    effort_models = [{**models[0], "tracks": ["think_on"], "reasoning_effort": "low"}]
+    with make_backend(tmp_path, server, effort_models) as backend:
+        chat(backend, think=True)
+        chat(backend, think=False)
+    on, off = server.chat_bodies()
+    assert on["chat_template_kwargs"] == {"reasoning_effort": "low"}
+    assert off["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_sans_reasoning_effort_enable_thinking_inchange(tmp_path, models):
+    server = FakeLlamaServer()
+    server.chats.append(sse(content=["a"]))
+    with make_backend(tmp_path, server, models) as backend:
+        chat(backend, think=True)
+    (body,) = server.chat_bodies()
+    assert body["chat_template_kwargs"] == {"enable_thinking": True}
+
+
+def test_capacite_thinking_du_gabarit_reasoning_effort(tmp_path, models):
+    server = FakeLlamaServer()
+    server.template = "{{ reasoning_effort }}"
+    with make_backend(tmp_path, server, models) as backend:
+        (without,) = backend.resolve_models([{**models[0], "think_off": None}])
+        (with_effort,) = backend.resolve_models(
+            [{**models[0], "tracks": ["think_on"], "reasoning_effort": "high"}]
+        )
+    assert without["capabilities"] == ["completion", "tools"]
+    assert with_effort["capabilities"] == ["completion", "thinking", "tools"]
+
+
+def test_reasoning_effort_sur_un_gabarit_enable_thinking_refuse_au_preflight(tmp_path, models):
+    # Le gabarit par défaut du faux serveur lit enable_thinking, pas reasoning_effort : le niveau
+    # ne serait jamais lu, la piste think_on est refusée au lieu de partir sans effet.
+    server = FakeLlamaServer()
+    effort = [{**models[0], "tracks": ["think_on"], "reasoning_effort": "high"}]
+    with (
+        make_backend(tmp_path, server, models) as backend,
+        pytest.raises(LaunchError, match="sans capacité « thinking »"),
+    ):
+        backend.resolve_models(effort)

@@ -60,6 +60,11 @@ BACKEND_LLAMACPP = "llamacpp"
 BACKENDS = (BACKEND_OLLAMA, BACKEND_LLAMACPP)
 LLAMACPP_TAG_PREFIX = "llamacpp/"
 _LLAMACPP_MODEL_KEYS = ("gguf", "gguf_sha256")
+# Clé facultative sous llama.cpp (AD-19, story 5.4) : niveau de ``reasoning_effort`` pour un gabarit
+# qui ne lit pas ``enable_thinking``. Émise seulement si présente : l'empreinte des autres ne change pas.
+_REASONING_EFFORT_KEY = "reasoning_effort"
+# Valeurs qui coupent le raisonnement (gabarit d'Olala) : refusées, la clé ne vaut qu'en think_on.
+_REASONING_EFFORT_OFF = ("none", "disabled")
 _LLAMACPP_KEYS = {"binary", "fork", "build", "ngl", "extra_args", "wait_s", "sampling"}
 _LLAMACPP_REQUIRED = ("binary", "fork", "build", "ngl", "sampling")
 DEFAULT_LLAMACPP_WAIT_S = 600
@@ -307,7 +312,13 @@ def _resolve_model(raw: Any, index: int, backend: str = BACKEND_OLLAMA) -> dict[
                 raise ConfigError(
                     f"{where}.{key} : permis seulement avec generation.backend: llamacpp"
                 )
+    if not llamacpp and _REASONING_EFFORT_KEY in value:
+        raise ConfigError(
+            f"{where}.{_REASONING_EFFORT_KEY} : permis seulement avec generation.backend: llamacpp"
+        )
     allowed = _MODEL_KEYS | set(_LLAMACPP_MODEL_KEYS) if llamacpp else _MODEL_KEYS
+    if llamacpp:
+        allowed |= {_REASONING_EFFORT_KEY}
     _reject_unknown(value, allowed, where)
     required = (*_MODEL_REQUIRED, *_LLAMACPP_MODEL_KEYS) if llamacpp else _MODEL_REQUIRED
     for key in required:
@@ -346,6 +357,19 @@ def _resolve_model(raw: Any, index: int, backend: str = BACKEND_OLLAMA) -> dict[
             )
         model["gguf"] = _absolute_path(value["gguf"], f"{where}.gguf")
         model["gguf_sha256"] = _sha256(value["gguf_sha256"], f"{where}.gguf_sha256")
+        if _REASONING_EFFORT_KEY in value:
+            effort = _string(value[_REASONING_EFFORT_KEY], f"{where}.{_REASONING_EFFORT_KEY}")
+            if model["tracks"] != ["think_on"] or model["think_on"] is not True:
+                raise ConfigError(
+                    f"{where}.{_REASONING_EFFORT_KEY} ({model['tag']}) : exige tracks: [think_on] "
+                    "et think_on: true"
+                )
+            if effort.strip().lower() in _REASONING_EFFORT_OFF:
+                raise ConfigError(
+                    f"{where}.{_REASONING_EFFORT_KEY} ({model['tag']}) : {effort!r} coupe le "
+                    "raisonnement, contraire à la piste think_on"
+                )
+            model[_REASONING_EFFORT_KEY] = effort
     return model
 
 

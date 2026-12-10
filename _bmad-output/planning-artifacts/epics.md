@@ -319,6 +319,44 @@ Même recette, avec `backend: llamacpp` et une campagne par fork. Modèles : Ola
 - Essais de chargement du 2026-12-10 (Bonsai 4B et 9B, Olala aux trois paliers) ajoutés au guide, points 1 et 3 de « À vérifier » cochés. Une réponse du 4B et du 9B reste à regarder (charabia possible sans erreur, format Q2_0).
 - Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; registre et familles alignés ; pas de code modifié.
 
+### 5.4 Olala par niveau de raisonnement (llama.cpp)
+Décision d'Anaël du 2026-12-10 : Olala v1.0 mini 7A1B compte comme quatre modèles, un par niveau de raisonnement. « Sans » est `llamacpp/olala-v1.0-mini-7a1b:q5_k_m` (campagne `admission-llamacpp-ovh-20261210`, `--chat-template-kwargs {"reasoning_effort":"disabled"}` côté serveur, piste think_off), inchangé. Les trois autres sont des entrées distinctes du registre, mêmes poids : `llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m`, `-medium`, `-high`.
+
+Constat (revue 5.3) : le gabarit d'Olala lit `reasoning_effort` (disabled, low, medium, high ; medium par défaut) et non `enable_thinking`. `llamacpp/client.py` ne déclare la capacité `thinking` que si le gabarit lit `enable_thinking` et n'envoie que `chat_template_kwargs {"enable_thinking": think}` ; le préflight refuse donc une piste think_on pour Olala.
+
+Ce qu'il faut faire :
+- `common/config.py` : clé de modèle facultative `reasoning_effort` (chaîne non vide), permise seulement sous `backend: llamacpp`, et seulement avec `tracks: [think_on]` et `think_on: true` (sinon `ConfigError` qui nomme le modèle). Absente, rien ne change : la configuration résolue et `generation_hash` des campagnes existantes restent identiques octet pour octet (test sur `calib-llamacpp-20261209`, `admission-llamacpp-ovh-20261210` et `admission-llamacpp-amont-20261210`).
+- `llamacpp/client.py` : pour un modèle qui porte `reasoning_effort`, une requête `think: true` envoie `chat_template_kwargs {"reasoning_effort": <valeur>}` (pas `enable_thinking`) ; la capacité `thinking` est ajoutée si le gabarit lit `reasoning_effort` ET que le modèle porte la clé. Les autres modèles gardent exactement le comportement actuel.
+- Le préflight (`common/preflight.py`) n'a pas à changer s'il lit les capacités du client ; sinon, adaptation minimale.
+- Registre (`models.yaml`) : trois entrées `-low`, `-medium`, `-high`, champs de l'entrée Olala (capacités `[chat, tools, thinking]`), source datée qui cite la décision et le gabarit. Vérifier que rien (rapport, export, Pareto, `office_use`) ne dédoublonne ou ne refuse deux tags de même `digest` ; s'il le fait, le signaler sans corriger.
+- Campagne `slm_quality_bench/campaigns/admission-llamacpp-ovh-raisonnement-20261210.yaml` : copie des réglages de `admission-llamacpp-ovh-20261210` (binaire, build, `sampling`, plafonds, paliers, juge, `gpu_check`), `extra_args` `["-lv", "4"]` seulement (sans le `reasoning_effort` serveur), modèles dans l'ordre low, medium, high, piste think_on seule. En-tête : durée à surveiller (28,6 tok/s au precheck ; au plafond de 4 096 jetons, ~30 h par modèle) : `STOP` au-delà de 20 h projetées au vu de `status`.
+- Tests : faux serveur (`tests/llamacpp_fake.py`) ; aucun Ollama, GPU ni modèle.
+- AD-19 (`docs/architecture/ARCHITECTURE-SPINE.md`) amendé en une ou deux phrases ; `docs/LANCER-LLAMACPP.md` si utile.
+
+Contraintes : sens des imports et règles de `REVIEW.md` ; seul `llamacpp/client.py` construit les requêtes ; `generation_hash` des campagnes existantes inchangé ; pas de modification de `admission-llamacpp-ovh-20261210.yaml` ni de `admission-llamacpp-amont-20261210.yaml` (en génération).
+
+- Given un modèle llama.cpp avec `reasoning_effort: low`, `tracks: [think_on]`, `think_on: true`, When `chat` est appelé avec `think=True`, Then le corps porte `chat_template_kwargs == {"reasoning_effort": "low"}` et pas `enable_thinking`.
+- Given un gabarit qui lit `reasoning_effort` et un modèle qui porte la clé, When les capacités sont lues, Then `thinking` y figure ; Given le même gabarit sans la clé au modèle, Then `thinking` n'y figure pas (comportement actuel).
+- Given `reasoning_effort` avec une piste think_off, ou sous Ollama, ou vide, When la campagne est chargée, Then `ConfigError`.
+- Given les trois campagnes llama.cpp existantes, When elles sont chargées, Then `generation_hash` est égal à la valeur écrite en dur avant le changement.
+- Given la nouvelle campagne, When elle est chargée, Then trois modèles low, medium, high, think_on seule, tags présents au registre, même `gguf_sha256` que la campagne Olala.
+
+#### Revue (story 5.4)
+
+##### Passe 1 (2026-12-10, SHA revu 3e40acc, CI absente : la CI ne tourne que sur PR vers `main`, PR non ouverte ; contrôles et tests ciblés en local)
+- Base à jour (origin/main = 7abe0cc), pas de rebase. Critères d'acceptation couverts par des tests à valeurs écrites en dur ; les trois `generation_hash` figés recalculés sur 7abe0cc (worktree détaché) : identiques. `reasoning_effort` entre dans `generation_hash` de la nouvelle campagne (section `generation` entière). Rapport, export, Pareto et `office_use` indexent par tag : deux tags de même `digest` ne sont ni dédoublonnés ni refusés.
+- Nit, medium (second avis 1) : `client.py` est sous `harness_hash`, une reprise d'une génération lancée avant la fusion serait bloquée. Rejeté pour le code (blocage voulu, AD-12) ; exploitation : checkout principal mis à jour entre deux campagnes seulement (journal du run).
+- Nit, medium (second avis 2) : ~30 h projetées par modèle, au-delà de la règle des 20 h. Rejeté : décision d'Anaël (ordre low, medium, high, `STOP` au-delà de 20 h au vu de `status`), dite dans l'en-tête de la campagne.
+- Nit, low (second avis 3) : `reasoning_effort` sans liste fermée. Gabarit d'Olala relu dans le GGUF local : la valeur est recopiée telle quelle dans le prompt système, une faute de frappe partirait donc sans erreur. Liste fermée rejetée (valeurs propres à chaque gabarit, Inkling en accepte d'autres) ; les valeurs de la campagne sont figées par test. Corrigé en partie : `none` et `disabled` (qui coupent le raisonnement, contraires à think_on) refusés par `config.py`, test ajouté.
+- Nit, low (second avis 4) : ETA de `status`, les niveaux jumeaux (même famille, MoE, paramètres) se servent de référence alors que leurs durées diffèrent. Rejeté : seulement avant les 10 premières lignes d'un modèle (`OWN_USAGE_LINES`), ensuite sa propre moyenne ; la décision `STOP` se prend sur le modèle en cours. medium et high restent sous-estimés tant qu'ils n'ont pas commencé.
+- Nit, low (second avis 5) : tests manquants. `recover`, relance et paliers de `num_ctx` relisent `_effort` par tag, sans état de lancement : rien de plus à tester. Refus préflight d'un modèle à niveau sur un gabarit qui ne lit pas `reasoning_effort` : constat de revue ci-dessous, test ajouté. `resolve_models` : couvert (`test_capacite_thinking_du_gabarit_reasoning_effort`).
+- Nit, low (second avis 6) : plafond 4 096 en think_on peut couper medium et high. Rejeté : règle du banc (comparabilité entre modèles) ; une coupure se lit en `done_reason = "length"`.
+- Sans défaut (second avis 7 à 12) : empreintes figées sur la base réelle, `digest` partagé sans consommateur fautif, préflight, tag passé au corps.
+- Nit, low (revue) : un modèle à niveau sur un gabarit qui lit `enable_thinking` mais pas `reasoning_effort` recevait `thinking`, et le client envoyait un `reasoning_effort` que le gabarit ignore : piste think_on sans effet, sans erreur. Corrigé : pour un modèle à niveau, `thinking` seulement si le gabarit lit `reasoning_effort` (refus au préflight sinon) ; AD-19 complété, test ajouté.
+- Complexité : aucun constat (dictionnaire par tag, construit une fois).
+- Contrôle `REVIEW.md` : aucun fichier de `data/` ni extrait de réponse ; seul `llamacpp/client.py` construit la requête ; imports inchangés ; registre aligné (trois tags, famille `olala`) ; campagnes en génération non modifiées.
+- Reste à Anaël : lancement après `admission-llamacpp-ovh-20261210` (`precheck` puis `generate` détaché), `STOP` au-delà de 20 h projetées.
+
 ## Epic 6 — Publication v0.6.0 (chantier E)
 
 ### 6.1 Release v0.6.0 et page publique (mixte)
