@@ -319,6 +319,28 @@ Même recette, avec `backend: llamacpp` et une campagne par fork. Modèles : Ola
 - Essais de chargement du 2026-12-10 (Bonsai 4B et 9B, Olala aux trois paliers) ajoutés au guide, points 1 et 3 de « À vérifier » cochés. Une réponse du 4B et du 9B reste à regarder (charabia possible sans erreur, format Q2_0).
 - Contrôle `REVIEW.md` : aucun fichier de `data/` ni contenu de réponse dans le diff ; registre et familles alignés ; pas de code modifié.
 
+### 5.4 Olala par niveau de raisonnement (llama.cpp)
+Décision d'Anaël du 2026-12-10 : Olala v1.0 mini 7A1B compte comme quatre modèles, un par niveau de raisonnement. « Sans » est `llamacpp/olala-v1.0-mini-7a1b:q5_k_m` (campagne `admission-llamacpp-ovh-20261210`, `--chat-template-kwargs {"reasoning_effort":"disabled"}` côté serveur, piste think_off), inchangé. Les trois autres sont des entrées distinctes du registre, mêmes poids : `llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m`, `-medium`, `-high`.
+
+Constat (revue 5.3) : le gabarit d'Olala lit `reasoning_effort` (disabled, low, medium, high ; medium par défaut) et non `enable_thinking`. `llamacpp/client.py` ne déclare la capacité `thinking` que si le gabarit lit `enable_thinking` et n'envoie que `chat_template_kwargs {"enable_thinking": think}` ; le préflight refuse donc une piste think_on pour Olala.
+
+Ce qu'il faut faire :
+- `common/config.py` : clé de modèle facultative `reasoning_effort` (chaîne non vide), permise seulement sous `backend: llamacpp`, et seulement avec `tracks: [think_on]` et `think_on: true` (sinon `ConfigError` qui nomme le modèle). Absente, rien ne change : la configuration résolue et `generation_hash` des campagnes existantes restent identiques octet pour octet (test sur `calib-llamacpp-20261209`, `admission-llamacpp-ovh-20261210` et `admission-llamacpp-amont-20261210`).
+- `llamacpp/client.py` : pour un modèle qui porte `reasoning_effort`, une requête `think: true` envoie `chat_template_kwargs {"reasoning_effort": <valeur>}` (pas `enable_thinking`) ; la capacité `thinking` est ajoutée si le gabarit lit `reasoning_effort` ET que le modèle porte la clé. Les autres modèles gardent exactement le comportement actuel.
+- Le préflight (`common/preflight.py`) n'a pas à changer s'il lit les capacités du client ; sinon, adaptation minimale.
+- Registre (`models.yaml`) : trois entrées `-low`, `-medium`, `-high`, champs de l'entrée Olala (capacités `[chat, tools, thinking]`), source datée qui cite la décision et le gabarit. Vérifier que rien (rapport, export, Pareto, `office_use`) ne dédoublonne ou ne refuse deux tags de même `digest` ; s'il le fait, le signaler sans corriger.
+- Campagne `slm_quality_bench/campaigns/admission-llamacpp-ovh-raisonnement-20261210.yaml` : copie des réglages de `admission-llamacpp-ovh-20261210` (binaire, build, `sampling`, plafonds, paliers, juge, `gpu_check`), `extra_args` `["-lv", "4"]` seulement (sans le `reasoning_effort` serveur), modèles dans l'ordre low, medium, high, piste think_on seule. En-tête : durée à surveiller (28,6 tok/s au precheck ; au plafond de 4 096 jetons, ~30 h par modèle) : `STOP` au-delà de 20 h projetées au vu de `status`.
+- Tests : faux serveur (`tests/llamacpp_fake.py`) ; aucun Ollama, GPU ni modèle.
+- AD-19 (`docs/architecture/ARCHITECTURE-SPINE.md`) amendé en une ou deux phrases ; `docs/LANCER-LLAMACPP.md` si utile.
+
+Contraintes : sens des imports et règles de `REVIEW.md` ; seul `llamacpp/client.py` construit les requêtes ; `generation_hash` des campagnes existantes inchangé ; pas de modification de `admission-llamacpp-ovh-20261210.yaml` ni de `admission-llamacpp-amont-20261210.yaml` (en génération).
+
+- Given un modèle llama.cpp avec `reasoning_effort: low`, `tracks: [think_on]`, `think_on: true`, When `chat` est appelé avec `think=True`, Then le corps porte `chat_template_kwargs == {"reasoning_effort": "low"}` et pas `enable_thinking`.
+- Given un gabarit qui lit `reasoning_effort` et un modèle qui porte la clé, When les capacités sont lues, Then `thinking` y figure ; Given le même gabarit sans la clé au modèle, Then `thinking` n'y figure pas (comportement actuel).
+- Given `reasoning_effort` avec une piste think_off, ou sous Ollama, ou vide, When la campagne est chargée, Then `ConfigError`.
+- Given les trois campagnes llama.cpp existantes, When elles sont chargées, Then `generation_hash` est égal à la valeur écrite en dur avant le changement.
+- Given la nouvelle campagne, When elle est chargée, Then trois modèles low, medium, high, think_on seule, tags présents au registre, même `gguf_sha256` que la campagne Olala.
+
 ## Epic 6 — Publication v0.6.0 (chantier E)
 
 ### 6.1 Release v0.6.0 et page publique (mixte)
