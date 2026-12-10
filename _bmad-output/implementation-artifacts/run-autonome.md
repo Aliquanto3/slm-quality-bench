@@ -244,3 +244,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 11:07 · 5.5 · second-avis · aucun high (harness_hash connu) · 58ccfbd
 - 2026-12-10 11:07 · 5.5 · review · aucun Important (Sonnet, story mécanique) ; 2 Nit corrigés · f4abe79
 - 2026-12-10 11:07 · 5.5 · fusion · #77 MERGED (CI verte) ; checkout principal avancé en fast-forward pendant Olala (risque accepté) : Bonsai partira avec --cache-ram 0 · 545d255
+- 2026-12-10 18:05 · 5.3 · décision · Olala sans raisonnement fini à 16:52 (code 0) ; Bonsai 2B think_on gardé : 58 tronquées sur 253 (23 %, seuil 40 %) ; llama-server à 1,2 Go de RAM, sans cache de prompts · —
