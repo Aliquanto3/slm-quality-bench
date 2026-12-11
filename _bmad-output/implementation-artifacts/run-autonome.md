@@ -250,3 +250,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-11 06:13 · 5.3 · décision · think_on gardé pour les trois Bonsai : 2B 25 % tronquées (final), 4B 28 % (final), 9B 34 % sur 274 ; 9B ~8,7 h projetées, fin Bonsai vers 10:40 · —
 - 2026-12-11 14:00 · 5.3 · dev · Bonsai fini à 11:17 (code 0, 18 h 25 au total, 9B 9,2 h) · —
 - 2026-12-11 14:00 · 5.4 · dev · Olala raisonnement lancée à 11:18 ; low 227/800, réflexion sur 227/227 (médiane 435 jetons), 12 % tronquées, ~8,5 h projetées (< 20 h) · —
+- 2026-12-11 17:15 · 5.4 · report · pause demandée par Anaël : STOP posé, Olala raisonnement arrêtée proprement à 17:14 (411/2 400, low à 51 %, ~12,4 h projetées) ; reprise : precheck puis generate de la campagne raisonnement · —
