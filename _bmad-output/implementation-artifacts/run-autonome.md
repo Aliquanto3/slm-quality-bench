@@ -247,3 +247,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-10 18:05 · 5.3 · décision · Olala sans raisonnement fini à 16:52 (code 0) ; Bonsai 2B think_on gardé : 58 tronquées sur 253 (23 %, seuil 40 %) ; llama-server à 1,2 Go de RAM, sans cache de prompts · —
 - 2026-12-10 18:33 · 5.3 · report · pause demandée par Anaël (jeu vidéo) : lancer-5.4 tué, STOP posé, Bonsai arrêté proprement à 18:33 (lancer-5.3.log écrit « fin des deux campagnes » à tort) ; reprise : supprimer STOP, relancer generate amont puis la campagne raisonnement · —
 - 2026-12-10 19:19 · 5.3 · décision · reprise demandée par Anaël : lancer-reprise.ps1 détaché (STOP retiré, Bonsai amont puis Olala raisonnement, sans git merge pour garder le harness_hash) · —
+- 2026-12-11 06:13 · 5.3 · décision · think_on gardé pour les trois Bonsai : 2B 25 % tronquées (final), 4B 28 % (final), 9B 34 % sur 274 ; 9B ~8,7 h projetées, fin Bonsai vers 10:40 · —
