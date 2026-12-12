@@ -255,3 +255,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-12 06:37 · 5.4 · dev · Olala low fini à 05:24 (13,2 h, 21 % tronquées) ; medium 136/800, ~8,3 h projetées ; alerte RAM disponible 1,9 Gio à la pointe (llama-server 6,4 Go, reste du poste) · —
 - 2026-12-12 06:43 · 5.4 · report · pause demandée par Anaël : STOP posé, arrêt propre à 06:43 (941/2 400, medium 141/800) ; projection corrigée de l'ordre des familles : medium ~17-18 h, high probablement > 20 h · —
 - 2026-12-12 07:09 · 5.4 · décision · reprise demandée par Anaël : lancer-reprise-2.ps1 relancé, precheck OK, première nouvelle réponse à 07:09 (942/2 400) · —
+- 2026-12-12 09:48 · 5.4 · report · pause demandée par Anaël : STOP posé, arrêt propre à 09:48 (1 053/2 400, medium 253/800) · —
