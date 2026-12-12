@@ -252,3 +252,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-11 14:00 · 5.4 · dev · Olala raisonnement lancée à 11:18 ; low 227/800, réflexion sur 227/227 (médiane 435 jetons), 12 % tronquées, ~8,5 h projetées (< 20 h) · —
 - 2026-12-11 17:15 · 5.4 · report · pause demandée par Anaël : STOP posé, Olala raisonnement arrêtée proprement à 17:14 (411/2 400, low à 51 %, ~12,4 h projetées) ; reprise : precheck puis generate de la campagne raisonnement · —
 - 2026-12-11 22:07 · 5.4 · décision · reprise demandée par Anaël : lancer-reprise-2.ps1 détaché, precheck OK, première nouvelle réponse à 22:07 (412/2 400) · —
+- 2026-12-12 06:37 · 5.4 · dev · Olala low fini à 05:24 (13,2 h, 21 % tronquées) ; medium 136/800, ~8,3 h projetées ; alerte RAM disponible 1,9 Gio à la pointe (llama-server 6,4 Go, reste du poste) · —
