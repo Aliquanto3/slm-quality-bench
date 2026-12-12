@@ -262,3 +262,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-12 17:19 · 5.4 · report · pause demandée par Anaël : STOP posé, arrêt propre à 17:19 (medium à 49 %) ; reprise : lancer-reprise-2.ps1 · —
 - 2026-12-12 18:00 · 5.4 · décision · reprise demandée par Anaël : lancer-reprise-2.ps1 relancé, precheck OK, première nouvelle réponse à 18:00 (medium 49 %) ; fin estimée dim. 13/12 vers 14:14, peu fiable sans durée connue pour high · —
 - 2026-12-12 19:49 · 5.4 · décision · panne de courant (redémarrage à 19:40) ; generation.jsonl intact (1 234 lignes valides), verrous OS levés ; lancer-reprise-2.ps1 relancé par Anaël, precheck OK, première nouvelle réponse avant 19:49 (medium 54 %) ; fin estimée dim. 13/12 vers 16:49 · —
+- 2026-12-12 20:15 · 5.4 · report · pause demandée par Anaël : STOP posé, arrêt propre à 20:14 (1 247 lignes, medium à 56 %) ; reprise : lancer-reprise-2.ps1 · —
