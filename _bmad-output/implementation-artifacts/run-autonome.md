@@ -257,3 +257,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-12 07:09 · 5.4 · décision · reprise demandée par Anaël : lancer-reprise-2.ps1 relancé, precheck OK, première nouvelle réponse à 07:09 (942/2 400) · —
 - 2026-12-12 09:48 · 5.4 · report · pause demandée par Anaël : STOP posé, arrêt propre à 09:48 (1 053/2 400, medium 253/800) · —
 - 2026-12-12 13:09 · 5.4 · décision · reprise demandée par Anaël : lancer-reprise-2.ps1 relancé, precheck OK, première nouvelle réponse à 13:09 (1 054/2 400) · —
+- 2026-12-12 15:16 · 5.4 · report · pause demandée par Anaël : STOP posé, arrêt propre à 15:16 (1 127/2 400, medium 327/800) · —
