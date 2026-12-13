@@ -269,3 +269,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-13 08:25 · 5.4 · dev · grade et report --partial (sans juge) : Olala think_off 37,0 % (admission-llamacpp-ovh-20261210), low 53,3 %, medium 49,6 %, high hors classement ; rapports non commités (juge opus à décider par Anaël) · —
 - 2026-12-13 08:39 · 5.4 · décision · Anaël : high abandonné (Olala hors frontière de Pareto) ; jugement opus de la rédaction autorisé (plafond 15 $ par campagne), lancé sur les deux campagnes Olala · —
 - 2026-12-13 09:06 · 5.4 · dev · jugement opus fini (2,43 $) ; Olala think_off 41,6 %, low 56,7 %, medium 52,4 % ; rapports en PR #78 (bench/olala-rapports) · —
+- 2026-12-13 11:00 · 5.3 · dev · Bonsai notée, jugement opus 4,50 $ ; think_off 9B 64,8 %, 4B 62,5 %, 2B 43,2 % ; think_on 4B 61,2 %, 9B 59,6 %, 2B 49,6 % ; rapport en PR (bench/bonsai-rapport) · —
