@@ -1,0 +1,263 @@
+{
+  "blocking": {
+    "backend": "llamacpp",
+    "backend_version": "ovh-b10",
+    "generation": {
+      "hash": "17a066374387d200b98a7cd09e209b1396ef8690d42841501e915e0ca2e4aa58",
+      "resolved": {
+        "backend": "llamacpp",
+        "caps": {
+          "think_off": {
+            "default": 4096,
+            "rag": 2048
+          },
+          "think_on": {
+            "default": 4096,
+            "rag": 2048,
+            "reasoning": 4096
+          }
+        },
+        "llamacpp": {
+          "binary": "C:\\tools\\llama-ovh-7c8d1e7\\llama-server.exe",
+          "build": "b10",
+          "extra_args": [
+            "-lv",
+            "4"
+          ],
+          "fork": "ovh",
+          "ngl": 99,
+          "sampling": {
+            "min_p": 0.05,
+            "repeat_last_n": 64,
+            "repeat_penalty": 1.0,
+            "top_k": 40,
+            "top_p": 0.9
+          },
+          "wait_s": 600
+        },
+        "max_attempts": 3,
+        "max_consecutive_errors": 5,
+        "max_tool_calls_per_turn": 8,
+        "min_prefill_tok_s": 50.0,
+        "models": [
+          {
+            "family": "olala",
+            "gguf": "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf",
+            "gguf_sha256": "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+            "num_ctx_max": 32768,
+            "reasoning_effort": "low",
+            "tag": "llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m",
+            "think_off": null,
+            "think_on": true,
+            "tracks": [
+              "think_on"
+            ]
+          },
+          {
+            "family": "olala",
+            "gguf": "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf",
+            "gguf_sha256": "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+            "num_ctx_max": 32768,
+            "reasoning_effort": "medium",
+            "tag": "llamacpp/olala-v1.0-mini-7a1b-medium:q5_k_m",
+            "think_off": null,
+            "think_on": true,
+            "tracks": [
+              "think_on"
+            ]
+          },
+          {
+            "family": "olala",
+            "gguf": "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf",
+            "gguf_sha256": "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+            "num_ctx_max": 32768,
+            "reasoning_effort": "high",
+            "tag": "llamacpp/olala-v1.0-mini-7a1b-high:q5_k_m",
+            "think_off": null,
+            "think_on": true,
+            "tracks": [
+              "think_on"
+            ]
+          }
+        ],
+        "num_ctx_tiers": [
+          4096,
+          8192,
+          16384,
+          32768
+        ],
+        "ollama_wait_s": 600,
+        "request": {
+          "k": 1,
+          "seed_base": 0,
+          "temperature": 0
+        },
+        "selection": null
+      }
+    },
+    "generation_manifest": null,
+    "harness_hash": "77a0ef2b68854e37606527c96672eeb1edc01a408efe8810b38ad18599d8063a",
+    "judge": null,
+    "machine": "tour-rtx3050",
+    "models_resolved": [
+      {
+        "capabilities": [
+          "completion",
+          "thinking",
+          "tools"
+        ],
+        "context_length": 100000,
+        "digest": "sha256:ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+        "family": "olala",
+        "num_ctx_max": 32768,
+        "tag": "llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m",
+        "think_off": null,
+        "think_on": true,
+        "tracks": [
+          "think_on"
+        ]
+      },
+      {
+        "capabilities": [
+          "completion",
+          "thinking",
+          "tools"
+        ],
+        "context_length": 100000,
+        "digest": "sha256:ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+        "family": "olala",
+        "num_ctx_max": 32768,
+        "tag": "llamacpp/olala-v1.0-mini-7a1b-medium:q5_k_m",
+        "think_off": null,
+        "think_on": true,
+        "tracks": [
+          "think_on"
+        ]
+      },
+      {
+        "capabilities": [
+          "completion",
+          "thinking",
+          "tools"
+        ],
+        "context_length": 100000,
+        "digest": "sha256:ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+        "family": "olala",
+        "num_ctx_max": 32768,
+        "tag": "llamacpp/olala-v1.0-mini-7a1b-high:q5_k_m",
+        "think_off": null,
+        "think_on": true,
+        "tracks": [
+          "think_on"
+        ]
+      }
+    ],
+    "ollama_version": null,
+    "set": {
+      "hash": "8081ad7474a1428882631fe98234c85ef8f1a100718efc033960a0d4b8e22e1d",
+      "id": "set-v3",
+      "n": {
+        "think_off": 800,
+        "think_on": 800
+      }
+    }
+  },
+  "campaign": "admission-llamacpp-ovh-raisonnement-20261210",
+  "created_at": "2026-12-11T10:19:20Z",
+  "informative": {
+    "checklist": {
+      "gpu_check": {
+        "enabled": true,
+        "loaded_models": 0,
+        "max_idle_used_mib": 1024,
+        "processes": 1,
+        "used_mib": 5
+      },
+      "ollama_num_parallel": null,
+      "reminders": [
+        "Mises à jour automatiques d'Ollama coupées",
+        "Windows Update en pause pour la durée de la campagne",
+        "OLLAMA_NUM_PARALLEL absent ou à 1 pour le service Ollama",
+        "Aucun autre usage du GPU (contrôlé par nvidia-smi : gpu_check de la campagne)",
+        "Données NLTK et dépendances installées"
+      ]
+    },
+    "code_commit": "545d255244d8b486df03239de8f411f1120b3a8d",
+    "nvidia_driver": "610.88",
+    "ollama_env": {},
+    "packages": {
+      "absl-py": "2.5.1",
+      "annotated-types": "0.8.0",
+      "anthropic": "2.3.0",
+      "anyio": "4.15.1",
+      "attrs": "26.1.0",
+      "black": "26.10.1",
+      "click": "8.5.0",
+      "cloudpickle": "3.1.2",
+      "colorama": "0.4.6",
+      "defusedxml": "0.7.1",
+      "docstring_parser": "0.18.0",
+      "emoji": "2.16.0",
+      "filelock": "4.2.4",
+      "formulaic": "1.2.2",
+      "fsspec": "2026.9.0",
+      "h11": "0.16.0",
+      "hf-xet": "1.7.1",
+      "httpcore2": "2.16.0",
+      "httpx2": "2.16.0",
+      "huggingface_hub": "2.3.0",
+      "idna": "3.20",
+      "immutabledict": "4.3.1",
+      "iniconfig": "2.3.1",
+      "interface_meta": "2.0.1",
+      "isort": "9.0.2",
+      "jiter": "0.18.0",
+      "joblib": "1.6.0",
+      "jsonschema": "4.26.0",
+      "jsonschema-specifications": "2025.9.1",
+      "langdetect": "1.0.9",
+      "mpmath": "1.4.1",
+      "mypy_extensions": "1.1.0",
+      "narwhals": "2.28.0",
+      "nltk": "3.10.4",
+      "numpy": "2.5.4",
+      "openai": "3.41.0",
+      "opentelemetry-api": "1.45.1",
+      "packaging": "26.3",
+      "pandas": "3.1.0",
+      "pathspec": "1.1.1",
+      "patsy": "1.0.3",
+      "platformdirs": "4.13.3",
+      "pluggy": "1.7.0",
+      "pyarrow": "26.0.0",
+      "pydantic": "2.14.1",
+      "pydantic_core": "2.50.1",
+      "pygments": "2.21.0",
+      "pytest": "9.1.1",
+      "python-dateutil": "3.0.0",
+      "python-dotenv": "1.2.4",
+      "pytokens": "0.4.1",
+      "pyyaml": "6.0.3",
+      "referencing": "0.37.0",
+      "regex": "2026.9.29",
+      "rpds-py": "2026.9.1",
+      "ruff": "0.17.1",
+      "scipy": "1.18.1",
+      "six": "1.17.0",
+      "slm-quality-bench": "0.5.0",
+      "sniffio": "1.3.1",
+      "statsmodels": "0.15.0",
+      "syllapy": "0.8.0",
+      "tqdm": "4.70.1",
+      "truststore": "0.10.5",
+      "typing-inspection": "0.4.4",
+      "typing_extensions": "4.16.0",
+      "tzdata": "2026.6",
+      "wrapt": "2.5.1"
+    },
+    "prices": null,
+    "python": "3.14.6"
+  },
+  "phase": "generation",
+  "schema": "qb.manifest/1"
+}
