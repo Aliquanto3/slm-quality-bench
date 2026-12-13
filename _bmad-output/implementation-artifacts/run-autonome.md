@@ -270,3 +270,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-13 08:39 · 5.4 · décision · Anaël : high abandonné (Olala hors frontière de Pareto) ; jugement opus de la rédaction autorisé (plafond 15 $ par campagne), lancé sur les deux campagnes Olala · —
 - 2026-12-13 09:06 · 5.4 · dev · jugement opus fini (2,43 $) ; Olala think_off 41,6 %, low 56,7 %, medium 52,4 % ; rapports en PR #78 (bench/olala-rapports) · —
 - 2026-12-13 11:00 · 5.3 · dev · Bonsai notée, jugement opus 4,50 $ ; think_off 9B 64,8 %, 4B 62,5 %, 2B 43,2 % ; think_on 4B 61,2 %, 9B 59,6 %, 2B 49,6 % ; rapport en PR (bench/bonsai-rapport) · —
+- 2026-12-13 21:13 · 5.3 · décision · analyse Pareto score / VRAM médiane : Bonsai 4B (1,7 Go) sur la frontière dans les deux pistes, 9B (2,8 Go) sur la frontière sans réflexion seulement, 2B en bas de frontière ; les trois dans les seuils bureautiques (RAM dispo ≥ 10,4 Gio, ≤ 9,2 h) ; verdict office_use à confirmer par Anaël · —
