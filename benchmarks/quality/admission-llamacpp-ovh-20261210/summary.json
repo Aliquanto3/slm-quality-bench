@@ -1,0 +1,439 @@
+{
+  "aa_reference": {
+    "date": "2026-10-17",
+    "latest": {
+      "date": "2026-12-09",
+      "path": "references/aa-2026-12-09.json",
+      "sha256": "3b16c691f9d879f6acb31e8b423ccf210622661b3f33dffe187381d2233c0a61",
+      "version": "5.0.2"
+    },
+    "path": "references/aa-2026-10-17.json",
+    "sha256": "14860c29f48f80cb9321905db49e52f812af791891665390732bf9c28a18770b",
+    "version": "4.3.2"
+  },
+  "aa_warnings": [
+    "le relevé AA le plus récent (2026-12-09) est antérieur à la fin de la campagne (2026-12-10) : refaire un relevé AA daté avant ce rapport."
+  ],
+  "campaign": "admission-llamacpp-ovh-20261210",
+  "completeness": {
+    "awaiting_judgment": 0,
+    "config_discordant": false,
+    "expected": 800,
+    "generation_discordant": 0,
+    "generation_missing": 0,
+    "grading_discordant": 0,
+    "grading_missing": 0,
+    "retained": 800
+  },
+  "engine": {
+    "backend": "llamacpp",
+    "calibration_gap": {
+      "ci_high": 1.8,
+      "ci_low": -0.5,
+      "date": "2026-12-09",
+      "global_points": 0.6,
+      "model": "gemma4:e4b-it-qat",
+      "source": "docs/deferred-work.md"
+    },
+    "version": "ovh-b10"
+  },
+  "generation_manifest": "f9ed0302478c881d57547c8f8579b4558208c1b2c9f5634e4e916a45a3690418",
+  "judgment_manifest": "0e0b8b0df27a8f19d2a22bcaf54bde096782cfdaf3f0966e41a1ac1ea9d06878",
+  "k": 1,
+  "method": {
+    "alpha": 0.05,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 20261011,
+    "common_min_coverage": 0.9,
+    "excluded_sources": [
+      {
+        "decided": "2026-10-29",
+        "reason": "la tâche ne mesure plus le modèle : prompts sous-estimés d'environ 27 % par est_prompt_tokens, contexte dépassé pour presque tous les modèles (160 context_exceeded sur 248 lignes dès le palier 8 192, troncature silencieuse d'Ollama aux paliers 16 384 et 32 768)",
+        "source": "oneruler-fr-cwe"
+      }
+    ]
+  },
+  "models": [
+    {
+      "digest": "sha256:ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860",
+      "family": "olala",
+      "office_use": null,
+      "silent_truncations": 0,
+      "tag": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+      "tracks": [
+        "think_off"
+      ]
+    }
+  ],
+  "partial": false,
+  "schema": "qb.report/2",
+  "set": {
+    "hash": "8081ad7474a1428882631fe98234c85ef8f1a100718efc033960a0d4b8e22e1d",
+    "id": "set-v3"
+  },
+  "tracks": [
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 736,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.450342661144,
+              "ci_low": 0.381133788131,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 776,
+              "group": 1,
+              "mean": 0.415738224638,
+              "mean_all": 0.415738224638,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 736,
+              "n_all": 736,
+              "rank": 1,
+              "se": 0.017655649175,
+              "sim_ci_high": 0.450342661144,
+              "sim_ci_low": 0.381133788131,
+              "truncated": 111,
+              "truncation_rate": 0.143041237113
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 90,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.231598779201,
+              "ci_low": 0.0863998878666,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.144444444444,
+              "mean_all": 0.144444444444,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 90,
+              "n_all": 90,
+              "rank": 1,
+              "se": 0.0370555509282,
+              "sim_ci_high": 0.231598779201,
+              "sim_ci_low": 0.0863998878666,
+              "truncated": 39,
+              "truncation_rate": 0.3
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.491666666667,
+                "mean_all": 0.491666666667,
+                "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+                "n": 130,
+                "n_all": 130
+              }
+            ]
+          },
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.447004417241,
+              "ci_low": 0.284020630474,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.361538461538,
+              "mean_all": 0.361538461538,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0421379056804,
+              "sim_ci_high": 0.447004417241,
+              "sim_ci_low": 0.284020630474,
+              "truncated": 38,
+              "truncation_rate": 0.292307692308
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.32678133034,
+              "ci_low": 0.180097923804,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.246153846154,
+              "mean_all": 0.246153846154,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0377809608317,
+              "sim_ci_high": 0.32678133034,
+              "sim_ci_low": 0.180097923804,
+              "truncated": 16,
+              "truncation_rate": 0.123076923077
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 58,
+                "mean": 0.251267271162,
+                "mean_all": 0.251267271162,
+                "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+                "n": 52,
+                "n_all": 52
+              }
+            ]
+          },
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.618067932794,
+              "ci_low": 0.434636943462,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.527272727273,
+              "mean_all": 0.527272727273,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0476021579292,
+              "sim_ci_high": 0.618067932794,
+              "sim_ci_low": 0.434636943462,
+              "truncated": 2,
+              "truncation_rate": 0.0181818181818
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 86,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 30,
+                "mean": 0.428110284421,
+                "mean_all": 0.428110284421,
+                "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+                "n": 56,
+                "n_all": 56
+              }
+            ]
+          },
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.344628729408,
+              "ci_low": 0.165619650599,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 86,
+              "group": 1,
+              "mean": 0.244186046512,
+              "mean_all": 0.244186046512,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 86,
+              "n_all": 86,
+              "rank": 1,
+              "se": 0.0463253435586,
+              "sim_ci_high": 0.344628729408,
+              "sim_ci_low": 0.165619650599,
+              "truncated": 7,
+              "truncation_rate": 0.0813953488372
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.745079660626,
+              "ci_low": 0.571149596912,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.663636363636,
+              "mean_all": 0.663636363636,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0450477666176,
+              "sim_ci_high": 0.745079660626,
+              "sim_ci_low": 0.571149596912,
+              "truncated": 6,
+              "truncation_rate": 0.0545454545455
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 80,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.824055441961,
+              "ci_low": 0.725527891372,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 80,
+              "group": 1,
+              "mean": 0.774791666667,
+              "mean_all": 0.774791666667,
+              "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+              "n": 80,
+              "n_all": 80,
+              "rank": 1,
+              "se": 0.025135041094,
+              "sim_ci_high": 0.824055441961,
+              "sim_ci_low": 0.725527891372,
+              "truncated": 3,
+              "truncation_rate": 0.0375
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "latest": {
+          "ci_high": null,
+          "ci_low": null,
+          "conclusion": null,
+          "date": "2026-12-09",
+          "models": [],
+          "n": 0,
+          "p": null,
+          "rho": null,
+          "status": "too_few",
+          "version": "5.0.2"
+        },
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "rows": [
+          {
+            "latest": null,
+            "mean": 0.415738224638,
+            "model": "llamacpp/olala-v1.0-mini-7a1b:q5_k_m",
+            "reference": null
+          }
+        ],
+        "status": "computed",
+        "variant": "non_reasoning",
+        "version": "4.3.2"
+      },
+      "track": "think_off"
+    }
+  ]
+}
