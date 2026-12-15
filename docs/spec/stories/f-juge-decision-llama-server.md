@@ -88,3 +88,13 @@ Base `main` c653518, à jour. CI de branche non lancée (pas de push demandé) :
 - Écart déclaré · accepté : `/api/ps` d'Ollama lu au mieux, comme pour les juges Ollama.
 - Nit · low · relecteur · reporté : `stop_stale_server` passe après le contrôle du GPU ; un `llama-server` resté d'un juge tué ferait refuser le GPU avant d'être arrêté. Rare (Job Object `KILL_ON_JOB_CLOSE`) ; `generate` ou un arrêt manuel le libère.
 - Complexité : 0 constat.
+
+### Passe 2 (2026-12-15, SHA revu 38f87c4, CI verte)
+
+Base `main` c653518, à jour. Relu : `eeb6d17..38f87c4`. Tests ciblés `test_judge*`, `test_llamacpp*`, `test_schemas*` : 378 réussis en local.
+
+- Correctifs de la passe 1 confirmés : sonde 501 → code 2, manifeste absent, serveur arrêté ; schéma `qb.manifest/1` identique à `main` ; `binary`/`gguf` contrôlés (code 2) ; `OSError` → `JudgeLaunchError` ; `close()` ne masque plus l'exception d'origine. Juges Ollama et `LlamaServerBackend` intacts (tests verts, `endpoint` inchangé hors `llamacpp`).
+- Vérifié par exécution (test jetable) : sonde en 500 → ignorée, jugement normal, code 0, serveur arrêté ; sonde en `ReadTimeout` → laissée au jugement, code 1 propre, serveur arrêté.
+- Nit · low · relecteur · rejeté : une issue non 501 de la sonde (500, délai) n'est pas journalisée. Le jugement qui suit la rencontre et la traite, avec son propre message.
+- Nit · low · relecteur · rejeté : `stop_error` convertirait en `JudgeLaunchError` toute `BackendError` sortie du corps. Aucun chemin après le lancement ne lève de `BackendError` (`systemone.py` passe par `httpx2`), et le code de sortie resterait 1.
+- Complexité : 0 constat.
