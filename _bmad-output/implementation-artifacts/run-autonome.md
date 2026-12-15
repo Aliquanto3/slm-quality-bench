@@ -38,3 +38,11 @@ Au plus 1 story en développement à la fois.
 - 2026-12-15 08:03 · 1 · review · passe 2 Opus : aucun Important ; revue consignée dans la fiche · e116e52
 - 2026-12-15 08:20 · 1 · CI · verte · e116e52
 - 2026-12-15 08:20 · 1 · fusion · PR #81 MERGED · f39b584
+- 2026-12-15 · 2 · décision · d1:2b et pplx-decider-flash : tags Ollama MLX seulement (Mac) ; remplacés par d1:3b-q8_0 et kev:4b-q4_K_M · —
+- 2026-12-15 08:39 · 2 · dev · fini : laya-ml, d1-omni, kev-08b mesurés (GPU et processeur seul) et calibrés, accord 62 à 79 %, aucun admissible · f9fe717
+- 2026-12-15 08:39 · 2 · report · d1-3B et kev 4 B non essayés : téléchargement à ~150 Ko/s (~4 h), arrêté ; décision à Anaël · —
+- 2026-12-15 08:43 · 2 · second-avis · 2 medium (conclusion « hasard » trop forte, généralisation dans deferred-work), 9 low · f9fe717
+- 2026-12-15 08:54 · 2 · review · passe 1 Opus : 2 medium corrigés (formulations), 8 low corrigés ; correctifs de rédaction vérifiés par l'orchestrateur, pas de passe 2 · 9a0834c
+- 2026-12-15 09:06 · 2 · CI · verte · 9a0834c
+- 2026-12-15 09:06 · 2 · fusion · PR #82 MERGED · e30e77e
+- 2026-12-15 09:06 · run · attente humaine · Anaël : juge de campagne (recommandation : opus, repli mimo), essai des modèles de 3 à 5 B (téléchargement lent), suite des stories 3 à 5 · —
