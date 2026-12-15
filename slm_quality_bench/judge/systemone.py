@@ -14,7 +14,7 @@ Contrat réel (OpenAPI TypeSafe 0.2.0, doc Ollama ≥ 0.35, llama-server PR #298
 être exactement celles de la requête (aucun appariement par position). 1 à 64 questions par
 requête (limite d'Ollama ; une génération de plus de 64 critères fait plusieurs requêtes). ``verdict = probabilité ≥ 0,5``. Statut 501 (llama-server : GGUF sans métadonnée
 ``{arch}.decision.type``) : panne de configuration, arrêt sans ligne. Statuts 400, 413 et 422 : requête
-refusée, échec de l'unité ; 402, 401, 403, 404 : arrêt de lancement. llama.cpp rend toujours ``output_tokens: 0``.
+refusée, échec de l'unité ; 408, 429 et 5xx : essai à refaire ; 402, 401, 403, 404 : arrêt de lancement. llama.cpp rend toujours ``output_tokens: 0``.
 
 Une requête par ligne de génération (tous ses critères). Tokens et coût de la requête répartis
 sur ses lignes (somme conservée). Juge local : URL ``localhost``/``127.0.0.1`` seulement, sans
@@ -41,6 +41,11 @@ MAX_QUESTIONS = 64  # limite d'Ollama : 1 à 64 questions par requête
 THRESHOLD = 0.5
 # Statuts qui ne tiennent pas à l'unité (clé, chemin ou modèle) : arrêt sans ligne (code 1).
 LAUNCH_STATUSES = (401, 402, 403, 404, 501)
+LAUNCH_HINTS = {
+    402: "crédit du compte épuisé",
+    404: "vérifier le modèle et le point d'accès",
+    501: "GGUF sans métadonnée de décision ({arch}.decision.type)",
+}
 
 
 def _usage_count(usage: Any, name: str) -> int:
@@ -112,7 +117,10 @@ class SystemOneJudge(Judge):
 
     def estimate(self, items: Sequence[Unit]) -> float:
         body = self.body(items)
-        chars = len(body["state"]) + sum(len(q["instructions"]) for q in body["questions"].values())
+        chars = len(body["state"]) + sum(
+            len(q["instructions"]) + sum(len(text) for text in q["criteria"].values())
+            for q in body["questions"].values()
+        )
         # Sortie : une probabilité par question, quelques tokens chacune.
         return estimate_cost(
             self.config.prices, chars, 16 * len(items), self.config.options["chars_per_token"]
@@ -127,9 +135,9 @@ class SystemOneJudge(Judge):
             # Clé refusée, chemin ou modèle introuvable : panne de configuration, aucune ligne.
             raise JudgeLaunchError(
                 f"juge {self.config.id} : requête refusée (statut {response.status_code}) ; "
-                "vérifier la clé, le modèle (501 : GGUF sans métadonnée de décision) et le point d'accès"
+                + LAUNCH_HINTS.get(response.status_code, "vérifier la clé et le point d'accès")
             )
-        if response.status_code == 429 or response.status_code >= 500:
+        if response.status_code in (408, 429) or response.status_code >= 500:
             raise TransientError(f"statut {response.status_code}")
         if response.status_code >= 400:
             raise UnitError(f"requête refusée (statut {response.status_code})")

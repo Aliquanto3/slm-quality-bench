@@ -9,7 +9,7 @@ import pytest
 
 from slm_quality_bench.common import paths
 from slm_quality_bench.common.config import load_judges
-from slm_quality_bench.judge.base import JudgeLaunchError, UnitError
+from slm_quality_bench.judge.base import JudgeLaunchError, TransientError, UnitError
 from slm_quality_bench.judge.prompt import SYSTEMONE_CRITERIA, SYSTEMONE_SYSTEM
 from slm_quality_bench.judge.systemone import MAX_QUESTIONS, SystemOneJudge
 from slm_quality_bench.judge.units import Unit
@@ -101,7 +101,7 @@ def test_attempt_reads_indexed_answers_and_input_output_usage():
     assert sum(v.tokens[1] for v in verdicts) == 0
 
 
-def test_estimate_counts_state_and_instructions():
+def test_estimate_counts_state_instructions_and_criteria():
     judge = _judge(_ok)
     judge.config = dataclasses.replace(
         judge.config, prices={"input_per_mtok": 1_000_000, "output_per_mtok": 0}
@@ -110,7 +110,26 @@ def test_estimate_counts_state_and_instructions():
     items = _units(2)
     state = len(SYSTEMONE_SYSTEM) + 2 + len("## Consigne\n\nÉcris un poème.\n\n")
     state += len("## Réponse à évaluer\n\nUn vers.")
-    assert judge.estimate(items) == state + len("Question 1 ?") + len("Question 2 ?")
+    criteria = len("La réponse satisfait ce critère.") + len(
+        "La réponse ne satisfait pas ce critère."
+    )
+    assert judge.estimate(items) == state + len("Question 1 ?") + len("Question 2 ?") + 2 * criteria
+
+
+@pytest.mark.parametrize(
+    ("status", "hint"), [(402, "crédit"), (501, "métadonnée de décision"), (401, "clé")]
+)
+def test_launch_error_message_names_the_cause(status, hint):
+    judge = _judge(lambda request: httpx2.Response(status, json={"error": "x"}))
+    with pytest.raises(JudgeLaunchError, match=hint):
+        judge.attempt(_units(1))
+
+
+@pytest.mark.parametrize("status", [408, 429, 500, 503])
+def test_timeout_and_server_errors_are_transient(status):
+    judge = _judge(lambda request: httpx2.Response(status, json={"error": "x"}))
+    with pytest.raises(TransientError, match=f"statut {status}"):
+        judge.attempt(_units(1))
 
 
 @pytest.mark.parametrize("status", [401, 402, 403, 404, 501])

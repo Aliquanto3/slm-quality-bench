@@ -116,3 +116,18 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
    - **B** : garder les juges cloud seuls.
 3. **Licence LFM v1.0 (famille d1).** Elle limite l'usage commercial au-delà de 10 M$ de chiffre d'affaires annuel. Un essai de recherche est libre, mais une recommandation aux collègues pour un usage en entreprise pourrait ne pas l'être. Faut-il garder la famille d1 dans les candidats publiés ?
 4. **Mesure sur processeur seul.** Faut-il l'imposer, pour le cas bureautique où la carte graphique reste libre, ou la laisser en option ?
+
+## Revue
+
+Story 1 (juge `systemone` aligné sur le contrat réel de `POST /v1/systemone`).
+
+### Passe 1 (2026-12-15, SHA revu 1f2f949, CI verte)
+
+- Important · medium · second avis (2) · corrigé · un id de critère en double faisait lever `ValueError` par `body()` en cours de lancement, après des lignes déjà écrites (le schéma des questions n'impose pas l'unicité) ; refus désormais à la lecture des entrées (`judge/units.py`, `JudgeInputError`, code 1, aucune ligne), test de commande ajouté.
+- Nit · low · second avis (1) · corrigé · message de 402 (crédit épuisé) et de 501 propre à chaque statut d'arrêt.
+- Nit · low · second avis (3) · corrigé · `estimate()` compte aussi les deux `criteria` de chaque question (plafond de coût du decider hébergé moins optimiste) ; test réaligné.
+- Nit · low · second avis (4) · corrigé en partie · 408 traité comme 429 (essai à refaire) ; 409 reste un échec d'unité, sans cas connu dans le contrat.
+- Nit · low · second avis (6) · corrigé · le faux serveur refuse plus de 64 questions (422) ; test de commande à 70 critères (paquets de 64 et 6).
+- Pre-existing · low · second avis (5) · reporté · `base.py` rejoue un `UnitError` (400, 413, 422) jusqu'à `max_attempts`, donc facturé à chaque essai sur un juge cloud ; antérieur à la story, à trancher avec l'activation du decider.
+- Nit · low · second avis (7) · rejeté · la limite de 64 appliquée au decider hébergé est prudente et sans effet sur les verdicts ; à relever quand son point d'accès sera connu (`endpoint: null`).
+- Nit · low · second avis (8) · rejeté · une réponse sans `type` reste lisible tant que `noul` est une probabilité valide ; un `type` présent et différent est bien refusé.

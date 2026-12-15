@@ -547,3 +547,26 @@ def test_local_judge_refuses_when_machine_lock_is_held(server):
         assert _run() == 1
     assert not paths.judgment_dir(CAMPAIGN, JUDGE_ID).exists()
     assert server.systemone_bodies() == []
+
+
+def test_more_than_64_criteria_are_sent_in_packets_of_64(server):
+    criteria = [{"id": f"k{i:02d}", "question": f"Critère synthétique {i} ?"} for i in range(70)]
+    campaign = build_campaign(writing=1, criteria=criteria)
+    server.responder = lambda body, fake: {
+        "model": body["model"],
+        "answers": {name: {"type": "noul", "noul": 0.8} for name in body["questions"]},
+        "usage": {"input_tokens": 10, "output_tokens": 0},
+    }
+    assert _run() == 0
+    assert [len(body["questions"]) for body in server.systemone_bodies()] == [64, 6]
+    assert sorted(line["key"] for line in _lines()) == campaign["expected_keys"]
+    assert all(line["error"] is None for line in _lines())
+
+
+def test_duplicate_criterion_id_refuses_launch_without_lines(server, capsys):
+    criteria = [{"id": "c1", "question": "Critère synthétique 1 ?"}] * 2
+    build_campaign(criteria=criteria)
+    assert _run() == 1
+    assert "identifiant de critère en double" in capsys.readouterr().err
+    assert not paths.judgment_path(CAMPAIGN, JUDGE_ID).exists()
+    assert server.systemone_bodies() == []
