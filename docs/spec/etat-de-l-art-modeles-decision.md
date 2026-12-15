@@ -49,6 +49,8 @@ Le juge actuel (`slm_quality_bench/judge/systemone.py`) suppose un autre contrat
 
 Seule la forme d'une réponse `noul` (`{"type": "noul", "noul": p}`) est juste. Le faux serveur des tests reproduit la même hypothèse, si bien que les tests passent quand même.
 
+Écarts corrigés par la story 1 (2026-12-15) : le juge parle le contrat réel et le faux serveur des tests le valide.
+
 ## 2. Servir un modèle en local
 
 ### Ollama [P]

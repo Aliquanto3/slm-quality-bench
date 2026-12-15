@@ -46,11 +46,16 @@ def build_campaign(
     private: bool = False,
     checked: bool = False,
     blocking: dict[str, Any] | None = None,
+    criteria: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Campagne ``judge-test`` : ``writing`` réponses de rédaction ``ok`` (4 critères chacune),
     une rédaction tronquée et une question de raisonnement (jamais jugées). ``checked`` : le
-    critère c1 est vérifié par le code (la réponse a 4 mots) et n'est donc jamais jugé."""
-    writing_questions = [synthetic_question("writing-fr", n) for n in range(1, writing + 1)]
+    critère c1 est vérifié par le code (la réponse a 4 mots) et n'est donc jamais jugé.
+    ``criteria`` : critères de chaque question de rédaction à la place des 4 par défaut."""
+    writing_questions = [
+        synthetic_question("writing-fr", n, **({"criteria": criteria} if criteria else {}))
+        for n in range(1, writing + 1)
+    ]
     if checked:
         count = {"count": "words", "op": "==", "n": 4}
         writing_questions = [
@@ -114,8 +119,10 @@ def build_campaign(
     )
     rewrite_jsonl(paths.generation_path(CAMPAIGN), lines)
     ok_writing = [line for line in lines if line["usage"] == "writing" and line["status"] == "ok"]
-    judged = range(2, 5) if checked else range(1, 5)
-    expected_keys = sorted(f"{line['key']}|c{i}" for line in ok_writing for i in judged)
+    judged = [f"c{i}" for i in (range(2, 5) if checked else range(1, 5))]
+    if criteria:
+        judged = [criterion["id"] for criterion in criteria if "check" not in criterion]
+    expected_keys = sorted(f"{line['key']}|{c}" for line in ok_writing for c in judged)
     return {
         "generation_hash": generation_hash,
         "lines": lines,
@@ -131,12 +138,35 @@ def build_campaign(
 def systemone_answers(body: dict[str, Any]) -> dict[str, Any]:
     return {
         "model": body["model"],
-        "answers": [
-            {"id": q["id"], "type": "noul", "noul": PROBABILITIES[q["id"]]}
-            for q in body["questions"]
-        ],
-        "usage": {"prompt_tokens": 801, "completion_tokens": 5},
+        "answers": {
+            name: {"type": "noul", "noul": PROBABILITIES[name]} for name in body["questions"]
+        },
+        "usage": {"input_tokens": 801, "output_tokens": 5},
     }
+
+
+def systemone_rejection(body: Any) -> str | None:
+    """Motif de refus (422) d'une requête hors du contrat réel ``/v1/systemone``, sinon None."""
+    if not isinstance(body, dict):
+        return "corps non objet"
+    if "messages" in body:
+        return "« messages » n'existe pas : le champ est « state »"
+    if not isinstance(body.get("model"), str) or not body["model"]:
+        return "« model » absent"
+    if not isinstance(body.get("state"), str) or not body["state"]:
+        return "« state » absent ou vide"
+    questions = body.get("questions")
+    if not isinstance(questions, dict) or not questions:
+        return "« questions » doit être un objet indexé par nom"
+    if len(questions) > 64:
+        return "64 questions au plus par requête"
+    for name, question in questions.items():
+        if not isinstance(question, dict) or question.get("type") != "noul":
+            return f"question {name} : type « noul » attendu"
+        instructions = question.get("instructions")
+        if not isinstance(instructions, str) or not instructions:
+            return f"question {name} : « instructions » absent"
+    return None
 
 
 @dataclass
@@ -179,6 +209,9 @@ class FakeServer:
         if path == "/v1/systemone":
             if self.on_systemone is not None:
                 self.on_systemone(len(self.systemone_bodies()))
+            reason = systemone_rejection(body)
+            if reason is not None:
+                return httpx2.Response(422, json={"error": reason})
             outcome = self.responder(body, self)
             if isinstance(outcome, Exception):
                 raise outcome
