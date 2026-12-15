@@ -1,0 +1,118 @@
+# Fiche de cadrage — piste « décision » (modèles System One)
+
+Statut : validée par Anaël le 2026-12-15 (décisions en fin de fiche). Détails et sources : [`etat-de-l-art-modeles-decision.md`](etat-de-l-art-modeles-decision.md).
+
+## Pourquoi
+
+Les modèles de décision (« System One », dans la lignée de Jev de TypeSafe AI, fermé) ne rédigent pas. Ils lisent un état et des questions typées :
+- `noul` : oui ou non ;
+- `choice` : une option parmi plusieurs ;
+- `score` : un niveau sur une échelle ordonnée.
+
+Ils rendent une probabilité par option. La fiche pose deux questions :
+
+1. Lesquels tiennent en français, sur la tour, dans le cadre bureautique : pas de débordement de la carte graphique, au moins 1 Gio libre ?
+2. Pour quelle décision un modèle de décision local suffit-il, et quand faut-il passer au SLM ?
+
+**Pourquoi ce banc.** Aucun banc public n'a de tâche en français. Le seul chiffre publié en français est l'intention de recherche d'ArseneLupin : environ 50 % pour le meilleur modèle, 44 % pour Jev. Les jeux publics de classement ont aussi probablement servi à l'entraînement de ces modèles. Des questions françaises privées sont donc l'apport propre du banc.
+
+## Ce que le relevé change pour le banc actuel
+
+Ces trois points concernent le code existant, indépendamment de la piste :
+
+- **Le juge `systemone` (AD-16) ne parle pas le vrai contrat.** Le contrat réel passe le contenu dans `state` et attend des `questions` indexées par nom, avec `instructions` et `criteria` ; les réponses arrivent dans des `answers` indexés par nom, et `usage` contient `input_tokens`. Le juge envoie `messages` et des listes. Le faux serveur des tests reproduit cette erreur, si bien que les tests passent. Le juge échouerait contre n'importe quel vrai serveur.
+- **Winnow-E4B, le juge local retenu à la story 7, ne convient pas à la tour.**
+  - Il monte à 8,56 Gio au pic, pour 10 Go de VRAM conseillés.
+  - Son serveur n'est pas validé sous Windows.
+  - Ni Ollama ni llama.cpp en amont ne le reconnaissent.
+  - Ses langues ne sont pas documentées.
+- **Le moteur est déjà sur la tour.** `llama-server` sert `/v1/systemone` nativement depuis la PR #29818, donc dans la b13097 installée. Ollama le sert depuis la 0.35, avec 14 modèles de décision dans sa bibliothèque. Aucun nouveau moteur n'est à écrire : il suffit d'un client conforme au contrat.
+
+## Candidats à essayer d'abord
+
+Tous les candidats servent le contrat par llama.cpp ou Ollama, sauf mention contraire. Le français est celui que déclare la fiche du modèle, sauf pour ArseneLupin, qui publie une mesure.
+
+| Modèle | Taille | Licence | Français | Rôle |
+|---|---|---|---|---|
+| `convaiinnovations/laya-multilingual` | 322 M | Apache-2.0 | déclaré | processeur seul ; sait s'abstenir et rendre un ensemble conforme |
+| `LiquidAI/d1-omni-600M` | 587 M | LFM v1.0 | déclaré | processeur seul |
+| `LiquidAI/d1-2B` | 1,9 B | LFM v1.0 | déclaré | GGUF officiel, le meilleur des d1 ouverts selon Liquid |
+| `IBOU-SEARCH/ArseneLupin-v1.1` | 4,7 B | Apache-2.0 | **mesuré** | GGUF Q8 de 4,5 Go ; son propre serveur |
+| `perplexity-ai/pplx-decider-flash` ou `h2oai/h2o-lightning-4b` | 4,5 B | Apache-2.0 | ? | point de comparaison à 4 B |
+
+En réserve :
+- `vllm-sr/d3-nano` ou `d3-edge`, et `Kev-4B` ;
+- `Cloudflare/clef-flash` en Q4, à la limite des 8 Go ;
+- GLiNER2.5-multi-Decide, qui n'a pas de serveur `/v1/systemone`.
+
+## Périmètre proposé
+
+### Questions (`usage = decision`)
+
+- **Le juge** : les 100 étiquettes humaines du pilote, au format `noul`. La calibration (`calibrate`) existe déjà et sait les noter.
+- **Les questions fermées du jeu actuel**, converties en `choice` : choix multiples de raisonnement, abstention, choix du premier outil.
+- **De nouvelles décisions bureautiques en français**, privées ou générées depuis une graine : tri de courriels, routage, urgence, injection de prompt.
+
+### Comparaison avec les SLM
+
+Les SLM répondent aux mêmes questions. On lit la probabilité de chaque option (`n_probs` de llama.cpp) au lieu d'échantillonner du texte. C'est la condition d'une comparaison juste.
+
+### Mesures
+
+- Justesse corrigée du hasard.
+- Justesse équilibrée pour `noul` : les étiquettes du juge sont vraies à 88 %, donc répondre toujours « vrai » donnerait 88 %.
+- Score de Brier.
+- Stabilité face aux reformulations.
+- Latence p50 et p95, mémoire de pointe, et une mesure sur processeur seul.
+
+### Tests propres au français
+
+- Retirer les accents : sur le vietnamien, c'est −10 à −15 points.
+- Comparer des libellés d'options en français et en anglais.
+- Glisser un contenu hostile dans l'état : la justesse s'y effondre selon la littérature.
+
+### Règle d'aiguillage
+
+Elle est simulée hors ligne, comme la cascade des juges : le modèle de décision répond seul au-dessus d'un seuil, sinon le SLM prend la main.
+- Le seuil est réglé sur un échantillon réservé.
+- La règle est comparée à un témoin qui renvoie au hasard la même part des cas.
+- Rendu par type de décision : part traitée seule, justesse, gain de temps et de mémoire.
+
+## Hors périmètre
+
+- Jev lui-même : il n'existe que par API.
+- L'entraînement et l'affinage.
+- Les images.
+- Les modèles de plus de ~10 B.
+- Winnow, sauf si une carte de plus de 10 Go arrive.
+
+## Découpage indicatif
+
+1. **Corriger le contrat du juge `systemone`** : la requête, la réponse, le faux serveur des tests, et la doc AD-16. Cette story est utile même sans la piste.
+2. **Essai sur la tour**, en processus détaché sous `machine.lock` :
+   - 3 à 5 candidats, servis par `llama-server` ou Ollama ;
+   - pour les modèles de moins de 1 B, une mesure sur processeur seul en plus (décision 4) : laya-multilingual, d1-omni-600M, et si possible d3-edge et vela3.1-pico-150m ;
+   - mesures : chargement, mémoire, latence et conformité au contrat ;
+   - les 100 étiquettes passées par `calibrate`, pour donner une première note en français ;
+   - cet essai remplace aussi la mesure de Winnow qui attend dans `deferred-work.md`.
+3. **Moteur de génération `systemone`** : une ligne de génération qui porte les probabilités (amendement d'AD-7), plus la lecture de `n_probs` côté SLM.
+4. **Jeu `decision-fr`** : conversion des questions fermées, nouvelles questions privées, options ajoutées au schéma `qb.question/1`.
+5. **Correction, statistiques et rapport** : les mesures ci-dessus, la simulation de l'aiguillage et une section « décider ou rédiger » dans la page des collègues.
+
+## Décisions d'Anaël (2026-12-15)
+
+1. **Ordre :** option A. Les stories 1 (contrat du juge) et 2 (essai sur la tour) passent d'abord, et la suite se décide sur leurs résultats.
+2. **Juge de campagne :** option A. Le juge local est remis en jeu à l'essai de la story 2 et passe la même calibration que les juges cloud.
+3. **Famille d1 (licence LFM v1.0) :** évaluée comme les autres. Le rapport la signale comme destinée plutôt à un **usage personnel** (usage commercial limité au-delà de 10 M$ de chiffre d'affaires annuel).
+4. **Mesure sur processeur seul :** retenue. Elle est obligatoire pour les modèles de **moins de 1 B paramètres**, avec latence p50 et p95 et RAM de pointe, carte graphique masquée. Pour les plus gros, elle reste facultative.
+
+## Décisions posées (historique)
+
+1. **Ordre.**
+   - **A (recommandé)** : stories 1 et 2 d'abord. Elles sont courtes, réparent un défaut réel et disent en quelques heures si la piste tient en français, sans toucher au schéma.
+   - **B** : la piste entière d'emblée.
+2. **Juge de campagne.** Winnow sort du cadre bureautique.
+   - **A (recommandé)** : remettre en jeu le juge local à l'essai de la story 2. Les candidats ci-dessus passent la même calibration que les juges cloud (seuil d'accord de 0,95, biais Qwen de 0,05 au plus).
+   - **B** : garder les juges cloud seuls.
+3. **Licence LFM v1.0 (famille d1).** Elle limite l'usage commercial au-delà de 10 M$ de chiffre d'affaires annuel. Un essai de recherche est libre, mais une recommandation aux collègues pour un usage en entreprise pourrait ne pas l'être. Faut-il garder la famille d1 dans les candidats publiés ?
+4. **Mesure sur processeur seul.** Faut-il l'imposer, pour le cas bureautique où la carte graphique reste libre, ou la laisser en option ?
