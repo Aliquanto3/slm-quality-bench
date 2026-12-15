@@ -1,7 +1,7 @@
 """Graphe d'import AST de ``generation/`` (spine, sens des dépendances ; AD-15) : ni
 ``grading/``, ``judge/``, ``stats/``, ``report/`` ni ``questions/importers/``, aucune
 bibliothèque réseau, ni ``nltk`` ni spaCy, jamais ``nltk.download`` ; ``httpx2`` seulement par
-``ollama/client.py`` ; de ``questions/``, ``schema.py`` seul."""
+``ollama/client.py`` et ``llamacpp/client.py`` (AD-19) ; de ``questions/``, ``schema.py`` seul."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ def test_graph_reaches_expected_modules():
         "generation/runner.py",
         "generation/commands.py",
         "ollama/client.py",
+        "llamacpp/client.py",
         "envs/registry.py",
         "questions/schema.py",
     } <= reached
@@ -59,7 +60,10 @@ def test_graph_imports_no_network_or_nlp_library():
                     library + "."
                 ), f"{relative} importe {module}"
             if module == "httpx2" or module.startswith("httpx2."):
-                assert relative == "ollama/client.py", f"{relative} importe {module}"
+                assert relative in {
+                    "ollama/client.py",
+                    "llamacpp/client.py",
+                }, f"{relative} importe {module}"
 
 
 def test_graph_never_calls_nltk_download():

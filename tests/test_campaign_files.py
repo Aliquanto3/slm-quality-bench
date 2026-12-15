@@ -353,6 +353,12 @@ MINICPM5 = "minicpm5-20261205"
 MINICPM5_TAG = "hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M"
 QWEN4_UD = "qwen4-ud-20261208"
 QWEN4_UD_TAGS = ["qwen4-ud:35b-a3b-iq2_xxs", "qwen4-ud:35b-a3b-iq1_s"]
+NOUVEAUX_SLM = "nouveaux-slm-ollama-20261209"
+NOUVEAUX_SLM_TAGS = [
+    "hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M",
+    "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+    "gemma4:26b-a4b-it-qat",
+]
 
 
 def _without_models(campaign):
@@ -496,6 +502,89 @@ def test_qwen4_ud_campaign_shares_the_minicpm5_settings_with_two_models():
         assert model["num_ctx_max"] == 32768
 
 
+def test_nouveaux_slm_campaign_shares_the_minicpm5_settings_with_three_models():
+    new = config.load_campaign(paths.campaign_config_path(NOUVEAUX_SLM))
+    minicpm5 = config.load_campaign(paths.campaign_config_path(MINICPM5))
+    assert new.campaign == NOUVEAUX_SLM
+    assert new.set_id == minicpm5.set_id == "set-v3"
+    assert new.grading == minicpm5.grading
+    assert new.gpu_check == minicpm5.gpu_check
+    assert new.ollama_version == minicpm5.ollama_version == "0.40.21"
+    assert _without_models(new) == _without_models(minicpm5)
+    # generation.hash ne diffère que par la liste des modèles : avec celle de minicpm5, il égale
+    # celui de la référence.
+    same_models = {**new.generation, "models": minicpm5.generation["models"]}
+    assert config.sha256_hex(same_models) == minicpm5.generation_hash
+    assert new.generation_hash != minicpm5.generation_hash
+    g9, nanbeige, gemma = new.generation["models"]
+    assert [m["tag"] for m in (g9, nanbeige, gemma)] == NOUVEAUX_SLM_TAGS
+    for model in (g9, gemma):
+        assert model["tracks"] == ["think_off", "think_on"]
+        assert (model["think_off"], model["think_on"]) == (False, True)
+    # Nanbeige : think: false n'est pas respecté (essai du 2026-12-09), piste think_on seule.
+    assert nanbeige["tracks"] == ["think_on"]
+    assert (nanbeige["think_off"], nanbeige["think_on"]) == (None, True)
+    assert (g9["family"], nanbeige["family"], gemma["family"]) == ("g9v3", "nanbeige", "gemma")
+    assert all(m["num_ctx_max"] == 32768 for m in new.generation["models"])
+
+
+NOUVEAUX_SLM_B = "nouveaux-slm-ollama-20261209b"
+
+
+def test_nouveaux_slm_b_is_the_original_without_g9v3():
+    original = config.load_campaign(paths.campaign_config_path(NOUVEAUX_SLM))
+    suite = config.load_campaign(paths.campaign_config_path(NOUVEAUX_SLM_B))
+    assert suite.campaign == NOUVEAUX_SLM_B
+    assert suite.set_id == original.set_id == "set-v3"
+    assert suite.grading == original.grading
+    assert suite.gpu_check == original.gpu_check
+    assert suite.ollama_version == original.ollama_version == "0.40.21"
+    assert _without_models(suite) == _without_models(original)
+    # Les modèles sont les entrées de l'original, recopiées à l'identique, sans G9v3, dans l'ordre.
+    assert suite.generation["models"] == original.generation["models"][1:]
+    assert [m["tag"] for m in suite.generation["models"]] == NOUVEAUX_SLM_TAGS[1:]
+    assert suite.generation_hash != original.generation_hash
+
+
+CALIB_LLAMACPP = "calib-llamacpp-20261209"
+CALIB_TAG = "llamacpp/gemma4-e4b-it-qat:q4_0"
+CALIB_SHA = "e8b6a059ba86947a44ace84d6e5679795bc41862c25c30513142588f0e9dba1d"
+
+
+def test_calib_llamacpp_replays_gemma4_e4b_of_the_full_campaign_on_llamacpp():
+    from slm_quality_bench.common.registry import load_models
+
+    calib = config.load_campaign(paths.campaign_config_path(CALIB_LLAMACPP))
+    full = config.load_campaign(paths.campaign_config_path(FULL))
+    assert calib.set_id == full.set_id == "set-v3"
+    assert calib.grading == full.grading
+    assert calib.gpu_check == full.gpu_check
+    assert calib.generation["backend"] == "llamacpp"
+    for key in ("request", "caps", "num_ctx_tiers"):
+        assert calib.generation[key] == full.generation[key], key
+    (model,) = calib.generation["models"]
+    (reference,) = [m for m in full.generation["models"] if m["tag"] == "gemma4:e4b-it-qat"]
+    assert model["tag"] == CALIB_TAG
+    for key in ("family", "tracks", "think_off", "think_on", "num_ctx_max"):
+        assert model[key] == reference[key], key
+    assert (model["think_off"], model["think_on"]) == (False, True)
+    assert model["gguf_sha256"] == CALIB_SHA
+    assert model["gguf"].endswith("sha256-" + CALIB_SHA)
+    llamacpp = calib.generation["llamacpp"]
+    assert (llamacpp["fork"], llamacpp["build"]) == ("mainline", "b13097")
+    assert llamacpp["binary"].endswith("llama-b13097\\llama-server.exe")
+    assert llamacpp["sampling"] == {
+        "top_k": 64,
+        "top_p": 0.95,
+        "min_p": 0.0,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    }
+    registry = load_models()
+    assert registry[CALIB_TAG].family == "gemma"
+    assert registry[CALIB_TAG].context_length == registry["gemma4:e4b-it-qat"].context_length
+
+
 def test_replay_campaign_is_removed_and_bonsai2_is_out_of_scope():
     assert not (paths.campaign_config_path("replay-20261029")).exists()
     bonsai = paths.campaign_config_path(BONSAI2)
@@ -571,3 +660,222 @@ def test_built_set_v3_passes_the_plan_of_the_bonsai2_campaign():
     campaign = config.load_campaign(paths.campaign_config_path(BONSAI2))
     plan = build_plan(campaign.generation, by_id, tracks)
     assert len(plan["think_off"]) == len(plan["think_on"]) == 800
+
+
+ADMISSION_OVH = "admission-llamacpp-ovh-20261210"
+ADMISSION_AMONT = "admission-llamacpp-amont-20261210"
+NOUVEAUX_B = "nouveaux-slm-ollama-20261209b"
+
+
+def test_admission_llamacpp_campaigns_share_the_settings_of_nouveaux_slm_b():
+    reference = config.load_campaign(paths.campaign_config_path(NOUVEAUX_B))
+    for name in (ADMISSION_OVH, ADMISSION_AMONT):
+        campaign = config.load_campaign(paths.campaign_config_path(name))
+        assert campaign.set_id == reference.set_id == "set-v3"
+        assert campaign.grading == reference.grading == {"judge": "opus"}
+        assert campaign.gpu_check == reference.gpu_check
+        assert campaign.generation["backend"] == "llamacpp"
+        for key in ("request", "caps", "num_ctx_tiers"):
+            assert campaign.generation[key] == reference.generation[key], (name, key)
+        for model in campaign.generation["models"]:
+            assert model["num_ctx_max"] == 32768
+            assert re.fullmatch(r"[0-9a-f]{64}", model["gguf_sha256"])
+            assert model["gguf"].endswith(".gguf")
+
+
+def test_admission_ovh_runs_olala_with_the_ovh_fork_without_reasoning():
+    from slm_quality_bench.common.registry import load_models
+
+    campaign = config.load_campaign(paths.campaign_config_path(ADMISSION_OVH))
+    llamacpp = campaign.generation["llamacpp"]
+    assert (llamacpp["fork"], llamacpp["build"]) == ("ovh", "b10")
+    assert config.llamacpp_version(campaign.generation) == "ovh-b10"
+    assert llamacpp["binary"].endswith("llama-ovh-7c8d1e7\\llama-server.exe")
+    assert llamacpp["extra_args"] == [
+        "-lv",
+        "4",
+        "--chat-template-kwargs",
+        '{"reasoning_effort":"disabled"}',
+    ]
+    assert llamacpp["sampling"] == {
+        "top_k": 40,
+        "top_p": 0.9,
+        "min_p": 0.05,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    }
+    (model,) = campaign.generation["models"]
+    assert model["tag"] == "llamacpp/olala-v1.0-mini-7a1b:q5_k_m"
+    assert (model["tracks"], model["think_off"], model["think_on"]) == (["think_off"], None, None)
+    assert (
+        model["gguf_sha256"] == "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+    )
+    assert model["gguf"].endswith("sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf")
+    registry = load_models()
+    assert registry[model["tag"]].family == model["family"] == "olala"
+    # Le gabarit lit reasoning_effort, pas enable_thinking : pas de capacité « thinking ».
+    assert "thinking" not in registry[model["tag"]].capabilities
+
+
+def test_admission_amont_runs_only_the_three_bonsai2_on_b13097():
+    from slm_quality_bench.common.registry import load_models
+
+    campaign = config.load_campaign(paths.campaign_config_path(ADMISSION_AMONT))
+    llamacpp = campaign.generation["llamacpp"]
+    assert (llamacpp["fork"], llamacpp["build"]) == ("mainline", "b13097")
+    assert config.llamacpp_version(campaign.generation) == "mainline-b13097"
+    assert llamacpp["binary"].endswith("llama-b13097\\llama-server.exe")
+    assert llamacpp["extra_args"] == ["-lv", "4"]
+    assert llamacpp["wait_s"] == 600
+    assert llamacpp["sampling"] == {
+        "top_k": 20,
+        "top_p": 0.95,
+        "min_p": 0.0,
+        "repeat_penalty": 1.0,
+        "repeat_last_n": 64,
+    }
+    models = campaign.generation["models"]
+    assert [m["tag"] for m in models] == [
+        "llamacpp/ternary-bonsai-2-2b:q2_0",
+        "llamacpp/ternary-bonsai-2-4b:q2_0",
+        "llamacpp/ternary-bonsai-2-9b:q2_0",
+    ]
+    assert [m["gguf_sha256"] for m in models] == [
+        "c2893fa6f951daee8b7263d5f49b455e57989ef56417a22125b03566dc560650",
+        "64a5183b44921bdb5ac4a6f5f92007821d6ebe5c66997d3c147fd214ab9433d4",
+        "1f884aa56aacd2bbbb2e4b7abaead2b1102b74a9c75a23fc33dab916813a384d",
+    ]
+    for model in models:
+        assert model["family"] == "bonsai2"
+        assert model["tracks"] == ["think_off", "think_on"]
+        assert (model["think_off"], model["think_on"]) == (False, True)
+    registry = load_models()
+    for model in models:
+        assert model["family"] == registry[model["tag"]].family
+        assert "thinking" in registry[model["tag"]].capabilities
+
+
+def test_inkling_stays_out_of_the_admission_campaigns_and_is_registered_without_thinking():
+    from slm_quality_bench.common.registry import load_models
+
+    tag = "llamacpp/inkling-2-mini:iq4_nl"
+    for name in (ADMISSION_OVH, ADMISSION_AMONT):
+        campaign = config.load_campaign(paths.campaign_config_path(name))
+        assert tag not in [m["tag"] for m in campaign.generation["models"]]
+    # Le gabarit d'Inkling lit reasoning_effort, pas enable_thinking.
+    assert "thinking" not in load_models()[tag].capabilities
+
+
+# Empreintes de génération figées sur la base 7abe0cc, avant la story 5.4 : la clé facultative
+# `reasoning_effort` absente, rien ne change (AD-19, compatibilité des empreintes).
+FROZEN_GENERATION_HASHES = {
+    CALIB_LLAMACPP: "61e40227dd6760db4fcb126882178a15932ddbd88016f5899159290f999759ba",
+    ADMISSION_OVH: "3bc7c0260c085383d5e22afba5428763445b86b93343173c5a20bb0f7f3c48b3",
+    ADMISSION_AMONT: "88bf2f4b261e0c2c98c78abdd556cf25b091cc2a89df49cdb4c08b3f396ef271",
+}
+
+
+@pytest.mark.parametrize("name", sorted(FROZEN_GENERATION_HASHES))
+def test_existing_llamacpp_campaigns_keep_their_generation_hash(name):
+    campaign = config.load_campaign(paths.campaign_config_path(name))
+    assert campaign.generation_hash == FROZEN_GENERATION_HASHES[name]
+    for model in campaign.generation["models"]:
+        assert "reasoning_effort" not in model
+
+
+OVH_REASONING = "admission-llamacpp-ovh-raisonnement-20261210"
+OLALA_SHA = "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+
+
+def test_olala_reasoning_campaign_runs_the_three_levels_on_the_same_weights():
+    from slm_quality_bench.common.registry import load_models
+
+    campaign = config.load_campaign(paths.campaign_config_path(OVH_REASONING))
+    reference = config.load_campaign(paths.campaign_config_path(ADMISSION_OVH))
+    generation = campaign.generation
+    assert campaign.set_id == reference.set_id == "set-v3"
+    assert campaign.grading == reference.grading
+    assert campaign.gpu_check == reference.gpu_check
+    for key in ("request", "caps", "num_ctx_tiers", "backend"):
+        assert generation[key] == reference.generation[key], key
+    llamacpp = generation["llamacpp"]
+    assert llamacpp["extra_args"] == ["-lv", "4"]
+    for key in ("binary", "fork", "build", "ngl", "wait_s", "sampling"):
+        assert llamacpp[key] == reference.generation["llamacpp"][key], key
+    models = generation["models"]
+    assert [m["tag"] for m in models] == [
+        "llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m",
+        "llamacpp/olala-v1.0-mini-7a1b-medium:q5_k_m",
+        "llamacpp/olala-v1.0-mini-7a1b-high:q5_k_m",
+    ]
+    assert [m["reasoning_effort"] for m in models] == ["low", "medium", "high"]
+    (olala,) = reference.generation["models"]
+    registry = load_models()
+    for model in models:
+        assert (model["tracks"], model["think_off"], model["think_on"]) == (
+            ["think_on"],
+            None,
+            True,
+        )
+        assert model["gguf_sha256"] == OLALA_SHA == olala["gguf_sha256"]
+        assert model["gguf"] == olala["gguf"]
+        assert model["family"] == registry[model["tag"]].family == "olala"
+        assert "thinking" in registry[model["tag"]].capabilities
+    # Le niveau « sans » reste l'entrée d'origine, sans thinking.
+    assert "thinking" not in registry[olala["tag"]].capabilities
+
+
+def _olala_variant(tmp_path, **changes):
+    import yaml
+
+    raw = yaml.safe_load(paths.campaign_config_path(OVH_REASONING).read_text(encoding="utf-8"))
+    raw["generation"]["models"] = [{**raw["generation"]["models"][0], **changes}]
+    path = tmp_path / "essai-20261210.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"tracks": ["think_off"], "think_off": False, "think_on": None},
+        {"tracks": ["think_off", "think_on"], "think_off": False},
+        {"think_on": False},
+        {"think_on": None},
+        {"reasoning_effort": ""},
+        {"reasoning_effort": 3},
+        {"reasoning_effort": "disabled"},
+        {"reasoning_effort": "None"},
+    ],
+)
+def test_reasoning_effort_needs_the_think_on_track_alone_and_a_text(tmp_path, changes):
+    with pytest.raises(config.ConfigError, match=r"generation\.models\[0\]\.reasoning_effort"):
+        config.load_campaign(_olala_variant(tmp_path, **changes))
+
+
+def test_reasoning_effort_refused_under_ollama(tmp_path):
+    import yaml
+
+    path = tmp_path / "ollama-20261210.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "set": "set-v3",
+                "generation": {
+                    "models": [
+                        {
+                            "tag": "qwen3.5:4b",
+                            "family": "qwen",
+                            "tracks": ["think_on"],
+                            "think_on": True,
+                            "reasoning_effort": "low",
+                            "num_ctx_max": 32768,
+                        }
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(config.ConfigError, match="permis seulement avec generation.backend"):
+        config.load_campaign(path)

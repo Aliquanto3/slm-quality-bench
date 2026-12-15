@@ -19,6 +19,7 @@ Banc de qualité difficile pour petits modèles locaux (Ollama), en français. P
 - Lancer le pilote : `docs/LANCER-LE-PILOTE.md` (`python -m slm_quality_bench.run_pilot`, dans un terminal à part ; jamais depuis le shell de Claude Code).
 - Générations et essais de chargement par un agent (décision d'Anaël du 2026-12-09, remplace l'interdiction précédente et les mentions « jamais par un agent » des guides) : autorisés, dans un processus détaché (`Start-Process`, journal sous `data/`), jamais au premier plan du shell de Claude Code ; une seule génération à la fois (`machine.lock`), suivie par `status`. Les tests restent sans Ollama, GPU ni modèle.
 - Suivre une campagne en cours : `status --campaign <c> [--watch 60 --notify | --json]` (`slm_quality_bench/monitor/`, lecture seule, hors `HARNESS_DIRS`).
+- Builds llama.cpp (amont b13097, fork OVHcloud), modèle par build et essais de chargement : `docs/LANCER-LLAMACPP.md`.
 - Lancer la campagne complète : `docs/LANCER-LA-CAMPAGNE.md` (`full-20261018` sur `set-v3`, même règle : processus détaché).
 - Sources, licences et commandes d'avant campagne : `slm_quality_bench/questions/SOURCES.md`. Aucun téléchargement pendant une campagne.
 

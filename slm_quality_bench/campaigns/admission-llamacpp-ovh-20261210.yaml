@@ -1,0 +1,63 @@
+# Campagne admission-llamacpp-ovh-20261210 (story 5.3, fork OVHcloud) : admission d'Olala v1.0 mini
+# 7A1B (Q5_K_M) sous le fork OVHcloud de llama.cpp (architecture `olala`, fork requis selon OVHcloud ;
+# docs/LANCER-LLAMACPP.md). Une campagne par fork : Bonsai 2 et Inkling 2 Mini, chargés par l'amont
+# b13097, sont dans admission-llamacpp-amont-20261210. Mêmes jeu, plafonds, paliers et grading que
+# nouveaux-slm-ollama-20261209b (K = 1, juge opus).
+# Avant le lancement (docs/LANCER-LA-CAMPAGNE.md) : `precheck --campaign admission-llamacpp-ovh-20261210`
+# dans un terminal à part, `generate` détaché, `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"`.
+# VERSION ATTENDUE : "ovh-b10" (fork ovh, build b10). `llama-server --version` du fork :
+# « version: 0.5.0-dev (build 10, commit 7c8d1e7d9) » ; /props build_info relevé le 2026-12-10
+# (essai de chargement de la revue de 5.3) : b10-7c8d1e7d9, même forme que b13097-99cb21352 de
+# l'amont. Le client compare le premier segment (b10) au build attendu : la version vaut ovh-b10.
+# Un écart arrête le serveur (BackendVersionChangedError).
+# POIDS : Olala-v1.0-mini-7A1B-q5_k_m.gguf (5,99 Go, OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF). sha256
+# calculé sur le fichier local le 2026-12-10 et identique à l'oid LFS publié par Hugging Face
+# (API tree/main, même date) : ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860.
+# ÉCHANTILLONNAGE (AD-19 : explicite). Fiche OVHaiLLM/Olala-v1.0-mini-7A1B (README, « Settings »,
+# relevée le 2026-12-10) : temperature 0.8, top_p 0.9, top_k 40 (generation_config.json du dépôt
+# n'a aucun paramètre d'échantillonnage ; l'en-tête GGUF n'a aucune clé general.sampling.*). Le banc
+# fixe temperature 0 (llamacpp/client.py) : la température publiée ne joue pas. top_k 40 et top_p 0.9
+# viennent de la fiche ; min_p 0.05, repeat_penalty 1.0 et repeat_last_n 64 sont les défauts de
+# llama-server (`--help` du fork, 2026-12-10), la fiche ne les publie pas. À temperature 0 le choix
+# est glouton : top_k, top_p et min_p ne changent pas le jeton retenu.
+# RÉFLEXION. Le gabarit du GGUF (tokenizer.chat_template, identique au fichier
+# Olala-v1.0-mini-7A1B-chat-template.jinja du dépôt GGUF) ne lit PAS enable_thinking mais
+# `reasoning_effort` (disabled ou none, low, medium, high ; medium par défaut ; avec disabled il
+# ferme le canal analysis). Le client ne pilote que enable_thinking (chat_template_kwargs) et le
+# préflight exige think null pour un modèle sans « thinking » (déduit de enable_thinking dans le
+# gabarit) et refuse la piste think_on sans cette capacité. Donc : piste think_off seule, think null,
+# et le raisonnement est coupé pour toute la campagne par le serveur : `--chat-template-kwargs`
+# {"reasoning_effort":"disabled"} (option présente dans le fork, `--help` du 2026-12-10). Sans cela
+# le modèle raisonnerait au niveau medium sous l'étiquette think_off. Les pistes disabled, low, medium
+# et high de la fiche (scores publiés à high) ne sont pas pilotables par le banc : voir la question
+# remontée avec la story 5.3 (traduire think en reasoning_effort demanderait un changement de client).
+# CONTEXTE : 32768 jetons, entrée et sortie comprises (fiche) ; l'en-tête GGUF annonce 100000.
+set: set-v3
+generation:
+  backend: llamacpp
+  llamacpp:
+    binary: "C:\\tools\\llama-ovh-7c8d1e7\\llama-server.exe"
+    fork: ovh
+    build: b10
+    ngl: 99
+    wait_s: 600
+    extra_args: ["-lv", "4", "--chat-template-kwargs", "{\"reasoning_effort\":\"disabled\"}"]
+    sampling: {top_k: 40, top_p: 0.9, min_p: 0.05, repeat_penalty: 1.0, repeat_last_n: 64}
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  models:
+    - tag: "llamacpp/olala-v1.0-mini-7a1b:q5_k_m"
+      family: olala
+      tracks: [think_off]
+      think_off: null
+      think_on: null
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf"
+      gguf_sha256: "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+grading:
+  judge: opus
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom, la règle de
+# mémoire à vide continue de s'appliquer.
+gpu_check:
+  allowed_processes: [Overwolf.exe]

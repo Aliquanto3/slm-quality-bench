@@ -5,7 +5,7 @@ Sans verrou machine ni réseau. Elle lit la configuration, le manifeste, le jeu,
 ``generation.jsonl``, ``grading.jsonl`` et un fichier de référence AA local
 (``benchmarks/quality/references/aa-<AAAA-MM-JJ>.json``, le plus récent par défaut), vérifie la
 complétude, agrège par unité statistique et réécrit le dossier d'export en entier : scores
-``qb.score/1``, résumé ``qb.report/1``, copie du manifeste, rapport Markdown et graphiques SVG.
+``qb.score/1``, résumé ``qb.report/2``, copie du manifeste, rapport Markdown et graphiques SVG.
 
 Codes de sortie : 0 ; 1 si les entrées sont incohérentes, ou si la campagne est incomplète ou
 discordante sans ``--partial`` (rien n'est écrit) ; 2 si ``campaigns/<c>.yaml`` est absent ou

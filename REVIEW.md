@@ -8,7 +8,7 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 - `benchmarks/quality/` n'est écrit que par `build-set`, `report` et `export-release` ; seules `references/aa-<date>.json` s'éditent à la main.
 - Sens des imports (spine, « Sens des dépendances ») : `generation/` n'importe ni `grading/`, ni `judge/`, ni `stats/`, ni `report/` ; `stats/` n'importe rien du paquet ; `llamacpp/` et `ollama/` n'importent que `common/`.
 - Seuls `ollama/client.py` et `llamacpp/client.py` construisent des requêtes de modèle (AD-9, AD-19) ; hôte `localhost` ou `127.0.0.1` seulement.
-- Un seul écrivain par fichier (AD-2) ; JSON canonique et empreintes (AD-4) ; un champ de schéma changé incrémente `qb.<type>/<n>`.
+- Un seul écrivain par fichier (AD-2) ; JSON canonique et empreintes (AD-4) ; un champ requis ajouté, ou un champ dont le sens ou le type change, incrémente `qb.<type>/<n>` ; un champ facultatif ajouté ne l'incrémente pas (les anciens lecteurs l'ignorent).
 - Erreur du banc ≠ échec du modèle : aucun `except` ne convertit l'un en l'autre.
 - `disable_telemetry()` en tête de la CLI et avant tout import de `huggingface_hub`.
 - Tests sans Ollama, sans `llama-server`, sans GPU ni réseau : `tests/ollama_fake.py`, `tests/llamacpp_fake.py`, processus injectés.
@@ -24,6 +24,7 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 | un moteur ou un appel au moteur | `common/backend.py` (protocole, `ChatResult`, erreurs `Backend*`), `generation/backend.py` (fabrique), `precheck.py`, `monitor/` (`status`), `common/memory.py`, `warmups.jsonl`, panne et arrêt (AD-13) |
 | un modèle | `slm_quality_bench/models.yaml` (registre AD-18), famille, `office_use` |
 | un champ publié | `docs/schemas/qb.results-1.schema.json`, `report/release.py`, note de version |
+| une marque de moteur (‡) | `report/markdown.py` (`engine_mark`, `engine_note`), `report/charts.py`, `summary.json` (`engine`, llama.cpp seulement), `slm_quality_bench/calibration_gap.yaml` (écart relevé à la main, jamais deviné) |
 | une commande | `__main__`, aide, `AGENTS.md` ou guide `docs/LANCER-*.md` |
 
 ## 3. Tests exclus de la boucle rapide

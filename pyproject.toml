@@ -51,7 +51,7 @@ slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE"]
 testpaths = ["tests"]
 addopts = "--strict-markers --tb=short"
 markers = [
-    "integration: tests nécessitant Ollama (lents ; QUALITY_BENCH_INTEGRATION=1)",
+    "integration: tests nécessitant Ollama ou llama-server (lents ; QUALITY_BENCH_INTEGRATION=1)",
 ]
 
 [tool.black]

@@ -1,0 +1,61 @@
+# Campagne admission-llamacpp-ovh-raisonnement-20261210 (story 5.4, fork OVHcloud) : Olala v1.0 mini
+# 7A1B (Q5_K_M) aux niveaux de raisonnement low, medium et high (décision d'Anaël du 2026-12-10 :
+# un niveau = un modèle, mêmes poids). Le niveau « sans » est dans admission-llamacpp-ovh-20261210
+# (`--chat-template-kwargs {"reasoning_effort":"disabled"}` côté serveur, piste think_off).
+# Réglages copiés de admission-llamacpp-ovh-20261210 (binaire, build, échantillonnage, plafonds,
+# paliers, juge, gpu_check) : voir son en-tête pour la version attendue (ovh-b10), les poids
+# (même gguf_sha256 ed353d26...) et l'échantillonnage. `extra_args` ne porte pas le
+# `reasoning_effort` serveur : le client envoie `chat_template_kwargs {"reasoning_effort": <niveau>}`
+# par requête (clé `reasoning_effort` du modèle, AD-19), piste think_on seule.
+# Avant le lancement (docs/LANCER-LA-CAMPAGNE.md) : `precheck --campaign
+# admission-llamacpp-ovh-raisonnement-20261210` dans un terminal à part, `generate` détaché,
+# `$env:QUALITY_BENCH_MACHINE = "tour-rtx3050"`. Une seule génération à la fois (machine.lock) :
+# après la campagne admission-llamacpp-ovh-20261210.
+# DURÉE À SURVEILLER : 28,6 tok/s au precheck ; au plafond de 4 096 jetons, environ 30 h par modèle.
+# `STOP` au-delà de 20 h projetées au vu de `status` (règle de sélection des modèles).
+set: set-v3
+generation:
+  backend: llamacpp
+  llamacpp:
+    binary: "C:\\tools\\llama-ovh-7c8d1e7\\llama-server.exe"
+    fork: ovh
+    build: b10
+    ngl: 99
+    wait_s: 600
+    extra_args: ["-lv", "4"]
+    sampling: {top_k: 40, top_p: 0.9, min_p: 0.05, repeat_penalty: 1.0, repeat_last_n: 64}
+  request: {temperature: 0, seed_base: 0, k: 1}
+  caps: {think_off: {default: 4096, rag: 2048}, think_on: {default: 4096, reasoning: 4096, rag: 2048}}
+  num_ctx_tiers: [4096, 8192, 16384, 32768]
+  models:
+    - tag: "llamacpp/olala-v1.0-mini-7a1b-low:q5_k_m"
+      family: olala
+      tracks: [think_on]
+      think_off: null
+      think_on: true
+      reasoning_effort: low
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf"
+      gguf_sha256: "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+    - tag: "llamacpp/olala-v1.0-mini-7a1b-medium:q5_k_m"
+      family: olala
+      tracks: [think_on]
+      think_off: null
+      think_on: true
+      reasoning_effort: medium
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf"
+      gguf_sha256: "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+    - tag: "llamacpp/olala-v1.0-mini-7a1b-high:q5_k_m"
+      family: olala
+      tracks: [think_on]
+      think_off: null
+      think_on: true
+      reasoning_effort: high
+      num_ctx_max: 32768
+      gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\olala\\Olala-v1.0-mini-7A1B-q5_k_m.gguf"
+      gguf_sha256: "ed353d2632c406be9ca2022b35e4c13049d6f8f7390b1c1bb61d6a7d6b971860"
+grading:
+  judge: opus
+gpu_check:
+  allowed_processes: [Overwolf.exe]

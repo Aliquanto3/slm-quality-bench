@@ -508,13 +508,29 @@ def test_replay_equal_to_the_campaign_exits_2(env):
 def test_retry_message_matches_both_runner_log_calls():
     from slm_quality_bench.report.pilot_commands import RETRY_MESSAGE
 
+    assert RETRY_MESSAGE == "le moteur ne répond plus"
     source = (ROOT / "slm_quality_bench/generation/runner.py").read_text(encoding="utf-8")
     calls = [
         line for line in source.splitlines() if "logger.warning(" in line and RETRY_MESSAGE in line
     ]
     assert len(calls) == 2, calls
     assert any("pendant la chauffe" in line for line in calls)  # chauffe
-    assert any("%s : Ollama ne répond plus, attente" in line for line in calls)  # question
+    assert any("%s : le moteur ne répond plus, attente" in line for line in calls)  # question
+    assert "Ollama ne répond plus" not in source
+
+
+def test_retries_count_the_new_and_the_legacy_message(tmp_path, monkeypatch):
+    from slm_quality_bench.report import pilot_commands
+
+    log = tmp_path / "log-generate.log"
+    log.write_text(
+        "2026-12-09T08:00:00 WARNING [generate] x : k1 : Ollama ne répond plus, attente\n"
+        "2026-12-09T08:01:00 WARNING [generate] x : k2 : le moteur ne répond plus, attente\n"
+        "2026-12-09T08:02:00 INFO [generate] x : le moteur répond\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "log_path", lambda campaign, command: log)
+    assert pilot_commands._retries_in_log("c") == 2
 
 
 def test_unrequested_pairs_and_status_changes_are_counted_apart(env):

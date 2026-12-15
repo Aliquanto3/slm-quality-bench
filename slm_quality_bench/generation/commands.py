@@ -3,19 +3,25 @@ seule à écrire ``campaigns/<c>/manifest.json``, ``generation.jsonl``, ``warmup
 ``memory.jsonl``.
 
 Étapes : configuration ``campaigns/<c>.yaml`` ; jeu ``sets/<set>/`` et son empreinte ; plan
-(sélection, paliers) ; ``machine.lock`` ; version d'Ollama et préflight de chaque modèle
-(``/api/tags``, ``/api/show``) précédé du contrôle du GPU (``nvidia-smi``, AD-13, refait par
-le runner avant chaque modèle) ; ``generation.lock`` ; manifeste écrit ou comparé (liste de
+(sélection, paliers) ; ``machine.lock`` ; moteur de la campagne par la fabrique ``make_backend``
+(AD-19 : Ollama, ou ``llama-server`` dont le serveur resté vivant d'un banc tué, désigné par
+``campaigns/<c>/llamacpp.pid``, est d'abord arrêté et journalisé) ; version du moteur (Ollama :
+``/api/version`` ; llama.cpp : ``<fork>-<build>``, contrôlée à chaque lancement du serveur) et
+préflight de chaque modèle (Ollama : ``/api/tags``, ``/api/show`` ; llama.cpp : lancement bref,
+``/props``) précédé du contrôle du GPU (``nvidia-smi``, AD-13, refait par le runner avant chaque
+modèle) ; ``generation.lock`` ; manifeste écrit ou comparé (liste de
 contrôle d'AD-13 consignée dans ``informative.checklist`` et affichée) ; ``keep_awake()`` ;
 ``StopFlag`` ; boucle du runner.
 
 Codes de sortie : 0 (campagne complète, ou arrêt propre par Ctrl+C ou ``STOP``) ; 1 (jeu absent
-ou incohérent, verrou occupé, Ollama injoignable au lancement, manifeste différent à la reprise,
-service toujours absent ou revenu dans une autre version, trop d'erreurs de suite) ; 2
+ou incohérent, verrou occupé, moteur injoignable au lancement, manifeste différent à la reprise,
+service toujours absent ou revenu dans une autre version, serveur llama.cpp mort deux fois sur
+la même question, trop d'erreurs de suite) ; 2
 (configuration invalide, sélection ou palier hors jeu, préflight refusé, URL non locale).
 
 Jusqu'à l'acceptation du préflight, le journal ne va qu'à la console : un lancement refusé
-n'écrit aucun fichier de campagne. Ensuite ``campaigns/<c>/log-generate.log`` : identifiants,
+n'écrit aucun fichier de campagne (sauf, sous llama.cpp, les journaux ``llamacpp-<n>.log`` des
+serveurs lancés par le préflight). Ensuite ``campaigns/<c>/log-generate.log`` : identifiants,
 statuts et comptes, jamais de contenu de question ni de réponse.
 """
 
@@ -32,6 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common import config, paths
+from ..common.backend import Backend, BackendError
 from ..common.gpu import GpuCheckError, GpuCheckSettings, check_gpu, wait_gpu_released
 from ..common.jsonl import JsonlAppender, JsonlReadError, open_for_append, read_jsonl
 from ..common.keepawake import keep_awake
@@ -45,9 +52,10 @@ from ..common.manifest import (
     ensure_manifest,
 )
 from ..common.stop import StopFlag
-from ..ollama.client import DEFAULT_BASE_URL, OllamaClient, OllamaError, check_local_base_url
+from ..ollama.client import DEFAULT_BASE_URL, OllamaClient, check_local_base_url
 from ..questions.schema import set_hash
-from .preflight import LaunchError, check_launch, find_tag, resolve_model
+from .backend import expected_version, make_backend, stop_stale_server
+from .preflight import LaunchError, check_launch
 from .runner import GenerationAbortedError, Runner, SetError, build_plan
 
 logger = logging.getLogger(__name__)
@@ -70,11 +78,63 @@ STOPPED_MESSAGE = "Campagne %s : arrêt propre, reprise par la même commande"
 # Points d'injection des tests (Ollama simulé, attente sans horloge réelle) : lus à l'appel.
 SLEEP: Callable[[float], None] = time.sleep
 CLOCK: Callable[[], float] = time.monotonic
+# Frontières de llama-server remplacées par les tests (fabrique de processus, transport HTTP,
+# port, VRAM lue par nvidia-smi) : lues à l'appel, passées à LlamaServerBackend.
+LLAMACPP_OPTIONS: dict[str, Any] = {}
 
 
 def make_client(base_url: str) -> OllamaClient:
     """Client Ollama de la campagne (remplacé par les tests pour simuler le service)."""
     return OllamaClient(base_url)
+
+
+def open_backend(campaign_config: config.CampaignConfig, base_url: str) -> Backend:
+    """Moteur de la campagne par la fabrique (AD-19) : client Ollama de ``make_client``, ou
+    ``LlamaServerBackend`` (frontières de ``LLAMACPP_OPTIONS``)."""
+    return make_backend(
+        campaign_config,
+        base_url=base_url,
+        sleep=SLEEP,
+        clock=CLOCK,
+        ollama_factory=make_client,
+        llamacpp_options=LLAMACPP_OPTIONS,
+    )
+
+
+def stop_leftover_server(campaign_config: config.CampaignConfig) -> str | None:
+    """Arrête le ``llama-server`` resté vivant de la campagne (``machine.lock`` détenu, avant
+    tout lancement) et le journalise ; rend le message (``None`` : rien à signaler)."""
+    message = stop_stale_server(campaign_config)
+    if message is not None:
+        logger.warning("Campagne %s : %s", campaign_config.campaign, message)
+    return message
+
+
+def engine_version(client: Backend, campaign_config: config.CampaignConfig) -> str:
+    """Version du moteur pour le manifeste et le runner. Ollama : ``/api/version``, comparée à
+    ``ollama_version`` du YAML (``LaunchError``), puis relance réglée sur cette version.
+    llama.cpp : ``<fork>-<build>`` de la configuration, que le client contrôle dans ``/props`` à
+    chaque lancement du serveur (``BackendVersionChangedError``)."""
+    if client.name != config.BACKEND_OLLAMA:
+        binary = Path(campaign_config.generation["llamacpp"]["binary"])
+        if not binary.is_file():
+            raise LaunchError(f"llama-server introuvable : {binary} (generation.llamacpp.binary)")
+        return str(expected_version(campaign_config))
+    version = client.version()
+    expected = campaign_config.ollama_version
+    if expected is not None and version != expected:
+        raise LaunchError(
+            f"Ollama répond en version {version}, la campagne {campaign_config.campaign} "
+            f"attend {expected} (ollama_version de {campaign_config.path.name})"
+        )
+    # Relance en panne (AD-13) : attente bornée, même version que celle du lancement.
+    client.configure_recovery(  # type: ignore[attr-defined]
+        wait_s=campaign_config.generation["ollama_wait_s"],
+        expected_version=version,
+        sleep=SLEEP,
+        clock=CLOCK,
+    )
+    return version
 
 
 class GenerateError(RuntimeError):
@@ -122,19 +182,19 @@ def load_set(set_id: str) -> tuple[dict[str, dict[str, Any]], dict[str, Any], st
     return {question["id"]: question for question in questions}, tracks, digest
 
 
-def loaded_models(client: OllamaClient) -> list[str] | None:
-    """Noms des modèles de ``/api/ps`` ; ``None`` (avertissement journalisé) s'il est illisible :
-    seule la règle des processus GPU s'applique alors."""
+def loaded_models(client: Backend) -> list[str] | None:
+    """Noms des modèles chargés (forme ``/api/ps``) ; ``None`` (avertissement journalisé) s'il
+    est illisible : seule la règle des processus GPU s'applique alors."""
     try:
-        entries = client.ps()
-    except OllamaError as exc:
+        entries = client.loaded_models()
+    except BackendError as exc:
         logger.warning("/api/ps illisible (%s) : seule la règle des processus GPU s'applique", exc)
         return None
     names = [str(entry.get("name") or entry.get("model") or "") for entry in entries]
     return [name for name in names if name]
 
 
-def check_gpu_free(client: OllamaClient, settings: GpuCheckSettings) -> dict[str, Any]:
+def check_gpu_free(client: Backend, settings: GpuCheckSettings) -> dict[str, Any]:
     """Contrôle du GPU au lancement (``nvidia-smi``, AD-13) avec les modèles de ``/api/ps`` ;
     ``LaunchError`` (code 2) s'il est occupé par autre chose qu'Ollama ou si le contrôle est
     impossible."""
@@ -146,9 +206,7 @@ def check_gpu_free(client: OllamaClient, settings: GpuCheckSettings) -> dict[str
         raise LaunchError(str(exc)) from None
 
 
-def gpu_check_before_model(
-    client: OllamaClient, settings: GpuCheckSettings
-) -> Callable[[str], None]:
+def gpu_check_before_model(client: Backend, settings: GpuCheckSettings) -> Callable[[str], None]:
     """Contrôle refait par le runner avant chaque modèle : attend la libération du modèle
     précédent (``wait_gpu_released``) ; un refus lève ``GpuCheckError`` (code 1, aucune ligne
     écrite pour ce modèle, reprise par la même commande)."""
@@ -164,21 +222,17 @@ def gpu_check_before_model(
     return check
 
 
-def preflight(client: OllamaClient, models: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    """``models_resolved`` de chaque modèle, dans l'ordre de la configuration ; ``LaunchError``
-    au premier refus."""
-    tags = client.tags()
-    resolved = []
-    for model in models:
-        if find_tag(tags, model["tag"]) is None:
-            resolve_model(model, {}, tags)  # lève LaunchError (modèle absent de /api/tags)
-        resolved.append(resolve_model(model, client.show(model["tag"]), tags))
+def preflight(client: Backend, models: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """``models_resolved`` de chaque modèle, dans l'ordre de la configuration
+    (``Backend.resolve_models``) ; ``LaunchError`` au premier refus."""
+    resolved = client.resolve_models(models)
+    for entry in resolved:
         logger.info(
             "Préflight %s : capacités %s, pistes %s, num_ctx_max effectif %d",
-            model["tag"],
-            ",".join(resolved[-1]["capabilities"]),
-            ",".join(resolved[-1]["tracks"]),
-            resolved[-1]["num_ctx_max"],
+            entry["tag"],
+            ",".join(entry["capabilities"]),
+            ",".join(entry["tracks"]),
+            entry["num_ctx_max"],
         )
     return resolved
 
@@ -195,6 +249,14 @@ def _open_memory(path: Path, lock: FileLock) -> Iterator[JsonlAppender | None]:
         return
     with appender:
         yield appender
+
+
+def _backend_keys(client: Backend, version: str) -> dict[str, Any]:
+    """``backend`` et ``backend_version`` du ``blocking`` (AD-19) : émis hors Ollama
+    seulement, pour que le manifeste d'une campagne Ollama reste celui d'avant AD-19."""
+    if client.name == "ollama":
+        return {}
+    return {"backend": client.name, "backend_version": version}
 
 
 def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
@@ -215,25 +277,23 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
     )
 
     with FileLock(paths.machine_lock_path()):
-        client = make_client(base_url)
+        leftover = stop_leftover_server(campaign_config)
+        client = open_backend(campaign_config, base_url)
         try:
-            ollama_version = client.version()
-            expected = campaign_config.ollama_version
-            if expected is not None and ollama_version != expected:
-                raise LaunchError(
-                    f"Ollama répond en version {ollama_version}, la campagne {campaign} attend "
-                    f"{expected} (ollama_version de {config_path.name})"
-                )
+            backend_version = engine_version(client, campaign_config)
             gpu_result = check_gpu_free(client, campaign_config.gpu_check)
             models_resolved = preflight(client, generation["models"])
             check_launch(models_resolved, plan)
             with FileLock(paths.generation_lock_path(campaign)) as generation_lock:
                 setup_logging(COMMAND, paths.log_path(campaign, COMMAND))
+                if leftover is not None:
+                    logger.info("Avant le lancement : %s", leftover)
                 logger.info(
-                    "Lancement de generate : campagne %s, jeu %s, Ollama %s, %d modèle(s)",
+                    "Lancement de generate : campagne %s, jeu %s, %s %s, %d modèle(s)",
                     campaign,
                     campaign_config.set_id,
-                    ollama_version,
+                    "Ollama" if client.name == config.BACKEND_OLLAMA else client.name,
+                    backend_version,
                     len(models_resolved),
                 )
                 items = checklist()
@@ -252,8 +312,12 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
                         "resolved": generation,
                     },
                     models_resolved=models_resolved,
-                    ollama_version=ollama_version,
+                    ollama_version=(
+                        backend_version if client.name == config.BACKEND_OLLAMA else None
+                    ),
                     informative=collect_informative(checklist=items),
+                    # Clés AD-19 absentes sous Ollama : blocking inchangé.
+                    **_backend_keys(client, backend_version),
                 )
                 existing = ensure_manifest(paths.generation_manifest_path(campaign), manifest)
                 manifest_hash = blocking_hash(existing)
@@ -271,7 +335,7 @@ def generate_campaign(campaign: str, base_url: str = DEFAULT_BASE_URL) -> bool:
                         models=models_resolved,
                         plan=plan,
                         manifest_hash=manifest_hash,
-                        ollama_version=ollama_version,
+                        backend_version=backend_version,
                         generations=lines,
                         warmups=warmups,
                         memories=memories,
@@ -330,10 +394,10 @@ def _run(args: argparse.Namespace) -> int:
             exc,
         )
         return 1
-    except OllamaError as exc:
+    except BackendError as exc:
         logger.error(
-            "Ollama : %s ; arrêt, aucune ligne n'est écrite pour la question en cours, "
-            "s'il y en a une",
+            "Moteur de génération : %s ; arrêt, aucune ligne n'est écrite pour la question en "
+            "cours, s'il y en a une",
             exc,
         )
         return 1
@@ -345,7 +409,8 @@ def _run(args: argparse.Namespace) -> int:
 
 GENERATE = (
     COMMAND,
-    "Générer une campagne sur Ollama (deux pistes, reprenable) : écrit campaigns/<c>/",
+    "Générer une campagne sur Ollama ou llama-server (deux pistes, reprenable) : écrit "
+    "campaigns/<c>/",
     _configure,
     _run,
 )

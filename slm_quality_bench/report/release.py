@@ -64,7 +64,7 @@ from ..common.schemas import (
     SchemaValidationError,
     validate,
 )
-from .inputs import CampaignInputs, ReportError, load_inputs
+from .inputs import CampaignInputs, ReportError, campaign_engine, load_inputs
 
 logger = logging.getLogger(__name__)
 
@@ -272,14 +272,25 @@ def _bench_version() -> str:
 
 
 def _campaign_record(inputs: CampaignInputs, dates: Sequence[str]) -> dict[str, Any]:
-    return {
+    # AD-19 : ``backend`` et ``backend_version`` toujours écrits (le manifeste d'une campagne
+    # Ollama ne les porte pas : « ollama » et la version d'Ollama ; omise si elle est inconnue).
+    backend, version = campaign_engine(inputs.manifest)
+    record: dict[str, Any] = {
         "id": inputs.campaign,
         "generation_hash": inputs.generation_hash,
         "ollama_version": inputs.manifest["blocking"]["ollama_version"],
-        "status": "partial" if inputs.completeness.has_issues else "complete",
-        "first_line_at": min(dates) if dates else None,
-        "last_line_at": max(dates) if dates else None,
+        "backend": backend,
     }
+    if version:
+        record["backend_version"] = version
+    record.update(
+        {
+            "status": "partial" if inputs.completeness.has_issues else "complete",
+            "first_line_at": min(dates) if dates else None,
+            "last_line_at": max(dates) if dates else None,
+        }
+    )
+    return record
 
 
 def campaign_results(

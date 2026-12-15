@@ -96,6 +96,30 @@ def test_winnow_writes_one_line_per_criterion(server):
     assert "Critère synthétique" not in log
 
 
+def _judgment_blocking():
+    path = paths.judgment_manifest_path(CAMPAIGN, JUDGE_ID)
+    return json.loads(path.read_text(encoding="utf-8"))["blocking"]
+
+
+def test_judgment_manifest_copies_the_llamacpp_backend(server):
+    build_campaign(
+        blocking={"backend": "llamacpp", "backend_version": "ovh-b13097", "ollama_version": None}
+    )
+    assert _run() == 0
+    blocking = _judgment_blocking()
+    assert blocking["backend"] == "llamacpp"
+    assert blocking["backend_version"] == "ovh-b13097"
+    assert blocking["ollama_version"] is None
+
+
+def test_judgment_manifest_of_an_ollama_campaign_has_no_backend_keys(server):
+    build_campaign()
+    assert _run() == 0
+    blocking = _judgment_blocking()
+    assert "backend" not in blocking and "backend_version" not in blocking
+    assert blocking["ollama_version"] == "0.40.2"
+
+
 def test_grade_reads_winnow_verdicts(server, tmp_path, monkeypatch):
     """Critère d'acceptation : la rédaction passe de awaiting_judgment à ok (score attendu)."""
     campaign = build_campaign()

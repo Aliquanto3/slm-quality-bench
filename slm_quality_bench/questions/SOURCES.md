@@ -328,7 +328,7 @@ python -m slm_quality_bench report --campaign pilot-20261015 --aa-date 2026-10-0
   - Spearman contre l'indice AA.
 - **Exports** (`benchmarks/quality/<c>/`, liste blanche d'AD-6, sans date, octets identiques d'une passe à l'autre) :
   - `scores/<modèle>.jsonl` (`qb.score/1` ; caractère hors `[A-Za-z0-9._-]` remplacé par `_`) ;
-  - `summary.json` (`qb.report/1`) ;
+  - `summary.json` (`qb.report/2` depuis la story 1.2 ; `/1` avant) ;
   - `manifest.json` (copie du manifeste de génération ; une sélection `{ids: [...]}` y devient `{ids_count, ids_sha256}`, effectif et empreinte des `question_id` triés, pour qu'aucun identifiant de question ne sorte ; l'empreinte `blocking` de cette copie diffère alors de `summary.generation_manifest`, calculée sur le manifeste d'origine ; dans `informative`, `ollama_env` ne garde la valeur que des variables de comportement de `common/manifest.PUBLIC_OLLAMA_ENV`, les autres sortent en `<non publié>`, et `checklist.gpu_check.processes` devient un nombre) ;
   - `report.md` en français et `charts/<piste>-<global|usage>.svg`.
 

@@ -805,7 +805,7 @@ def _deferred(report: Mapping[str, Any]) -> list[str]:
     lines += _table(
         [
             "Campagne",
-            "« Ollama ne répond plus » au journal",
+            "« Le moteur ne répond plus » au journal",
             "Lignes à attempts > 1",
             "Lignes error",
         ],

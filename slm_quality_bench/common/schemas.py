@@ -25,6 +25,7 @@ from jsonschema_specifications import REGISTRY as _METASCHEMAS
 from referencing import Registry
 from referencing.exceptions import NoSuchResource
 
+BACKENDS = ("ollama", "llamacpp")
 USAGES = ("reasoning", "instructions", "tools", "extraction", "rag", "abstention", "writing")
 TRACKS = ("think_off", "think_on")
 GENERATION_STATUSES = ("ok", "truncated", "context_exceeded", "error")
@@ -86,8 +87,10 @@ _GENERATION_PROPERTIES: dict[str, Any] = {
     "seed": _COUNT,
     "epoch": _COUNT,
     "think": _THINK_VALUE,
-    "backend": {"const": "ollama"},
-    "ollama_version": _NON_EMPTY,
+    # AD-19 : domaines élargis sans changer de version (décision d'Anaël du 2026-12-09) ;
+    # ``ollama_version`` est nul si et seulement si ``backend = llamacpp`` (voir plus bas).
+    "backend": {"enum": list(BACKENDS)},
+    "ollama_version": {"type": ["string", "null"], "minLength": 1},
     "num_ctx": {"type": "integer", "minimum": 1},
     "num_predict": {"type": "integer", "minimum": 1},
     "status": {"enum": list(GENERATION_STATUSES)},
@@ -133,9 +136,21 @@ GENERATION_V1: dict[str, Any] = {
         _GENERATION_PROPERTIES,
         required=[name for name in _GENERATION_PROPERTIES if name != "context_limit"],
     ),
-    "if": {"properties": {"status": {"const": "context_exceeded"}}, "required": ["status"]},
-    "then": {"required": ["context_limit"]},
-    "else": {"not": {"required": ["context_limit"]}},
+    "allOf": [
+        {
+            "if": {
+                "properties": {"status": {"const": "context_exceeded"}},
+                "required": ["status"],
+            },
+            "then": {"required": ["context_limit"]},
+            "else": {"not": {"required": ["context_limit"]}},
+        },
+        {
+            "if": {"properties": {"backend": {"const": "llamacpp"}}, "required": ["backend"]},
+            "then": {"properties": {"ollama_version": {"type": "null"}}},
+            "else": {"properties": {"ollama_version": _NON_EMPTY}},
+        },
+    ],
 }
 
 _MODEL_RESOLVED = _closed(
@@ -195,8 +210,30 @@ MANIFEST_V1: dict[str, Any] = {
                     "harness_hash": _HASH,
                     "judge": {"oneOf": [_JUDGE, {"type": "null"}]},
                     "generation_manifest": {"oneOf": [_HASH, {"type": "null"}]},
-                }
-            ),
+                    # AD-19 : facultatives, émises sous llama.cpp seulement (absentes sous
+                    # Ollama : le blocking d'une campagne Ollama ne change pas).
+                    "backend": {"const": "llamacpp"},
+                    "backend_version": _NON_EMPTY,
+                },
+                required=[
+                    "set",
+                    "generation",
+                    "models_resolved",
+                    "ollama_version",
+                    "machine",
+                    "harness_hash",
+                    "judge",
+                    "generation_manifest",
+                ],
+            )
+            | {
+                "dependentRequired": {
+                    "backend": ["backend_version"],
+                    "backend_version": ["backend"],
+                },
+                "if": {"required": ["backend"]},
+                "then": {"properties": {"ollama_version": {"type": "null"}}},
+            },
             "informative": _closed(
                 {
                     "python": _NON_EMPTY,
@@ -546,6 +583,7 @@ _MAYBE_NUMBER = {"type": ["number", "null"]}
 _MAYBE_COUNT = {"type": ["integer", "null"], "minimum": 0}
 _MAYBE_TAG = {"type": ["string", "null"], "minLength": 1}
 _DATE = {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"}
+_AA_VERSION = {"type": "string", "pattern": r"^\d+(\.\d+)*$"}
 CONTINUOUS_METRICS = ("instructions_followed", "f1")
 REPORT_METHODS = ("mcnemar", "paired_z")
 P_METHODS = ("mcnemar", "z", "sign")
@@ -699,6 +737,53 @@ _REPORT_SCOPE = _closed(
         "continuous": {"oneOf": [_REPORT_CONTINUOUS, {"type": "null"}]},
     }
 )
+_REPORT_SPEARMAN_V1 = _closed(
+    {
+        "status": {"enum": ["absent", "computed"]},
+        "variant": {"enum": list(AA_VARIANTS)},
+        "n": _COUNT,
+        "models": {"type": "array", "items": _NON_EMPTY},
+        "rho": _MAYBE_NUMBER,
+        "p": _MAYBE_NUMBER,
+        "ci_low": _MAYBE_NUMBER,
+        "ci_high": _MAYBE_NUMBER,
+        "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
+    }
+)
+# ``qb.report/2`` (story 1.2) : version du relevé de référence, colonne « dernière version »
+# (corrélation propre) et valeurs AA par modèle ; facultatifs quand aucun relevé n'est lu.
+_REPORT_SPEARMAN_V2 = _closed(
+    {
+        **_REPORT_SPEARMAN_V1["properties"],
+        "version": _AA_VERSION,
+        "latest": _closed(
+            {
+                "status": {"enum": ["absent", "computed", "too_few"]},
+                "version": {"oneOf": [_AA_VERSION, {"type": "null"}]},
+                "date": {"oneOf": [_DATE, {"type": "null"}]},
+                "n": _COUNT,
+                "models": {"type": "array", "items": _NON_EMPTY},
+                "rho": _MAYBE_NUMBER,
+                "p": _MAYBE_NUMBER,
+                "ci_low": _MAYBE_NUMBER,
+                "ci_high": _MAYBE_NUMBER,
+                "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
+            }
+        ),
+        "rows": {
+            "type": "array",
+            "items": _closed(
+                {
+                    "model": _NON_EMPTY,
+                    "mean": _MAYBE_NUMBER,
+                    "reference": _MAYBE_NUMBER,
+                    "latest": _MAYBE_NUMBER,
+                }
+            ),
+        },
+    },
+    required=list(_REPORT_SPEARMAN_V1["required"]),
+)
 _REPORT_TRACK = _closed(
     {
         "track": {"enum": list(TRACKS)},
@@ -714,19 +799,7 @@ _REPORT_TRACK = _closed(
                 },
             }
         ),
-        "spearman": _closed(
-            {
-                "status": {"enum": ["absent", "computed"]},
-                "variant": {"enum": list(AA_VARIANTS)},
-                "n": _COUNT,
-                "models": {"type": "array", "items": _NON_EMPTY},
-                "rho": _MAYBE_NUMBER,
-                "p": _MAYBE_NUMBER,
-                "ci_low": _MAYBE_NUMBER,
-                "ci_high": _MAYBE_NUMBER,
-                "conclusion": {"enum": [*SPEARMAN_CONCLUSIONS, None]},
-            }
-        ),
+        "spearman": _REPORT_SPEARMAN_V1,
     }
 )
 
@@ -806,6 +879,63 @@ REPORT_V1: dict[str, Any] = _closed(
     }
 )
 
+_AA_FILE = {"path": _NON_EMPTY, "sha256": _HASH, "date": _DATE, "version": _AA_VERSION}
+# ``qb.report/2`` (story 1.2) : ``qb.report/1`` plus la version de chaque relevé AA, le relevé de
+# la dernière version, ses colonnes et sa corrélation, et ``aa_warnings`` (relevé plus ancien que
+# la campagne, tag absent du registre). Le schéma ``/1`` reste fermé et inchangé : les résumés
+# déjà publiés le gardent.
+REPORT_V2: dict[str, Any] = _closed(
+    {
+        **REPORT_V1["properties"],
+        "schema": {"const": "qb.report/2"},
+        "tracks": {
+            "type": "array",
+            "items": _closed(
+                {**_REPORT_TRACK["properties"], "spearman": _REPORT_SPEARMAN_V2},
+            ),
+        },
+        "aa_warnings": {"type": "array", "items": _NON_EMPTY},
+        "aa_reference": {
+            "oneOf": [
+                _closed(
+                    {
+                        **_AA_FILE,
+                        "latest": {"oneOf": [_closed(_AA_FILE), {"type": "null"}]},
+                    }
+                ),
+                {"type": "null"},
+            ]
+        },
+        # AD-19, story 3.6 : moteur de la campagne et écart de calibration cité par la note ‡,
+        # émis sous llama.cpp seulement (absent sous Ollama : ``summary.json`` d'une campagne
+        # Ollama inchangé).
+        "engine": _closed(
+            {
+                "backend": {"const": "llamacpp"},
+                "version": {"oneOf": [_NON_EMPTY, {"type": "null"}]},
+                "calibration_gap": {
+                    "oneOf": [
+                        _closed(
+                            {
+                                "date": _DATE,
+                                "model": _NON_EMPTY,
+                                "global_points": _NUMBER,
+                                "ci_low": _NUMBER,
+                                "ci_high": _NUMBER,
+                                "source": _NON_EMPTY,
+                            }
+                        ),
+                        {"type": "null"},
+                    ]
+                },
+            }
+        ),
+    },
+    required=list(
+        dict.fromkeys([*REPORT_V1["properties"], "tracks", "aa_warnings", "aa_reference"])
+    ),
+)
+
 # Indices Artificial Analysis datés, fournis hors ligne (AD-17) :
 # benchmarks/quality/references/aa-<AAAA-MM-JJ>.json.
 AA_REFERENCE_V1: dict[str, Any] = _closed(
@@ -824,6 +954,16 @@ AA_REFERENCE_V1: dict[str, Any] = _closed(
                 }
             ),
         },
+    }
+)
+
+# Version 2 (story 1.2) : champ ``version`` de l'indice AA (``5.0.2``), obligatoire ; le lecteur
+# accepte encore ``/1`` (version déduite de ``source``).
+AA_REFERENCE_V2: dict[str, Any] = _closed(
+    {
+        **AA_REFERENCE_V1["properties"],
+        "schema": {"const": "qb.aa_reference/2"},
+        "version": _AA_VERSION,
     }
 )
 
@@ -866,7 +1006,9 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.batch/1": BATCH_V1,
     "qb.score/1": SCORE_V1,
     "qb.report/1": REPORT_V1,
+    "qb.report/2": REPORT_V2,
     "qb.aa_reference/1": AA_REFERENCE_V1,
+    "qb.aa_reference/2": AA_REFERENCE_V2,
     "qb.label/1": LABEL_V1,
 }
 

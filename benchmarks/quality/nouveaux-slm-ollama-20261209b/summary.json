@@ -1,0 +1,1013 @@
+{
+  "aa_reference": {
+    "date": "2026-10-17",
+    "latest": {
+      "date": "2026-12-09",
+      "path": "references/aa-2026-12-09.json",
+      "sha256": "3b16c691f9d879f6acb31e8b423ccf210622661b3f33dffe187381d2233c0a61",
+      "version": "5.0.2"
+    },
+    "path": "references/aa-2026-10-17.json",
+    "sha256": "14860c29f48f80cb9321905db49e52f812af791891665390732bf9c28a18770b",
+    "version": "4.3.2"
+  },
+  "aa_warnings": [
+    "le relevé AA le plus récent (2026-12-09) est antérieur à la fin de la campagne (2026-12-10) : refaire un relevé AA daté avant ce rapport."
+  ],
+  "campaign": "nouveaux-slm-ollama-20261209b",
+  "completeness": {
+    "awaiting_judgment": 0,
+    "config_discordant": false,
+    "expected": 2400,
+    "generation_discordant": 0,
+    "generation_missing": 1172,
+    "grading_discordant": 0,
+    "grading_missing": 0,
+    "retained": 1228
+  },
+  "generation_manifest": "ebbfd90e359142d93624c251b2924fcdb9127fa2d22893996678d4def624b1cc",
+  "judgment_manifest": "f5619100cb4b0b8887b861a72cd504d592aaf27f7dc197a5c00eefa97c807c1c",
+  "k": 1,
+  "method": {
+    "alpha": 0.05,
+    "bootstrap_resamples": 2000,
+    "bootstrap_seed": 20261011,
+    "common_min_coverage": 0.9,
+    "excluded_sources": [
+      {
+        "decided": "2026-10-29",
+        "reason": "la tâche ne mesure plus le modèle : prompts sous-estimés d'environ 27 % par est_prompt_tokens, contexte dépassé pour presque tous les modèles (160 context_exceeded sur 248 lignes dès le palier 8 192, troncature silencieuse d'Ollama aux paliers 16 384 et 32 768)",
+        "source": "oneruler-fr-cwe"
+      }
+    ]
+  },
+  "models": [
+    {
+      "digest": "e652f7d209fd5df66a507036d5fbe76fab854188575a2f873a9e3e7e18320888",
+      "family": "nanbeige",
+      "office_use": null,
+      "silent_truncations": 0,
+      "tag": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+      "tracks": [
+        "think_on"
+      ]
+    },
+    {
+      "digest": "2dd70431afed94dd3688d790443768c1487ed086b57147ff083851116ae4c4e4",
+      "family": "gemma",
+      "office_use": null,
+      "silent_truncations": 0,
+      "tag": "gemma4:26b-a4b-it-qat",
+      "tracks": [
+        "think_off",
+        "think_on"
+      ]
+    }
+  ],
+  "partial": true,
+  "schema": "qb.report/2",
+  "set": {
+    "hash": "8081ad7474a1428882631fe98234c85ef8f1a100718efc033960a0d4b8e22e1d",
+    "id": "set-v3"
+  },
+  "tracks": [
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "gemma4:26b-a4b-it-qat",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 420,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "gemma4:26b-a4b-it-qat",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.786909506915,
+              "ci_low": 0.703566683561,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 316,
+              "graded": 420,
+              "group": 1,
+              "mean": 0.745238095238,
+              "mean_all": 0.745238095238,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 420,
+              "n_all": 420,
+              "rank": 1,
+              "se": 0.0212613150068,
+              "sim_ci_high": 0.786909506915,
+              "sim_ci_low": 0.703566683561,
+              "truncated": 8,
+              "truncation_rate": 0.0190476190476
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 36,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "gemma4:26b-a4b-it-qat",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.655256745904,
+              "ci_low": 0.344743254096,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 54,
+              "graded": 36,
+              "group": 1,
+              "mean": 0.5,
+              "mean_all": 0.5,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 36,
+              "n_all": 36,
+              "rank": 1,
+              "se": 0.0833333333333,
+              "sim_ci_high": 0.655256745904,
+              "sim_ci_low": 0.344743254096,
+              "truncated": 7,
+              "truncation_rate": 0.194444444444
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "gemma4:26b-a4b-it-qat",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.764743589744,
+                "mean_all": 0.764743589744,
+                "model": "gemma4:26b-a4b-it-qat",
+                "n": 130,
+                "n_all": 130
+              }
+            ]
+          },
+          "leader": "gemma4:26b-a4b-it-qat",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.785897754617,
+              "ci_low": 0.632507726715,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.715384615385,
+              "mean_all": 0.715384615385,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0395755817738,
+              "sim_ci_high": 0.785897754617,
+              "sim_ci_low": 0.632507726715,
+              "truncated": 1,
+              "truncation_rate": 0.00769230769231
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 0,
+          "comparisons": [],
+          "continuous": null,
+          "leader": null,
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": null,
+              "eligible": true,
+              "excluded": 130,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 102,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "gemma4:26b-a4b-it-qat",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 78,
+                "mean": 0.916935394041,
+                "mean_all": 0.916935394041,
+                "model": "gemma4:26b-a4b-it-qat",
+                "n": 32,
+                "n_all": 32
+              }
+            ]
+          },
+          "leader": "gemma4:26b-a4b-it-qat",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.93140553261,
+              "ci_low": 0.805545761043,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 8,
+              "graded": 102,
+              "group": 1,
+              "mean": 0.882352941176,
+              "mean_all": 0.882352941176,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 102,
+              "n_all": 102,
+              "rank": 1,
+              "se": 0.0319015379145,
+              "sim_ci_high": 0.93140553261,
+              "sim_ci_low": 0.805545761043,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 62,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "gemma4:26b-a4b-it-qat",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 36,
+                "mean": 0.757013075676,
+                "mean_all": 0.757013075676,
+                "model": "gemma4:26b-a4b-it-qat",
+                "n": 50,
+                "n_all": 50
+              }
+            ]
+          },
+          "leader": "gemma4:26b-a4b-it-qat",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.724153548329,
+              "ci_low": 0.48847843539,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 24,
+              "graded": 62,
+              "group": 1,
+              "mean": 0.612903225806,
+              "mean_all": 0.612903225806,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 62,
+              "n_all": 62,
+              "rank": 1,
+              "se": 0.06185999562,
+              "sim_ci_high": 0.724153548329,
+              "sim_ci_low": 0.48847843539,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 90,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "gemma4:26b-a4b-it-qat",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.887502628417,
+              "ci_low": 0.730561079553,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 20,
+              "graded": 90,
+              "group": 1,
+              "mean": 0.822222222222,
+              "mean_all": 0.822222222222,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 90,
+              "n_all": 90,
+              "rank": 1,
+              "se": 0.0403006533592,
+              "sim_ci_high": 0.887502628417,
+              "sim_ci_low": 0.730561079553,
+              "truncated": 0,
+              "truncation_rate": 0.0
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 0,
+          "comparisons": [],
+          "continuous": null,
+          "leader": null,
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": null,
+              "eligible": true,
+              "excluded": 80,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "latest": {
+          "ci_high": null,
+          "ci_low": null,
+          "conclusion": null,
+          "date": "2026-12-09",
+          "models": [],
+          "n": 0,
+          "p": null,
+          "rho": null,
+          "status": "too_few",
+          "version": "5.0.2"
+        },
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "rows": [
+          {
+            "latest": null,
+            "mean": 0.745238095238,
+            "model": "gemma4:26b-a4b-it-qat",
+            "reference": null
+          }
+        ],
+        "status": "computed",
+        "variant": "non_reasoning",
+        "version": "4.3.2"
+      },
+      "track": "think_off"
+    },
+    {
+      "k_bonferroni": {
+        "alpha_per_test": 0.00714285714286,
+        "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+        "models": [],
+        "usages": 7
+      },
+      "scopes": [
+        {
+          "common_units": 728,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.27677901901,
+              "ci_low": 0.214292409561,
+              "context_exceeded_bench": 7,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 8,
+              "graded": 768,
+              "group": 1,
+              "mean": 0.245535714286,
+              "mean_all": 0.245535714286,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 728,
+              "n_all": 728,
+              "rank": 1,
+              "se": 0.0159407545094,
+              "sim_ci_high": 0.27677901901,
+              "sim_ci_low": 0.214292409561,
+              "truncated": 476,
+              "truncation_rate": 0.619791666667
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 736,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 736,
+          "usage": null
+        },
+        {
+          "common_units": 89,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.15355142382,
+              "ci_low": 0.0386198221652,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 1,
+              "graded": 129,
+              "group": 1,
+              "mean": 0.0786516853933,
+              "mean_all": 0.0786516853933,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 89,
+              "n_all": 89,
+              "rank": 1,
+              "se": 0.0285345439731,
+              "sim_ci_high": 0.15355142382,
+              "sim_ci_low": 0.0386198221652,
+              "truncated": 92,
+              "truncation_rate": 0.713178294574
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 90,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 90,
+          "usage": "reasoning"
+        },
+        {
+          "common_units": 130,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+            "metric": "instructions_followed",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 0,
+                "mean": 0.0153846153846,
+                "mean_all": 0.0153846153846,
+                "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+                "n": 130,
+                "n_all": 130
+              },
+              {
+                "coverage": 0.0,
+                "eligible": false,
+                "excluded": 130,
+                "mean": null,
+                "mean_all": null,
+                "model": "gemma4:26b-a4b-it-qat",
+                "n": 0,
+                "n_all": 0
+              }
+            ]
+          },
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.0543584611598,
+              "ci_low": 0.00422920584406,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 130,
+              "group": 1,
+              "mean": 0.0153846153846,
+              "mean_all": 0.0153846153846,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 130,
+              "n_all": 130,
+              "rank": 1,
+              "se": 0.0107945602376,
+              "sim_ci_high": 0.0543584611598,
+              "sim_ci_low": 0.00422920584406,
+              "truncated": 123,
+              "truncation_rate": 0.946153846154
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 130,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 130,
+          "usage": "instructions"
+        },
+        {
+          "common_units": 123,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.691388515034,
+              "ci_low": 0.521475640353,
+              "context_exceeded_bench": 7,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 7,
+              "graded": 123,
+              "group": 1,
+              "mean": 0.609756097561,
+              "mean_all": 0.609756097561,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 123,
+              "n_all": 123,
+              "rank": 1,
+              "se": 0.0439838846179,
+              "sim_ci_high": 0.691388515034,
+              "sim_ci_low": 0.521475640353,
+              "truncated": 28,
+              "truncation_rate": 0.227642276423
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 130,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 130,
+          "usage": "tools"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 33,
+                "mean": 0.021497441952,
+                "mean_all": 0.021497441952,
+                "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+                "n": 77,
+                "n_all": 77
+              },
+              {
+                "coverage": 0.0,
+                "eligible": false,
+                "excluded": 110,
+                "mean": null,
+                "mean_all": null,
+                "model": "gemma4:26b-a4b-it-qat",
+                "n": 0,
+                "n_all": 0
+              }
+            ]
+          },
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.391198609673,
+              "ci_low": 0.222298964446,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.3,
+              "mean_all": 0.3,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0436931448753,
+              "sim_ci_high": 0.391198609673,
+              "sim_ci_low": 0.222298964446,
+              "truncated": 71,
+              "truncation_rate": 0.645454545455
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 110,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 110,
+          "usage": "extraction"
+        },
+        {
+          "common_units": 86,
+          "comparisons": [],
+          "continuous": {
+            "comparisons": [],
+            "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+            "metric": "f1",
+            "models": [
+              {
+                "coverage": 1.0,
+                "eligible": true,
+                "excluded": 18,
+                "mean": 0.129205353169,
+                "mean_all": 0.129205353169,
+                "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+                "n": 68,
+                "n_all": 68
+              },
+              {
+                "coverage": 0.0,
+                "eligible": false,
+                "excluded": 86,
+                "mean": null,
+                "mean_all": null,
+                "model": "gemma4:26b-a4b-it-qat",
+                "n": 0,
+                "n_all": 0
+              }
+            ]
+          },
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.319476427918,
+              "ci_low": 0.146249077543,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 86,
+              "group": 1,
+              "mean": 0.220930232558,
+              "mean_all": 0.220930232558,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 86,
+              "n_all": 86,
+              "rank": 1,
+              "se": 0.0447369657385,
+              "sim_ci_high": 0.319476427918,
+              "sim_ci_low": 0.146249077543,
+              "truncated": 45,
+              "truncation_rate": 0.523255813953
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 86,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 86,
+          "usage": "rag"
+        },
+        {
+          "common_units": 110,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "mcnemar",
+          "models": [
+            {
+              "ci_high": 0.438175114611,
+              "ci_low": 0.263163919936,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 110,
+              "group": 1,
+              "mean": 0.345454545455,
+              "mean_all": 0.345454545455,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 110,
+              "n_all": 110,
+              "rank": 1,
+              "se": 0.0453386953415,
+              "sim_ci_high": 0.438175114611,
+              "sim_ci_low": 0.263163919936,
+              "truncated": 42,
+              "truncation_rate": 0.381818181818
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 110,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 110,
+          "usage": "abstention"
+        },
+        {
+          "common_units": 80,
+          "comparisons": [],
+          "continuous": null,
+          "leader": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+          "matrix": [],
+          "method": "paired_z",
+          "models": [
+            {
+              "ci_high": 0.110062838218,
+              "ci_low": 0.00868716178227,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 1.0,
+              "eligible": true,
+              "excluded": 0,
+              "graded": 80,
+              "group": 1,
+              "mean": 0.059375,
+              "mean_all": 0.059375,
+              "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+              "n": 80,
+              "n_all": 80,
+              "rank": 1,
+              "se": 0.0258616171611,
+              "sim_ci_high": 0.110062838218,
+              "sim_ci_low": 0.00868716178227,
+              "truncated": 75,
+              "truncation_rate": 0.9375
+            },
+            {
+              "ci_high": null,
+              "ci_low": null,
+              "context_exceeded_bench": 0,
+              "context_exceeded_model": 0,
+              "coverage": 0.0,
+              "eligible": false,
+              "excluded": 80,
+              "graded": 0,
+              "group": null,
+              "mean": null,
+              "mean_all": null,
+              "model": "gemma4:26b-a4b-it-qat",
+              "n": 0,
+              "n_all": 0,
+              "rank": null,
+              "se": null,
+              "sim_ci_high": null,
+              "sim_ci_low": null,
+              "truncated": 0,
+              "truncation_rate": null
+            }
+          ],
+          "units": 80,
+          "usage": "writing"
+        }
+      ],
+      "spearman": {
+        "ci_high": null,
+        "ci_low": null,
+        "conclusion": "inconclusive",
+        "latest": {
+          "ci_high": null,
+          "ci_low": null,
+          "conclusion": null,
+          "date": "2026-12-09",
+          "models": [],
+          "n": 0,
+          "p": null,
+          "rho": null,
+          "status": "too_few",
+          "version": "5.0.2"
+        },
+        "models": [],
+        "n": 0,
+        "p": null,
+        "rho": null,
+        "rows": [
+          {
+            "latest": null,
+            "mean": 0.245535714286,
+            "model": "hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M",
+            "reference": null
+          },
+          {
+            "latest": 4.0,
+            "mean": null,
+            "model": "gemma4:26b-a4b-it-qat",
+            "reference": null
+          }
+        ],
+        "status": "computed",
+        "variant": "reasoning",
+        "version": "4.3.2"
+      },
+      "track": "think_on"
+    }
+  ]
+}

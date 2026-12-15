@@ -355,6 +355,9 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                     ollama_version=generation["ollama_version"],
                     judge=manifest_judge(judge, served),
                     generation_manifest=inputs.manifest_hash,
+                    # Moteur de génération (AD-19) : recopié s'il est consigné (llama.cpp).
+                    backend=generation.get("backend"),
+                    backend_version=generation.get("backend_version"),
                     informative=collect_informative(
                         checklist=None if gpu_result is None else {"gpu_check": gpu_result},
                         prices=(

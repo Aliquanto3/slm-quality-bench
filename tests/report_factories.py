@@ -148,6 +148,7 @@ def make_campaign(
     set_id: str = SET_ID,
     families: Sequence[str] | None = None,
     question_overrides: Mapping[str, Mapping[str, Any]] | None = None,
+    llamacpp_version: str | None = None,
 ) -> Synthetic:
     """Campagne complète écrite sous ``$QUALITY_BENCH_DATA`` ; ``statuses`` : (indice du
     modèle, piste, question, seed) → statut de correction particulier ; ``selection`` :
@@ -198,6 +199,15 @@ def make_campaign(
     )
 
     generation_manifest = manifest(campaign=campaign)
+    line_engine: dict[str, Any] = {}
+    if llamacpp_version is not None:
+        # AD-19 : clés de ``blocking`` émises sous llama.cpp seulement ; lignes à ``ollama_version``
+        # nul.
+        blocking = generation_manifest["blocking"]
+        blocking.update(
+            {"backend": "llamacpp", "backend_version": llamacpp_version, "ollama_version": None}
+        )
+        line_engine = {"backend": "llamacpp", "ollama_version": None}
     generation_manifest["blocking"]["set"] = {
         "id": set_id,
         "hash": set_hash(question_list, tracks),
@@ -244,6 +254,7 @@ def make_campaign(
                     generation.append(
                         generation_record(
                             **context,
+                            **line_engine,
                             key=key,
                             manifest=generation_hash,
                             campaign=campaign,
@@ -317,10 +328,13 @@ def _write_json(path: Path, obj: Any) -> None:
     path.write_bytes(pretty_bytes(obj))
 
 
-def aa_reference(date: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
+def aa_reference(
+    date: str, entries: list[dict[str, Any]], version: str = "4.3.2"
+) -> dict[str, Any]:
     return {
-        "schema": "qb.aa_reference/1",
+        "schema": "qb.aa_reference/2",
         "date": date,
+        "version": version,
         "source": "Artificial Analysis (test)",
         "entries": entries,
     }

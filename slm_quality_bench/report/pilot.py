@@ -59,7 +59,8 @@ OLD_BENCH_GLOBAL_USAGES = ("reasoning", "instructions", "tools")
 class CampaignData:
     """Entrées d'une campagne pour le pilote : ``load_inputs`` plus les faits des lignes de
     génération concordantes, les statuts bruts de ``grading.jsonl``, les chauffes et le nombre
-    de lignes « Ollama ne répond plus » du journal de génération (``None`` : journal absent)."""
+    de lignes « le moteur ne répond plus » (ou « Ollama ne répond plus ») du journal de génération (``None`` : journal absent).
+    """
 
     inputs: CampaignInputs
     lines: dict[str, Line]

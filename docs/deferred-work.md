@@ -29,6 +29,9 @@ Entrées reprises de Frugal AI Workbench (`_bmad-output/implementation-artifacts
 - source_spec: `docs/spec/stories/7-jugement-decouple-redaction-francais.md`
   summary: Juge local Winnow : mesures sur la tour non faites (déport en CPU du Q8_0 de 8,01 Go, durée par requête, pic de VRAM, tenue en français) et contrat `/v1/systemone` d'Ollama 0.40.2 jamais interrogé ; `weights_sha256` nul dans `judges.yaml`.
   evidence: Les permissions de la session ont refusé tout accès au dépôt EldanRing/Winnow-E4B et toute sonde de `/v1/systemone` ; téléchargement, import dans Ollama et appel réel interdits par l'orchestrateur. Juge écrit contre le contrat (faux serveur sur `httpx2.MockTransport`). Procédure manuelle en 8 étapes dans `juge-et-calibration.md` (« Procédure manuelle »), à suivre avant la calibration (story 9).
+- source_spec: `docs/spec/fiche-piste-decision.md`
+  summary: Le juge `systemone` (`judge/systemone.py`) ne parle pas le contrat réel `/v1/systemone` : il envoie `messages` au lieu de `state`, des `questions` en liste avec `id` et `question` au lieu d'un objet indexé par nom avec `instructions` (et `criteria`), et il lit `answers` en liste et `usage.prompt_tokens`. Le contrat réel attend `answers` indexé par nom et `usage.input_tokens`. Le faux serveur des tests reproduit la même hypothèse. Winnow-E4B, juge local retenu, sort aussi du cadre de la tour (pic de 8,56 Gio, 10 Go de VRAM conseillés, serveur non validé sous Windows, absent d'Ollama et de llama.cpp amont).
+  evidence: Relevé du 2026-12-15 (`docs/spec/etat-de-l-art-modeles-decision.md`, § 1 à 3) : OpenAPI 0.2.0 de TypeSafe, doc `/v1/systemone` d'Ollama (≥ 0.35) et README du serveur llama.cpp b13097 (PR #29818) ; fiche `EldanRing/Winnow-E4B`. Rien n'a été appelé sur la tour.
 - source_spec: `docs/spec/stories/7-jugement-decouple-redaction-francais.md`
   summary: Point d'accès hébergé de Perplexity Decider (`/v1/systemone` ou équivalent) à relever : `endpoint: null` dans `judges.yaml`, le juge `decider` refuse le lancement (code 2).
   evidence: OpenRouter le sert par une « Decisions API » propre, Perplexity Labs par son SDK ; le contrat exact (chemin, en-tête d'authentification) n'est pas vérifié. Repli seulement si Winnow est inutilisable.
@@ -239,3 +242,135 @@ Cadrés le 2026-12-09 : AD-19 (`docs/architecture/ARCHITECTURE-SPINE.md`), fiche
 - **Chantier E, publication** : release v0.6.0 et mise à jour de la page publique, selon la recette du 2026-12-08 (LISEZMOI de `rapport-collegues`).
 - **Règles d'admission à jour** (décisions d'Anaël du 2026-12-09) : la RAM compte pour l'usage bureautique, au moins 2 Gio de RAM disponibles à la pointe de la génération (machine entière, applications de bureau ouvertes) ; la règle de VRAM reste à 1 Gio libre aux paliers 8 192 et 16 384 ; plafond de 20 h par modèle inchangé. Les agents peuvent lancer les générations (règle dans `AGENTS.md`).
 - **Essai du 2026-12-09, Qwen4 UD sous llama.cpp** : la lecture du fichier sur disque (mmap) ne rend pas `qwen4-ud:35b-a3b-iq2_xxs` utilisable au bureau. Mémoire validée +4,6 Gio contre +14,7 sous Ollama, mais avec une application de 10 Gio ouverte, 0,1 à 0,5 Gio disponibles et 24 à 28 tok/s, contre 3,4 Gio et 36 à 38 tok/s sous Ollama. Le chantier C se justifie par les modèles qu'Ollama ne lit pas, pas par Qwen4. Pistes non essayées : `--no-mmap`, plus d'experts sur le GPU.
+
+### Candidats vérifiés le 2026-12-09 (story 5.1)
+
+Relecture du 2026-12-09 pour toutes les sources citées (fiches Hugging Face, bibliothèque d'Ollama, notes de version d'Ollama, pages d'Artificial Analysis). Tailles en Go (10^9 octets), lues dans la liste des fichiers des dépôts. Aucune mesure sur la tour : mémoire et durée sont des estimations, à confirmer par `precheck` puis par les premières lignes (`STOP` au-delà de 20 h). Repères du banc : `qwen3.6:35b-a3b` (fichier de 22,5 Go, pointe de RAM à 27,5 Go, 15,7 h), `qwen3.5:9b` (18,9 h), `bonsai:27b-q1_0` (dense 27B, 28,8 tok/s, 25 à 38 h projetées). Indice AA : seule la version v5.0.2 est citée ; « voir relevé 1.1 » quand la page n'existe pas ou ne donne pas de score.
+
+**Constats qui touchent le chantier C.**
+- Les Ternary Bonsai 2 et 2.5 publient un fichier `Q2_0` que llama.cpp amont lirait depuis b11556 (runtime d'activation de Hadamard), d'après PrismML ; le fork ne serait requis que pour PQ2_0 et PTQ1_0. Sources : https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf et https://docs.prismml.com/download/formats.md. La même page avertit qu'un moteur qui connaît le type Q2_0 sans ce runtime charge le fichier et produit du charabia, sans erreur. **Non rejoué, et contredit par l'existant** : le precheck du 2026-10-29 (campagne annulée `bonsai2-20261023`, section « Décisions d'Anaël du 2026-10-29 (soir) ») a trouvé, dans ces mêmes fichiers nommés `Q2_0`, des tenseurs PQ2_0 (type ggml 142) qu'Ollama 0.40.13 refusait (« size overflows »). Le nom du fichier ne garantit donc pas le type des tenseurs. À confirmer par un chargement sous `llama-server` b13097 (types des tenseurs au chargement, puis une réponse sensée) avant la story 5.3 ; sinon, fork PrismML ou écart.
+- Inkling 2 Mini tournerait sur llama.cpp amont dès b12611 : d'après la fiche Unsloth, la PR #32704 est fusionnée, contrairement à ce qu'écrit la section du 2026-11-21 (non rejoué : à confirmer par un chargement sous `llama-server` b13097). Il faut les fichiers du dossier `Mainline_Support/` (extension `.gguf_file`, à renommer en `.gguf`) ; les fichiers à la racine du dépôt Unsloth suivent la disposition propre à Unsloth. Source : https://huggingface.co/unsloth/Inkling-2-Mini-GGUF/blob/main/Mainline_Support/README.md.
+- Seul Olala exige encore un fork (OVHcloud). Source : https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF.
+- Les notes de version d'Ollama 0.40.13 à 0.40.22-rc1 ne mentionnent ni Q2_0, ni Hadamard, ni `olala`. Inkling 2 Mini n'y apparaît que pour Metal (Apple silicon). Source : https://github.com/ollama/ollama/releases.
+
+**Liste par priorité de passage** (sous Ollama d'abord, story 5.2, qui ne dépend pas du chantier C) :
+
+1. **Gemma 4 26B A4B : retenu, sous Ollama, admission limite sur la durée.**
+   - Tag : `gemma4:26b-a4b-it-qat`, 16 Go (texte et image, contexte de 256K). Source : https://ollama.com/library/gemma4/tags.
+   - Modèle : MoE de 25,2B dont 3,8B actifs. Capacités : réflexion configurable, appels d'outils, image. Source : https://ollama.com/library/gemma4.
+   - Licence : Apache 2.0. Source : https://huggingface.co/google/gemma-4-26B-A4B-it.
+   - Français : non nommé ; « out-of-the-box support for 35+ languages, pre-trained on 140+ languages ». Même source.
+   - Moteur : Ollama suffit (bibliothèque officielle).
+   - AA v5.0.2 : 4 (vérifié au navigateur par le relevé 1.1). Rang et jetons de sortie (« 16ᵉ sur 17 », « 114k ») lus par extraction automatique, non vérifiés. Source : https://artificialanalysis.ai/models/gemma-4-26b-a4b.
+   - Frontière : chance moyenne. Il est plus petit que `qwen3.6:35b-a3b` (16 Go contre 22,5), donc la RAM devrait laisser plus de marge (estimation). Mais il a plus de paramètres actifs (3,8B contre 3B) et il est très verbeux : la durée risque de dépasser 20 h. Le score AA est bas.
+2. **G9v3-3B (AI9Stars) : retenu, sous Ollama.**
+   - Dépôt : `hf.co/bartowski/ai9stars_G9v3-3B-GGUF:Q4_K_M`, 1,90 Go. Source : https://huggingface.co/bartowski/ai9stars_G9v3-3B-GGUF. Aucun tag officiel dans la bibliothèque d'Ollama ; seulement des envois communautaires (`schien/g9v3-3b`, Q8_0). Source : https://ollama.com/search?q=g9v3.
+   - Modèle : dense, environ 3B (2 988,7M), architecture `LlamaForCausalLM`, contexte de 131 072. Le gabarit de chat a `enable_thinking`, et la fiche annonce les appels d'outils. Sources : https://huggingface.co/ai9stars/G9v3-3B et ses fichiers `config.json` et `chat_template.jinja`. Sorti le 2026-07-23.
+   - Licence : Apache 2.0. Même source.
+   - Français : non déclaré (langues en, zh). Même source.
+   - Moteur : Ollama suffit a priori (architecture llama standard), à confirmer par `precheck`. La capacité `thinking` déduite du gabarit GGUF reste à vérifier.
+   - AA v5.0.2 : la page existe sans score, voir relevé 1.1. Source : https://artificialanalysis.ai/models/g9v3-3b.
+   - Frontière : chance moyenne sur la VRAM et le débit, avec un dense de 3B en Q4. La qualité en français est inconnue.
+3. **Nanbeige4.1-3B : retenu sous réserve, sous Ollama.**
+   - Dépôt : `hf.co/mradermacher/Nanbeige4.1-3B-GGUF:Q4_K_M`, 2,44 Go. Source : https://huggingface.co/mradermacher/Nanbeige4.1-3B-GGUF. Il n'y a pas de tag officiel, seulement des envois communautaires (`tomng/nanbeige4.1`…). Source : https://ollama.com/search?q=nanbeige.
+   - Modèle : dense de 3 933,6M paramètres, architecture llama, contexte de 262 144. Sources : https://huggingface.co/Nanbeige/Nanbeige4.1-3B et son `config.json`. Sorti le 2026-02-11.
+   - Licence : Apache 2.0. Même source.
+   - Français : non déclaré (en, zh). Même source.
+   - Moteur : Ollama a priori.
+   - Réserve : c'est un modèle de raisonnement sans interrupteur. Son `tokenizer_config.json` n'a pas de `enable_thinking`, et la fiche recommande 131 072 jetons de sortie. La piste `think_off` risque de ne pas être honorée (précédent : Flint), et le plafond de 4 096 jetons risque de tronquer. Avant le premier `generate`, il faut contrôler que `think_off` est honoré ; sinon, réduire à la seule piste `think_on`.
+   - AA v5.0.2 : la page existe sans score, voir relevé 1.1. Source : https://artificialanalysis.ai/models/nanbeige4-1-3b.
+   - Frontière : chance faible à moyenne (verbosité, troncature).
+4. **Inkling 2 Mini (Thinking Machines) : retenu, sous llama.cpp amont, admission limite sur la durée.**
+   - Décision d'Anaël (2026-12-09) : IQ4_NL de ggml-org (17,6 Go), la plus fidèle, tag `llamacpp/inkling-2-mini:iq4_nl`, lancée avec arrêt automatique au-delà de 20 h projetées ; si elle est trop lourde pour la bureautique ou le banc, une version plus compressée entre comme modèle distinct.
+   - Fichier : `unsloth/Inkling-2-Mini-GGUF`, `Mainline_Support/Inkling-2-Mini-UD-Q4_K_M.gguf_file`, 16,6 Go. Il existe aussi UD-IQ3_XXS (11,7 Go) et, chez ggml-org, `Inkling-2-Mini-IQ4_NL.gguf` (17,6 Go). Sources : https://huggingface.co/unsloth/Inkling-2-Mini-GGUF et https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF.
+   - Modèle : MoE bouclé de 26,4B dont 3,4B actifs (environ 5,4B effectifs), contexte jusqu'à 1M. Langues : « English, general multilingual support », donc français non nommé. Licence Apache 2.0. Source : https://huggingface.co/thinkingmachines/Inkling-2-Mini.
+   - Moteur : llama.cpp amont à partir de b12611 (b13097 sur la tour), sans fork, non rejoué. Pas sous Ollama hors Apple silicon (voir plus haut).
+   - AA v5.0.2 : 20 (vérifié au navigateur par le relevé 1.1). Rang (« 3ᵉ sur 17 ») lu par extraction automatique, non vérifié. Source : https://artificialanalysis.ai/models/inkling-2-mini.
+   - Frontière : meilleure chance sur la qualité. La RAM est probablement suffisante, avec un fichier plus petit que celui de `qwen3.6:35b-a3b` (estimation ; l'essai mmap de Qwen4 du 2026-12-09 invite à mesurer). Risque principal : le plafond de 20 h, car la boucle triple une partie des couches.
+5. **Olala-v1.0-mini-7A1B (OVHcloud) : retenu, sous le fork llama.cpp d'OVHcloud.**
+   - Fichier : `OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF`, `Olala-v1.0-mini-7A1B-q5_k_m.gguf`, 5,99 Go, le plus petit publié. Le Q4_K_M a été retiré par l'éditeur : de qualité moindre, il raisonnait 40 % plus longtemps. Source : https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B-GGUF.
+   - Modèle : MoE hybride Mamba-3 et attention de 6,8B, dont environ 1B actifs (7 couches d'attention sur 36 gardent un cache KV). Contexte de 32K, entrée et sortie comprises : `-c` vaut au plus 32 768, et le palier 32 768 est donc à la limite. Raisonnement `disabled`, `low`, `medium` ou `high`, et appels d'outils. Source : https://huggingface.co/OVHaiLLM/Olala-v1.0-mini-7A1B.
+   - Licence : Apache 2.0. Source : la fiche GGUF.
+   - Français : déclaré. `fr` figure dans les langues de la fiche GGUF ; il est préentraîné sur l'anglais et 36 autres langues.
+   - Moteur : fork `OVHai-LLM/llama.cpp` (CUDA 12 ou plus). Ni llama.cpp amont ni Ollama ne lisent l'architecture `olala`, d'après la fiche relue le 2026-12-09.
+   - AA v5.0.2 : pas de page (404 sur artificialanalysis.ai/models/olala-v1-0-mini-7a1b), voir relevé 1.1.
+   - Frontière : bonne chance sur le débit et la durée (1B actif), qualité inconnue. Mémoire : les experts inactifs sur le CPU sont tolérés ; le fichier de 6,0 Go dépasse les ~6 Gio de VRAM utilisables.
+6. **Ternary Bonsai 2 2B et 4B (PrismML) : retenus sous réserve de chargement, sous llama.cpp amont.**
+   - Fichiers : `prism-ml/Ternary-Bonsai-2-2B-gguf`, `Ternary-Bonsai-2-2B-Q2_0.gguf` (0,55 Go), et `prism-ml/Ternary-Bonsai-2-4B-gguf`, `Ternary-Bonsai-2-4B-Q2_0.gguf` (1,21 Go). Sources : https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf et https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf.
+   - Modèles : bases Qwen3.5-2B et 4B, contexte de 262 144. Licence Apache 2.0. Français non déclaré (aucune langue sur la fiche).
+   - Moteur : llama.cpp amont à partir de b11556 avec Q2_0, d'après PrismML, non rejoué (voir la réserve des constats ci-dessus : tenseurs PQ2_0 trouvés le 2026-10-29). Le fork de PrismML n'est utile que pour PQ2_0, PTQ1_0 et MTP, pas pour le banc. Ollama est à proscrire tant qu'il n'annonce pas le runtime de Hadamard (risque de charabia silencieux).
+   - AA v5.0.2 : aucune page trouvée, voir relevé 1.1.
+   - Frontière : chance réelle sur l'axe VRAM (0,55 et 1,21 Go). Intérêt : la perte face à `qwen3.5:2b` et `qwen3.5:4b`, déjà au banc.
+   - Existant : campagne `bonsai2-20261023` (Ollama, annulée le 2026-10-29, jamais lancée) et entrées `hf.co/prism-ml/Ternary-Bonsai-2-*-gguf:Q2_0` du registre, gardées pour cette campagne et ses tests ; les entrées `llamacpp/ternary-bonsai-2-*:q2_0` les remplacent pour le chantier C.
+7. **Ternary Bonsai 2 9B : retenu sous réserve de chargement (comme les 2B et 4B), admission limite sur la durée.**
+   - Fichier : `Ternary-Bonsai-2-9B-Q2_0.gguf`, 2,56 Go. Source : https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf. Même moteur et même licence que les 2B et 4B.
+   - Mémoire : il tient sur le GPU. Durée : c'est un dense de 9B ; `qwen3.5:9b` a pris 18,9 h sous Ollama, donc `STOP` si les premières lignes projettent au-delà de 20 h.
+
+**Écarté :**
+- **Ternary Bonsai 2.5 27B (PrismML), règle de VRAM et plafond de 20 h.**
+  - Fichiers : `prism-ml/Ternary-Bonsai-2.5-27B-GGUF`, avec `Q2_0` à 7,67 Go (llama.cpp amont à partir de b11556) et `PTQ1_0` à 5,99 Go (fork PrismML). Source : https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF.
+  - Modèle : dense (base Qwen3.8-27B, 24,35B de langage). Licence Apache 2.0. Français non déclaré. AA v5.0.2 : pas de page (404), voir relevé 1.1.
+  - Raisons : le fichier Q2_0 dépasse les ~6 Gio de la RTX 3050 dès le palier 8 192, ce qui est interdit pour un dense (règle du 2026-10-29). Même le PTQ1_0 dépasse le budget d'environ 5 Gio, poids et cache compris. Et `bonsai:27b-q1_0`, entièrement sur le GPU, projetait déjà 25 à 38 h.
+  - Sous Ollama, le Q2_0 risque en outre une sortie fausse sans erreur, faute de runtime de Hadamard annoncé. L'essai de chargement prévu en 5.2 devient sans objet.
+  - Réexaminable avec une carte de plus de VRAM.
+
+**Champs non trouvés :** score AA v5.0.2 de G9v3-3B, Nanbeige4.1-3B, Olala, Ternary Bonsai 2 et 2.5 (relevé 1.1). Français non déclaré pour Gemma 4 26B A4B, G9v3, Nanbeige, Inkling et les Bonsai. Contexte exact d'Inkling (« jusqu'à 1M »). Débit, RAM de pointe et durée sur la tour pour tous les candidats.
+
+## Calibration Ollama contre llama.cpp (story 4.1, 2026-12-09)
+
+Campagne `calib-llamacpp-20261209` : `gemma4:e4b-it-qat`, même blob GGUF (Q4_0) que dans `full-20261018`, rejoué sous llama.cpp mainline b13097 (Ollama 0.40.5 embarque b11669), mêmes 1 600 lignes (deux pistes de 800), température 0 des deux côtés. Rapport : `benchmarks/quality/calib-llamacpp-20261209/`. L'écart mesure le moteur complet (version de llama.cpp, rendu du gabarit par `--jinja` contre le renderer Go d'Ollama, analyse de la réflexion), pas le seul calcul.
+
+**Écart de score, llama.cpp moins Ollama**, en points de pourcentage. Différence appariée par unité, erreur-type groupée (AD-17), IC à 95 % :
+
+| Périmètre | n | llama.cpp | Ollama | Écart | IC à 95 % |
+|---|---|---|---|---|---|
+| Global, deux pistes | 1 472 | 70,6 | 70,0 | +0,6 | [−0,5 ; +1,8] |
+| `think_off` global | 736 | 69,8 | 68,3 | +1,5 | [+0,2 ; +2,9] |
+| `think_on` global | 736 | 71,4 | 71,7 | −0,3 | [−2,2 ; +1,6] |
+| `think_off` abstention | 110 | 93,6 | 92,7 | +0,9 | [−0,9 ; +2,7] |
+| `think_off` extraction | 110 | 78,2 | 77,3 | +0,9 | [−0,9 ; +2,7] |
+| `think_off` instructions | 130 | 66,2 | 63,8 | +2,3 | [−1,7 ; +6,3] |
+| `think_off` RAG | 86 | 55,8 | 54,7 | +1,2 | [−1,1 ; +3,4] |
+| `think_off` raisonnement | 90 | 37,8 | 34,4 | +3,3 | [−2,4 ; +9,1] |
+| `think_off` outils | 130 | 62,3 | 61,5 | +0,8 | [−3,2 ; +4,8] |
+| `think_off` rédaction | 80 | 94,8 | 93,1 | +1,7 | [+0,2 ; +3,2] |
+| `think_on` abstention | 110 | 94,5 | 95,5 | −0,9 | [−2,7 ; +0,9] |
+| `think_on` extraction | 110 | 85,5 | 85,5 | 0,0 | [−5,0 ; +5,0] |
+| `think_on` instructions | 130 | 66,9 | 68,5 | −1,5 | [−6,8 ; +3,7] |
+| `think_on` RAG | 86 | 59,3 | 58,1 | +1,2 | [−6,4 ; +8,7] |
+| `think_on` raisonnement | 90 | 32,2 | 33,3 | −1,1 | [−6,9 ; +4,6] |
+| `think_on` outils | 130 | 64,6 | 63,8 | +0,8 | [−4,2 ; +5,8] |
+| `think_on` rédaction | 80 | 95,4 | 95,8 | −0,3 | [−1,8 ; +1,1] |
+
+Lecture : aucun écart global entre les deux moteurs, à la précision du banc. Seule la piste `think_off` montre un léger avantage de llama.cpp (+1,5 point, IC tout juste au-dessus de zéro), surtout en rédaction ; aucun usage ne s'écarte de plus de quelques points. Les scores llama.cpp sont donc comparables aux scores Ollama ; la note ‡ du rapport cite l'écart global (`slm_quality_bench/calibration_gap.yaml`).
+
+**Débit, durée, mémoire et énergie** (lignes de génération et `memory.jsonl` des deux campagnes) :
+
+| | llama.cpp b13097 | Ollama 0.40.5 |
+|---|---|---|
+| Débit de génération (tokens de complétion / temps d'évaluation) | 56,2 tok/s | 56,2 tok/s |
+| Durée cumulée des 1 600 appels | 5,86 h | 6,22 h |
+| VRAM de pointe | 3 541 Mio | 4 691 Mio |
+| RAM de pointe au-dessus du niveau de départ | 12 207 Mio | 11 705 Mio |
+| Énergie GPU / puissance moyenne | 641 Wh / 109,0 W | 688 Wh / 110,4 W |
+
+Même débit ; llama.cpp prend environ 1,1 Gio de VRAM de moins et finit 6 % plus vite. La RAM de pointe dépend surtout de ce qui tourne à côté sur la tour : à ne pas lire comme un écart de moteur.
+
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 4.1)
+  summary: Refaire la calibration pour le fork OVHcloud (5.3) si ses résultats doivent être comparés finement aux scores Ollama : l'écart ci-dessus vaut pour llama.cpp mainline b13097 et un modèle Gemma 4.
+  evidence: Une seule paire moteur-modèle mesurée ; le rendu du gabarit et l'analyse de la réflexion dépendent du modèle et du build.
+
+## Campagnes d'admission llama.cpp (story 5.3, 2026-12-10)
+
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.3)
+  summary: Bonsai 2 en think_on au décodage glouton. La fiche Bonsai déconseille la température 0 avec réflexion (boucles) et demande au moins 8 192 jetons de sortie ; le banc garde temperature 0 et les plafonds de 4 096 pour tous les modèles (comparabilité). À relire au rapport : part de réponses tronquées au plafond en think_on.
+  evidence: `slm_quality_bench/campaigns/admission-llamacpp-amont-20261210.yaml` (en-tête, ÉCHANTILLONNAGE).
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.3)
+  summary: Clés absentes de `generation.llamacpp.sampling` : `presence_penalty` (fiche Bonsai : 1,0 en réflexion, 1,5 sans), non appliquée. Et `think` ne se traduit pas en `reasoning_effort` (Olala, Inkling) : leurs campagnes ne mesurent que la piste think_off, réflexion coupée ou minimale par `--chat-template-kwargs`. Les deux demanderaient un changement de `config.py` et du client (AD-19).
+  evidence: en-têtes de `admission-llamacpp-amont-20261210.yaml` et `admission-llamacpp-ovh-20261210.yaml`.
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.3)
+  summary: Inkling 2 Mini sort de `admission-llamacpp-amont-20261210` (décision du 2026-12-10) : campagne à part après son essai de chargement (17,6 Go pour 8 Go de VRAM ; `ngl` et `--n-cpu-moe` à trancher, car `extra_args` et `ngl` entrent dans `generation_hash`). Éléments retirés de l'en-tête de la campagne amont : le gabarit du dépôt `thinkingmachines/Inkling-2-Mini` lit `reasoning_effort` (none, minimal, low, medium, high, xhigh, max ou 0,0 à 0,99 ; 0,9 par défaut), pas `enable_thinking` ; registre `[chat, tools]`, donc `think` null et piste think_off seule, avec `--chat-template-kwargs {"reasoning_effort":"none"}` (la fiche précise que le minimum ne coupe pas tout le raisonnement) ; échantillonnage : seul `temperature` 1.0 est publié (generation_config.json), défauts de llama-server pour le reste (top_k 40, top_p 0.95, min_p 0.05), sans effet à la température 0 ; fichier `Inkling-2-Mini-IQ4_NL.gguf`, sha256 publié par Hugging Face `cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4` (API tree/main de `ggml-org/Inkling-2-Mini-GGUF`, 2026-12-10), à recontrôler sur le fichier local avant lancement ; `num_ctx_max` 32768 (contexte annoncé jusqu'à 1M) ; tag `llamacpp/inkling-2-mini:iq4_nl` (registre inchangé).
+  evidence: `slm_quality_bench/models.yaml` (entrée Inkling) et ancienne version de `admission-llamacpp-amont-20261210.yaml` (commit 50f4743).
+- source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.5)
+  summary: `admission-llamacpp-ovh-20261210` (Olala sans raisonnement) a tourné avec le cache de prompts de 8 Gio de `llama-server` : ses sorties ne sont pas affectées (`cache_prompt: false`), mais sa mesure de RAM l'est (working set 12 Gio, RAM libre 3,6 Gio). Verdict `office_use` d'Olala à remesurer par un essai court avec `--cache-ram 0`. `calib-llamacpp-20261209` (même client, même cache actif) est concernée de la même façon : sorties intactes, aucune mesure de RAM n'en est tirée (calibration de moteur) ; rien à refaire.
+  evidence: journal de `llama-server` du 2026-12-10 (« prompt cache is enabled, size limit: 8192 MiB »), `slm_quality_bench/llamacpp/client.py`.

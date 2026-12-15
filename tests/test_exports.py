@@ -33,11 +33,11 @@ ALLOWED = {
     re.compile(rf"sets/{_ID}/index\.jsonl"): "qb.set_index/1",
     re.compile(rf"sets/{_ID}/manifest\.json"): "qb.set_manifest/1",
     re.compile(rf"{_CAMPAIGN}/scores/[A-Za-z0-9._-]+\.jsonl"): "qb.score/1",
-    re.compile(rf"{_CAMPAIGN}/summary\.json"): "qb.report/1",
+    re.compile(rf"{_CAMPAIGN}/summary\.json"): "qb.report/*",  # /1 et /2
     re.compile(rf"{_CAMPAIGN}/manifest\.json"): "qb.manifest/1",
     re.compile(rf"{_CAMPAIGN}/report\.md"): None,
     re.compile(rf"{_CAMPAIGN}/charts/[A-Za-z0-9._-]+\.svg"): None,
-    re.compile(r"references/aa-\d{4}-\d{2}-\d{2}\.json"): "qb.aa_reference/1",
+    re.compile(r"references/aa-\d{4}-\d{2}-\d{2}\.json"): "qb.aa_reference/*",  # /1 et /2
     # Release publiée (AD-18) : schéma JSON de qb.results/1, vérifié par
     # test_committed_releases_follow_their_schema.
     re.compile(r"releases/\d+\.\d+\.\d+/slm-quality-results\.json"): None,
@@ -77,7 +77,10 @@ def export_problems(root: Path) -> list[str]:
             continue
         for line_no, row in enumerate(records, start=1):
             try:
-                if validate(row) != schema:
+                validated = validate(row)
+                if validated != schema and not (
+                    schema.endswith("/*") and validated.startswith(schema[:-1])
+                ):
                     problems.append(f"{relative}:{line_no} : schéma {row.get('schema')}")
                     continue
             except ValueError as error:
