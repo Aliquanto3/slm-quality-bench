@@ -1,5 +1,5 @@
 """Graphe d'import AST du juge (spine, sens des dépendances ; AD-15) : ``anthropic`` et
-``openai`` importés dans ``judge/`` seulement ; ``judge/`` n'atteint que ``ollama/``,
+``openai`` importés dans ``judge/`` seulement ; ``judge/`` n'atteint que ``ollama/``, ``llamacpp/`` (serveur du juge),
 ``questions/`` (schéma) et ``common/`` ; ``generation/`` et ``grading/`` n'atteignent jamais
 ``judge/``."""
 
@@ -34,7 +34,14 @@ def test_judge_graph_stays_inside_its_permissions():
     assert {"judge/commands.py", "judge/haiku.py", "ollama/client.py", "common/jsonl.py"} <= reached
     for relative in reached:
         top = relative.split("/")[0]
-        assert top in ("judge", "ollama", "questions", "common", "__init__.py"), relative
+        assert top in (
+            "judge",
+            "ollama",
+            "llamacpp",
+            "questions",
+            "common",
+            "__init__.py",
+        ), relative
         if top == "questions":
             allowed = ("questions/__init__.py", "questions/schema.py", "questions/checks.py")
             assert relative in allowed, relative

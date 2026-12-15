@@ -77,7 +77,16 @@ STATS_MODULES = {
     [
         # Ollama : ollama/client.py seul (AD-9) ; contrat /v1/systemone du juge, local ou
         # hébergé (AD-16) : judge/systemone.py.
-        ("httpx2", {"ollama/client.py", "llamacpp/client.py", "judge/systemone.py"}),
+        # llamacpp/judge_server.py : /health et /props du llama-server du juge, aucune requête de modèle.
+        (
+            "httpx2",
+            {
+                "ollama/client.py",
+                "llamacpp/client.py",
+                "llamacpp/judge_server.py",
+                "judge/systemone.py",
+            },
+        ),
         # SDK des juges cloud (AD-15) : judge/ seulement.
         ("anthropic", {"judge/haiku.py"}),
         ("openai", {"judge/mimo.py"}),

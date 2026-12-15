@@ -48,6 +48,10 @@ LAUNCH_HINTS = {
 }
 
 
+class DecisionMetadataError(JudgeLaunchError):
+    """Statut 501 : le GGUF servi par llama-server n'a pas la métadonnée ``{arch}.decision.type``."""
+
+
 def _usage_count(usage: Any, name: str) -> int:
     value = usage.get(name) if isinstance(usage, dict) else None
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
@@ -63,16 +67,19 @@ class SystemOneJudge(Judge):
         *,
         api_key: str | None = None,
         transport: httpx2.BaseTransport | None = None,
+        base_url: str | None = None,
     ) -> None:
+        """``base_url`` : URL du ``llama-server`` lancé par le banc (juge local sans endpoint)."""
         super().__init__(config, sleep)
-        if config.endpoint is None:
+        endpoint = base_url or config.endpoint
+        if endpoint is None:
             raise ValueError(f"juge {config.id} : endpoint nul")
         if config.local:
-            base_url = check_local_base_url(config.endpoint)
+            base_url = check_local_base_url(endpoint)
         else:
-            if not config.endpoint.startswith("https://"):
+            if not endpoint.startswith("https://"):
                 raise ValueError(f"juge {config.id} : endpoint hébergé en https attendu")
-            base_url = config.endpoint.rstrip("/")
+            base_url = endpoint.rstrip("/")
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = httpx2.Client(
             base_url=base_url,
@@ -133,6 +140,10 @@ class SystemOneJudge(Judge):
             raise TransientError(f"service injoignable ({type(exc).__name__})") from None
         if response.status_code in LAUNCH_STATUSES:
             # Clé refusée, chemin ou modèle introuvable : panne de configuration, aucune ligne.
+            if response.status_code == 501:
+                raise DecisionMetadataError(
+                    f"juge {self.config.id} : requête refusée (statut 501) ; " + LAUNCH_HINTS[501]
+                )
             raise JudgeLaunchError(
                 f"juge {self.config.id} : requête refusée (statut {response.status_code}) ; "
                 + LAUNCH_HINTS.get(response.status_code, "vérifier la clé et le point d'accès")

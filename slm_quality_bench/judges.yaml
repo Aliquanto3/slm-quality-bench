@@ -14,7 +14,15 @@
 # et figé dans blocking.judge.server_version du manifeste du jugement (une autre version refuse
 # la reprise) ; laissé à null ici, il reste hors de config_hash (s'il est renseigné, le serveur
 # doit répondre cette version). Exploitation non bloquante : poll_s, timeout_s, retry_wait_s,
-# batch_size, chars_per_token, unload_after, ollama_url, api_key_env.
+# batch_size, chars_per_token, unload_after, ollama_url, api_key_env, binary, gguf, wait_s.
+#
+# systemone, server: llamacpp (défaut : ollama) : le banc lance llama-server (llama.cpp b13097,
+# GGUF portant {arch}.decision.type, sinon statut 501), juge, puis l'arrête. Clés : binary et
+# gguf (chemins absolus), build (ex. b13097), ngl (entier ≥ 0 ; 0 = processeur seul, --device
+# none), ctx (8192 par défaut), wait_s ; weights_sha256 obligatoire (sha256 du GGUF, contrôlé
+# avant le lancement) ; endpoint, ollama_url et unload_after interdits (port libre choisi par le
+# banc). server, build, ngl et ctx entrent dans config_hash ; server_version = llamacpp-<build_info>.
+# Aucun juge llamacpp réel ici : ils viennent avec l'essai (docs/LANCER-LLAMACPP.md).
 judges:
   # Winnow-E4B (EldanRing/Winnow-E4B, GGUF Q8_0, Apache-2.0) importé dans Ollama comme
   # modèle à capacité « decision » ; Ollama sert /v1/systemone (décision d'Anaël, story 7).

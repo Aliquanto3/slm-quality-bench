@@ -12,6 +12,11 @@ le lancement, Ollama injoignable n'est qu'un avertissement) ; ``judgment.lock`` 
 ``keep_awake()`` ; ``StopFlag(judgment-<id>/STOP)`` lu entre deux unités ; boucle du juge ;
 à toute sortie d'un juge local, ``keep_alive: 0`` sur Ollama (``unload_after``, au mieux).
 
+Juge local ``server: llamacpp`` (piste décision, story F) : après ``machine.lock``, contrôles
+Ollama (au mieux) et GPU avant le lancement, sha256 du GGUF contre ``weights_sha256``, puis
+``llama-server`` lancé par le banc (``llamacpp/judge_server.py``) et arrêté à toute sortie ;
+``blocking.judge.endpoint`` vaut ``null`` (le port change à chaque lancement).
+
 Codes de sortie :
 - 0 : jugement complet, ou arrêt propre (Ctrl+C, ``STOP``) ;
 - 1 : entrées incohérentes, génération de la campagne en cours, verrou occupé, modèle de
@@ -19,7 +24,9 @@ Codes de sortie :
   service en panne après ``max_attempts`` essais, lot refusé par l'API ;
 - 2 : configuration invalide (``judges.yaml``, juge inconnu, ``endpoint`` nul, URL locale non
   locale, point d'accès local pour un juge non local, clé d'API absente de l'environnement,
-  ``--max-cost-usd`` manquant pour un juge cloud) : rien n'est écrit ;
+  ``--max-cost-usd`` manquant pour un juge cloud, sha256 du GGUF d'un juge ``llamacpp`` différent
+  de ``weights_sha256``, statut 501 d'un ``llama-server`` : GGUF sans ``decision.type``) : aucun
+  verdict n'est écrit ;
 - 3 : plafond ``--max-cost-usd`` atteint avant un envoi (reprenable).
 
 Journal ``campaigns/<c>/log-judge.log`` (après la prise des verrous ; console seule avant) :
@@ -37,10 +44,12 @@ import os
 import time
 from collections import Counter
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 from ..common import config, gpu, paths
+from ..common.backend import BackendError
 from ..common.jsonl import JsonlReadError, open_for_append, read_jsonl
 from ..common.keepawake import keep_awake
 from ..common.locks import FileLock, LockBusyError
@@ -54,6 +63,8 @@ from ..common.manifest import (
 )
 from ..common.schemas import LegacyCampaignError
 from ..common.stop import StopFlag
+from ..llamacpp import client as llamacpp_client
+from ..llamacpp.judge_server import JudgeLlamaServer
 from ..ollama.client import OllamaClient, OllamaError, check_local_base_url
 from .base import (
     CostCapError,
@@ -66,6 +77,7 @@ from .base import (
 )
 from .pricing import Budget
 from .prompt import prompt_template_hash
+from .systemone import DecisionMetadataError
 from .units import Unit, load_inputs
 
 logger = logging.getLogger(__name__)
@@ -83,6 +95,16 @@ def make_transport() -> Any:
 
 def make_ollama_client(base_url: str) -> OllamaClient:
     return OllamaClient(base_url, transport=make_transport(), connect_timeout_s=5.0)
+
+
+def make_server_process_factory() -> llamacpp_client.ProcessFactory:
+    """Fabrique de processus de ``llama-server`` du juge ``llamacpp`` (point d'injection)."""
+    return llamacpp_client.popen_process_factory
+
+
+def make_server_port() -> int:
+    """Port local libre de ``llama-server`` (point d'injection)."""
+    return llamacpp_client.free_port()
 
 
 def make_anthropic_client(judge: config.JudgeConfig, api_key: str) -> Any:
@@ -106,6 +128,9 @@ def resolve_judge(judge_id: str) -> config.JudgeConfig:
     if judge_id not in judges:
         raise JudgeConfigError(f"juge inconnu {judge_id!r} (connus : {sorted(judges)})")
     judge = judges[judge_id]
+    if judge.server == "llamacpp":
+        # Le banc lance llama-server sur un port libre : ni endpoint ni URL d'Ollama à contrôler.
+        return judge
     if judge.endpoint is None:
         raise JudgeConfigError(
             f"juge {judge_id} : endpoint nul dans judges.yaml (point d'accès à renseigner)"
@@ -164,12 +189,12 @@ def api_key(judge: config.JudgeConfig) -> str | None:
     return value
 
 
-def build_judge(judge: config.JudgeConfig, key: str | None) -> Judge:
+def build_judge(judge: config.JudgeConfig, key: str | None, base_url: str | None = None) -> Judge:
     if judge.kind == "systemone":
         if judge.local:
             from .systemone import SystemOneJudge
 
-            return SystemOneJudge(judge, SLEEP, transport=make_transport())
+            return SystemOneJudge(judge, SLEEP, transport=make_transport(), base_url=base_url)
         from .decider import DeciderJudge
 
         return DeciderJudge(judge, SLEEP, api_key=key, transport=make_transport())
@@ -202,7 +227,8 @@ def _same_model(loaded: str, model: str) -> bool:
 
 
 def check_loaded_models(judge: config.JudgeConfig, client: OllamaClient) -> None:
-    """Juge local : refuse le lancement si ``/api/ps`` liste un modèle autre que le juge."""
+    """Juge local : refuse le lancement si ``/api/ps`` liste un modèle autre que le juge ;
+    avec ``server: llamacpp``, tout modèle chargé dans Ollama refuse (VRAM pour le banc)."""
     try:
         loaded = client.ps()
     except OllamaError as exc:
@@ -215,7 +241,9 @@ def check_loaded_models(judge: config.JudgeConfig, client: OllamaClient) -> None
         return
     names = [str(entry.get("name") or entry.get("model") or "") for entry in loaded]
     names = [name for name in names if name]
-    others = sorted(name for name in names if not _same_model(name, judge.model))
+    others = sorted(
+        name for name in names if judge.server == "llamacpp" or not _same_model(name, judge.model)
+    )
     if others:
         raise JudgeLaunchError(
             f"modèle(s) chargé(s) dans Ollama autre(s) que le juge {judge.model} : "
@@ -281,6 +309,58 @@ def local_server_version(judge: config.JudgeConfig, client: OllamaClient) -> str
     return served
 
 
+def check_llamacpp_weights(judge: config.JudgeConfig) -> None:
+    """Juge ``llamacpp`` : sha256 du GGUF comparé à ``weights_sha256`` ; écart ou fichier
+    illisible : ``JudgeConfigError`` (code 2), aucun serveur lancé."""
+    gguf = Path(judge.options["gguf"])
+    try:
+        found = llamacpp_client.file_sha256(gguf)
+    except OSError as exc:
+        raise JudgeConfigError(f"juge {judge.id} : GGUF illisible {str(gguf)!r} ({exc})") from None
+    if found != judge.weights_sha256:
+        raise JudgeConfigError(
+            f"juge {judge.id} : sha256 du GGUF {found} différent de weights_sha256 "
+            f"{judge.weights_sha256} de judges.yaml"
+        )
+
+
+def start_llamacpp_server(
+    judge: config.JudgeConfig, campaign: str, stack: contextlib.ExitStack
+) -> JudgeLlamaServer:
+    """Juge ``llamacpp`` : arrête un ``llama-server`` resté d'un banc tué, lance le serveur du
+    juge et l'inscrit dans ``stack`` (arrêté à toute sortie : fin, arrêt propre, erreur,
+    Ctrl+C). ``JudgeLaunchError`` si le serveur ne démarre pas ou n'est pas celui attendu."""
+    options = judge.options
+    campaign_dir = paths.campaign_dir(campaign)
+    try:
+        stale = llamacpp_client.stop_stale_server(campaign_dir, str(options["binary"]), SLEEP)
+        if stale:
+            logger.warning("%s", stale)
+        server = JudgeLlamaServer(
+            campaign_dir=campaign_dir,
+            binary=str(options["binary"]),
+            gguf=str(options["gguf"]),
+            build=str(options["build"]),
+            ngl=int(options["ngl"]),
+            ctx=int(options["ctx"]),
+            wait_s=float(options["wait_s"]),
+            process_factory=make_server_process_factory(),
+            transport=make_transport(),
+            port_factory=make_server_port,
+            sleep=SLEEP,
+        )
+        stack.enter_context(server)
+    except BackendError as exc:
+        raise JudgeLaunchError(f"juge {judge.id} : llama-server inutilisable ({exc})") from None
+    if judge.server_version is not None and judge.server_version != server.version:
+        raise JudgeLaunchError(
+            f"juge {judge.id} : server_version {judge.server_version} dans judges.yaml, "
+            f"le serveur répond {server.version}"
+        )
+    logger.info("Juge local %s servi par %s (%s)", judge.id, server.version, server.base_url)
+    return server
+
+
 def manifest_judge(judge: config.JudgeConfig, server_version: str | None = None) -> dict[str, Any]:
     """``blocking.judge`` du manifeste (AD-8) ; ``server_version`` lu au lancement (juge local)
     l'emporte sur celui de ``judges.yaml``."""
@@ -324,13 +404,24 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
     with contextlib.ExitStack() as machine:
         if judge.local:
             machine.enter_context(FileLock(paths.machine_lock_path()))
-        ollama = make_ollama_client(judge.options["ollama_url"]) if judge.local else None
+        llamacpp = judge.local and judge.server == "llamacpp"
+        ollama_url = config.OLLAMA_DEFAULT_URL if llamacpp else judge.options.get("ollama_url", "")
+        ollama = make_ollama_client(ollama_url) if judge.local else None
+        server: JudgeLlamaServer | None = None
         engine: Judge | None = None
         gpu_result: dict[str, Any] | None = None
         checked = False
         served: str | None = None
         try:
-            if ollama is not None:
+            if ollama is not None and llamacpp:
+                # Contrôles avant tout lancement : Ollama lu au mieux (injoignable : avertissement),
+                # GPU libre (AD-13), poids conformes ; le serveur est arrêté à la sortie de `machine`.
+                check_loaded_models(judge, ollama)
+                gpu_result = check_judge_gpu(campaign, ollama)
+                check_llamacpp_weights(judge)
+                server = start_llamacpp_server(judge, campaign, machine)
+                served = server.version
+            elif ollama is not None:
                 served = local_server_version(judge, ollama)
                 check_loaded_models(judge, ollama)
                 gpu_result = check_judge_gpu(campaign, ollama)
@@ -369,7 +460,7 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                     paths.judgment_manifest_path(campaign, judge_id), manifest
                 )
                 manifest_hash = blocking_hash(existing)
-                engine = build_judge(judge, key)
+                engine = build_judge(judge, key, None if server is None else server.base_url)
                 budget = Budget(max_cost_usd if judge.cloud else None)
                 with (
                     keep_awake(),
@@ -401,6 +492,12 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                         )
                         try:
                             completed = engine.run(pending, session)
+                        except DecisionMetadataError as exc:
+                            if server is None:
+                                raise
+                            raise JudgeConfigError(
+                                f"{exc} : choisir un GGUF qui porte la métadonnée decision.type"
+                            ) from None
                         finally:
                             _log_summary(session, lines.path, budget)
                     finally:
@@ -410,7 +507,7 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
             if engine is not None:
                 engine.close()
             if ollama is not None:
-                if checked and judge.options["unload_after"]:
+                if checked and judge.options.get("unload_after"):
                     unload_local_judge(judge, ollama)
                 ollama.close()
     if completed:

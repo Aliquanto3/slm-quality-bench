@@ -178,7 +178,8 @@ _JUDGE = _closed(
     {
         "id": _NON_EMPTY,
         "config_hash": _HASH,
-        "endpoint": _NON_EMPTY,
+        # null : juge local lancé par le banc (llama-server, port choisi à chaque lancement).
+        "endpoint": {"type": ["string", "null"], "minLength": 1},
         "model": _NON_EMPTY,
         "settings": {"type": "object"},
         "prompt_template_hash": _HASH,
