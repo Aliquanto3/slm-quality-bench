@@ -131,3 +131,8 @@ Story 1 (juge `systemone` aligné sur le contrat réel de `POST /v1/systemone`).
 - Pre-existing · low · second avis (5) · reporté · `base.py` rejoue un `UnitError` (400, 413, 422) jusqu'à `max_attempts`, donc facturé à chaque essai sur un juge cloud ; antérieur à la story, à trancher avec l'activation du decider.
 - Nit · low · second avis (7) · rejeté · la limite de 64 appliquée au decider hébergé est prudente et sans effet sur les verdicts ; à relever quand son point d'accès sera connu (`endpoint: null`).
 - Nit · low · second avis (8) · rejeté · une réponse sans `type` reste lisible tant que `noul` est une probabilité valide ; un `type` présent et différent est bien refusé.
+
+### Passe 2 (2026-12-15, SHA revu 8aa37df, CI verte)
+
+- Nit · low · reviewer · rejeté · le refus d'un id de critère en double dans `load_inputs` touche aussi les juges cloud : voulu, deux unités de même clé `<ligne>|<critère>` y entraient déjà en collision (reprise et rapport par clé). Aucun cas réel : 0 doublon sur les 240 questions de rédaction des jeux locaux, et `house.py` impose `c<rang>`. Seule la commande `judge` appelle ce chargeur.
+- Aucun constat Important ; 136 tests du juge verts.
