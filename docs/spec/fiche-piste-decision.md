@@ -1,6 +1,6 @@
 # Fiche de cadrage — piste « décision » (modèles System One)
 
-Statut : brouillon du 2026-12-15, à valider par Anaël avant toute story. Détails et sources : [`etat-de-l-art-modeles-decision.md`](etat-de-l-art-modeles-decision.md).
+Statut : validée par Anaël le 2026-12-15 (décisions en fin de fiche). Détails et sources : [`etat-de-l-art-modeles-decision.md`](etat-de-l-art-modeles-decision.md).
 
 ## Pourquoi
 
@@ -91,6 +91,7 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 1. **Corriger le contrat du juge `systemone`** : la requête, la réponse, le faux serveur des tests, et la doc AD-16. Cette story est utile même sans la piste.
 2. **Essai sur la tour**, en processus détaché sous `machine.lock` :
    - 3 à 5 candidats, servis par `llama-server` ou Ollama ;
+   - pour les modèles de moins de 1 B, une mesure sur processeur seul en plus (décision 4) : laya-multilingual, d1-omni-600M, et si possible d3-edge et vela3.1-pico-150m ;
    - mesures : chargement, mémoire, latence et conformité au contrat ;
    - les 100 étiquettes passées par `calibrate`, pour donner une première note en français ;
    - cet essai remplace aussi la mesure de Winnow qui attend dans `deferred-work.md`.
@@ -98,7 +99,14 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 4. **Jeu `decision-fr`** : conversion des questions fermées, nouvelles questions privées, options ajoutées au schéma `qb.question/1`.
 5. **Correction, statistiques et rapport** : les mesures ci-dessus, la simulation de l'aiguillage et une section « décider ou rédiger » dans la page des collègues.
 
-## Décisions pour Anaël
+## Décisions d'Anaël (2026-12-15)
+
+1. **Ordre :** option A. Les stories 1 (contrat du juge) et 2 (essai sur la tour) passent d'abord, et la suite se décide sur leurs résultats.
+2. **Juge de campagne :** option A. Le juge local est remis en jeu à l'essai de la story 2 et passe la même calibration que les juges cloud.
+3. **Famille d1 (licence LFM v1.0) :** évaluée comme les autres. Le rapport la signale comme destinée plutôt à un **usage personnel** (usage commercial limité au-delà de 10 M$ de chiffre d'affaires annuel).
+4. **Mesure sur processeur seul :** retenue. Elle est obligatoire pour les modèles de **moins de 1 B paramètres**, avec latence p50 et p95 et RAM de pointe, carte graphique masquée. Pour les plus gros, elle reste facultative.
+
+## Décisions posées (historique)
 
 1. **Ordre.**
    - **A (recommandé)** : stories 1 et 2 d'abord. Elles sont courtes, réparent un défaut réel et disent en quelques heures si la piste tient en français, sans toucher au schéma.
