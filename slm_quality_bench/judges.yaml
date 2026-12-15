@@ -32,6 +32,47 @@ judges:
     max_attempts: 3
     retry_wait_s: 10
     timeout_s: 600
+  # Modèles de décision essayés à la story 2 de la piste décision (2026-12-15), servis par la
+  # bibliothèque d'Ollama (≥ 0.40) sur /v1/systemone ; mesures dans docs/mesures/.
+  # Convai laya multilingue (322 M, mmBERT, Apache-2.0), bf16.
+  laya-ml:
+    kind: systemone
+    local: true
+    endpoint: http://127.0.0.1:11434
+    model: laya:322m-multilingual-bf16
+    ollama_url: http://127.0.0.1:11434
+    unload_after: true
+    weights_sha256: 4d8ab9c0f270c1484afaed70dffbac3bf3c0c1a572a183700b48a62fb2af46f4  # blob du GGUF dans Ollama
+    server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # LiquidAI d1-omni (587 M, licence LFM v1.0 : usage personnel), Q8_0.
+  d1-omni:
+    kind: systemone
+    local: true
+    endpoint: http://127.0.0.1:11434
+    model: d1-omni:600m
+    ollama_url: http://127.0.0.1:11434
+    unload_after: true
+    weights_sha256: cd94463f4cac9c700ec6750df8df005bb6846de410e159d1f5e985e1171693d3  # blob du GGUF dans Ollama
+    server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # kev 0,8 B (Apache-2.0), Q8_0.
+  kev-08b:
+    kind: systemone
+    local: true
+    endpoint: http://127.0.0.1:11434
+    model: kev:0.8b-q8_0
+    ollama_url: http://127.0.0.1:11434
+    unload_after: true
+    weights_sha256: 4780371d62fdeef50d8855a402b5f12835cad86c56122a9562133d5a273397c1  # blob du GGUF dans Ollama
+    server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
   # Claude Haiku 5.5 en Message Batches : ni temperature, ni top_p, ni top_k, ni préremplissage
   # (refusés par l'API) ; effort et réflexion consignés dans le manifeste du jugement.
   haiku: &haiku
