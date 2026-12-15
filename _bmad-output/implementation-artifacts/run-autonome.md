@@ -29,3 +29,12 @@ Au plus 1 story en développement à la fois.
 ## Journal
 
 - 2026-12-15 06:46 · run · décision · run lancé par la session de cadrage (stories 1 et 2 de la fiche) ; état du run précédent archivé · —
+- 2026-12-15 06:47 · 1 · dev · lancé (dev-story Sonnet, worktree slm-qb-d1, branche fix/juge-systemone-contrat) · —
+- 2026-12-15 06:52 · 1 · dev · fini, 407 tests ciblés verts · 1f2f949
+- 2026-12-15 06:57 · 1 · second-avis · 8 low, aucun medium ni high · 1f2f949
+- 2026-12-15 06:57 · 1 · PR · #81 ouverte · 1f2f949
+- 2026-12-15 07:48 · 1 · review · passe 1 Opus : 1 medium corrigé (id de critère en double refusé à la lecture), 4 low corrigés, 1 pre-existing reporté · 8aa37df
+- 2026-12-15 08:03 · 1 · CI · verte · 8aa37df
+- 2026-12-15 08:03 · 1 · review · passe 2 Opus : aucun Important ; revue consignée dans la fiche · e116e52
+- 2026-12-15 08:20 · 1 · CI · verte · e116e52
+- 2026-12-15 08:20 · 1 · fusion · PR #81 MERGED · f39b584
