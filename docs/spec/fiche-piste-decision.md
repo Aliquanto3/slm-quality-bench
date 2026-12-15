@@ -106,7 +106,11 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
   - Trois modèles essayés, tous servis par la bibliothèque d'Ollama : laya multilingue (322 M), d1-omni (600 M) et kev (0,8 B).
   - **Ils tiennent dans le cadre bureautique.** 0,7 à 2,6 Gio sur la carte, p50 de 17 à 97 ms. Sur processeur seul, p50 sous 0,7 s et RAM sous 2,8 Gio. Le contrat est tenu sur toutes les requêtes.
   - **Comme juges en français, ils échouent.** Accord de 62 à 79 % sur les 100 étiquettes du pilote, sous les 88 % d'un juge qui dirait toujours « vrai », pour un seuil de 95 %. AUC de 0,41 à 0,61, à peine mieux que le hasard (intervalles qui contiennent 0,5). Aucun des trois n'est admissible.
-  - **Non essayés :** d1-2B et pplx-decider-flash (refusés par Ollama sous Windows, faute de MLX), d1-3B et kev 4 B (téléchargements interrompus), ArseneLupin (absent d'Ollama).
+  - **Non essayés :** d1-2B et pplx-decider-flash (refusés par Ollama sous Windows, faute de MLX), d1-3B et kev 4 B (téléchargements interrompus ; d1-2B, d1-3B et Kev-4B essayés ensuite par llama-server, ci-dessous), ArseneLupin (absent d'Ollama).
+- **Essai des 2 à 5 B (story F, `llama-server` b13097) :** détail dans [`docs/mesures/decision-2-5b-20261215/`](../mesures/decision-2-5b-20261215/README.md).
+  - d1-2B, d1-3B et Kev-4B, en Q4_K_M et en Q8_0. Sur GPU : 1,2 à 5,1 Gio sur la carte et p50 de 40 à 262 ms à 4 questions. Le contrat est tenu.
+  - **Toujours aucun juge admissible.** Accord de 85 à 89 % (d1-3B, Kev-4B), et 92 % au plus même avec un seuil choisi après coup. Le biais Qwen de d1-3B dépasse aussi la limite (−6 et −8 pts). L'AUC monte à 0,76 à 0,84 : il y a un vrai signal, mais au seuil de 0,5 ces modèles disent presque toujours « vrai ». Q8 n'apporte rien par rapport à Q4.
+  - **d1-2B non noté** : son architecture exige toute l'entrée dans un seul lot, que `llama-server` limite par défaut à 512 tokens. Décision à prendre : ajouter `-b/-ub` à la story F, ou écarter d1-2B (recommandé).
 - **Pour la suite, à décider par Anaël.** Recommandation : garder les juges cloud (`opus`, repli `mimo`) pour la campagne. Les stories 3 à 5 ne peuvent pas s'appuyer sur un modèle de décision de moins de 1 B comme juge. Elles restent possibles pour la question 2 de la fiche (décisions bureautiques, aiguillage), à condition d'essayer d'abord un modèle de 3 à 5 B.
 
 ## Décisions d'Anaël (2026-12-15)

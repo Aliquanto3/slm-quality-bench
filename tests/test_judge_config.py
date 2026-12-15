@@ -36,6 +36,10 @@ def _load(tmp_path, text):
 
 
 DECISION_JUDGES = {"laya-ml", "d1-omni", "kev-08b"}
+# Modèles de décision de 2 à 5 B servis par llama-server lancé par le banc (essai du 2026-12-15).
+DECISION_LLAMACPP_JUDGES = {
+    f"{model}-{quant}" for model in ("d1-2b", "d1-3b", "kev-4b") for quant in ("q4", "q8")
+}
 
 
 def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
@@ -52,6 +56,7 @@ def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
             "decider",
         }
         | DECISION_JUDGES
+        | DECISION_LLAMACPP_JUDGES
     )
     assert judges["winnow"].local and judges["winnow"].prices is None
     for judge_id in DECISION_JUDGES:
@@ -60,6 +65,12 @@ def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
         judge = judges[judge_id]
         assert judge.kind == "systemone" and judge.local and judge.prices is None
         assert judge.endpoint == "http://127.0.0.1:11434"
+        assert judge.weights_sha256 and len(judge.weights_sha256) == 64
+    for judge_id in DECISION_LLAMACPP_JUDGES:
+        judge = judges[judge_id]
+        assert judge.kind == "systemone" and judge.local and judge.server == "llamacpp"
+        assert judge.endpoint is None and judge.options["build"] == "b13097"
+        assert judge.options["ngl"] == 99 and judge.options["ctx"] == 8192
         assert judge.weights_sha256 and len(judge.weights_sha256) == 64
     assert judges["decider"].endpoint is None and judges["decider"].cloud
     assert judges["haiku"].settings["effort"] in ("low", "medium", "high", "xhigh", "max")
