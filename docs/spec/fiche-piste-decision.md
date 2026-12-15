@@ -99,6 +99,16 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 4. **Jeu `decision-fr`** : conversion des questions fermées, nouvelles questions privées, options ajoutées au schéma `qb.question/1`.
 5. **Correction, statistiques et rapport** : les mesures ci-dessus, la simulation de l'aiguillage et une section « décider ou rédiger » dans la page des collègues.
 
+## Résultats des stories 1 et 2 (2026-12-15)
+
+- **Story 1, contrat du juge :** fusionnée (PR #81). Le juge `systemone` parle le contrat réel, et son faux serveur de tests refuse désormais l'ancienne forme.
+- **Story 2, essai sur la tour :** détail dans [`docs/mesures/decision-20261215/`](../mesures/decision-20261215/README.md).
+  - Trois modèles essayés, tous servis par la bibliothèque d'Ollama : laya multilingue (322 M), d1-omni (600 M) et kev (0,8 B).
+  - **Ils tiennent dans le cadre bureautique.** 0,7 à 2,6 Gio sur la carte, p50 de 17 à 97 ms. Sur processeur seul, p50 sous 0,7 s et RAM sous 2,8 Gio. Le contrat est tenu sur toutes les requêtes.
+  - **Comme juges en français, ils échouent.** Accord de 62 à 79 % sur les 100 étiquettes du pilote, sous les 88 % d'un juge qui dirait toujours « vrai », pour un seuil de 95 %. AUC de 0,41 à 0,61, à peine mieux que le hasard (intervalles qui contiennent 0,5). Aucun des trois n'est admissible.
+  - **Non essayés :** d1-2B et pplx-decider-flash (refusés par Ollama sous Windows, faute de MLX), d1-3B et kev 4 B (téléchargements interrompus), ArseneLupin (absent d'Ollama).
+- **Pour la suite, à décider par Anaël.** Recommandation : garder les juges cloud (`opus`, repli `mimo`) pour la campagne. Les stories 3 à 5 ne peuvent pas s'appuyer sur un modèle de décision de moins de 1 B comme juge. Elles restent possibles pour la question 2 de la fiche (décisions bureautiques, aiguillage), à condition d'essayer d'abord un modèle de 3 à 5 B.
+
 ## Décisions d'Anaël (2026-12-15)
 
 1. **Ordre :** option A. Les stories 1 (contrat du juge) et 2 (essai sur la tour) passent d'abord, et la suite se décide sur leurs résultats.
@@ -116,3 +126,23 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
    - **B** : garder les juges cloud seuls.
 3. **Licence LFM v1.0 (famille d1).** Elle limite l'usage commercial au-delà de 10 M$ de chiffre d'affaires annuel. Un essai de recherche est libre, mais une recommandation aux collègues pour un usage en entreprise pourrait ne pas l'être. Faut-il garder la famille d1 dans les candidats publiés ?
 4. **Mesure sur processeur seul.** Faut-il l'imposer, pour le cas bureautique où la carte graphique reste libre, ou la laisser en option ?
+
+## Revue
+
+Story 1 (juge `systemone` aligné sur le contrat réel de `POST /v1/systemone`).
+
+### Passe 1 (2026-12-15, SHA revu 1f2f949, CI verte)
+
+- Important · medium · second avis (2) · corrigé · un id de critère en double faisait lever `ValueError` par `body()` en cours de lancement, après des lignes déjà écrites (le schéma des questions n'impose pas l'unicité) ; refus désormais à la lecture des entrées (`judge/units.py`, `JudgeInputError`, code 1, aucune ligne), test de commande ajouté.
+- Nit · low · second avis (1) · corrigé · message de 402 (crédit épuisé) et de 501 propre à chaque statut d'arrêt.
+- Nit · low · second avis (3) · corrigé · `estimate()` compte aussi les deux `criteria` de chaque question (plafond de coût du decider hébergé moins optimiste) ; test réaligné.
+- Nit · low · second avis (4) · corrigé en partie · 408 traité comme 429 (essai à refaire) ; 409 reste un échec d'unité, sans cas connu dans le contrat.
+- Nit · low · second avis (6) · corrigé · le faux serveur refuse plus de 64 questions (422) ; test de commande à 70 critères (paquets de 64 et 6).
+- Pre-existing · low · second avis (5) · reporté · `base.py` rejoue un `UnitError` (400, 413, 422) jusqu'à `max_attempts`, donc facturé à chaque essai sur un juge cloud ; antérieur à la story, à trancher avec l'activation du decider.
+- Nit · low · second avis (7) · rejeté · la limite de 64 appliquée au decider hébergé est prudente et sans effet sur les verdicts ; à relever quand son point d'accès sera connu (`endpoint: null`).
+- Nit · low · second avis (8) · rejeté · une réponse sans `type` reste lisible tant que `noul` est une probabilité valide ; un `type` présent et différent est bien refusé.
+
+### Passe 2 (2026-12-15, SHA revu 8aa37df, CI verte)
+
+- Nit · low · reviewer · rejeté · le refus d'un id de critère en double dans `load_inputs` touche aussi les juges cloud : voulu, deux unités de même clé `<ligne>|<critère>` y entraient déjà en collision (reprise et rapport par clé). Aucun cas réel : 0 doublon sur les 240 questions de rédaction des jeux locaux, et `house.py` impose `c<rang>`. Seule la commande `judge` appelle ce chargeur.
+- Aucun constat Important ; 136 tests du juge verts.

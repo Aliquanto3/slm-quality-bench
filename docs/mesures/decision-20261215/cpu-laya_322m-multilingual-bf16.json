@@ -1,0 +1,57 @@
+{
+  "model": "laya:322m-multilingual-bf16",
+  "label": "cpu",
+  "first_request": {
+    "status": 200,
+    "seconds": 0.91,
+    "error": null,
+    "body": null
+  },
+  "ollama_ps": [
+    {
+      "name": "laya:322m-multilingual-bf16",
+      "size": 1167641803,
+      "size_vram": 0,
+      "context_length": 8192
+    }
+  ],
+  "latency_s": {
+    "1": {
+      "n": 30,
+      "p50": 0.045,
+      "p95": 0.062
+    },
+    "4": {
+      "n": 30,
+      "p50": 0.135,
+      "p95": 0.159
+    }
+  },
+  "vram_mib": {
+    "baseline": 7,
+    "peak": 7
+  },
+  "ram_mib": {
+    "available_before": 12996,
+    "available_min": 12194,
+    "runner_peak_working_set": {
+      "6696": 69,
+      "27428": 28,
+      "21180": 31
+    }
+  },
+  "contract": {
+    "requests": 60,
+    "non_conform": 0,
+    "first_errors": [],
+    "last_usage": {
+      "input_tokens": 290,
+      "output_tokens": 0
+    }
+  },
+  "synthetic": {
+    "n": 120,
+    "accuracy": 0.542,
+    "brier": 0.326
+  }
+}

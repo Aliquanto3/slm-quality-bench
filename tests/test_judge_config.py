@@ -35,18 +35,32 @@ def _load(tmp_path, text):
     return load_judges(path)
 
 
+DECISION_JUDGES = {"laya-ml", "d1-omni", "kev-08b"}
+
+
 def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
     judges = load_judges(paths.judges_config_path())
-    assert set(judges) == {
-        "winnow",
-        "haiku",
-        "haiku-replay",
-        "opus",
-        "opus-replay",
-        "mimo",
-        "decider",
-    }
+    assert (
+        set(judges)
+        == {
+            "winnow",
+            "haiku",
+            "haiku-replay",
+            "opus",
+            "opus-replay",
+            "mimo",
+            "decider",
+        }
+        | DECISION_JUDGES
+    )
     assert judges["winnow"].local and judges["winnow"].prices is None
+    for judge_id in DECISION_JUDGES:
+        # Modèles de décision de la piste décision (story 2) : locaux, servis par Ollama, GGUF
+        # épinglé par l'empreinte de son blob.
+        judge = judges[judge_id]
+        assert judge.kind == "systemone" and judge.local and judge.prices is None
+        assert judge.endpoint == "http://127.0.0.1:11434"
+        assert judge.weights_sha256 and len(judge.weights_sha256) == 64
     assert judges["decider"].endpoint is None and judges["decider"].cloud
     assert judges["haiku"].settings["effort"] in ("low", "medium", "high", "xhigh", "max")
     assert judges["mimo"].endpoint == "https://api.xiaomimimo.com/v1"

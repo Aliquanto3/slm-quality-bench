@@ -150,6 +150,10 @@ def load_inputs(campaign: str) -> Inputs:
         criteria = question.get("criteria")
         if not isinstance(criteria, list) or not criteria:
             raise JudgeInputError(f"{where} : question de rédaction sans critères")
+        ids = [criterion.get("id") for criterion in criteria]
+        if len(set(ids)) != len(ids):
+            # Clé de ligne et nom de question /v1/systemone : refus avant toute ligne écrite.
+            raise JudgeInputError(f"{where} : identifiant de critère en double")
         instruction = render_instruction(question["messages"])
         answer = final_answer(line["output"])
         for criterion in criteria:
