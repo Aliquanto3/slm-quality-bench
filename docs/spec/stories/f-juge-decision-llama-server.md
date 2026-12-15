@@ -27,7 +27,8 @@ statut 501.
    choisi par le banc). `server`, `build`, `ngl`, `ctx` entrent dans `config_hash` ; `binary` et
    `wait_s` non (exploitation). `weights_sha256` obligatoire avec `llamacpp`. Sans `endpoint`,
    `resolve_judge` ne refuse plus un juge `llamacpp` ; `blocking.judge.endpoint` du manifeste
-   vaut alors `null` (le port change à chaque lancement et ne doit pas bloquer la reprise).
+   vaut alors la chaîne fixe `llama-server://127.0.0.1` (sans port : il change à chaque
+   lancement et ne doit pas bloquer la reprise ; `qb.manifest/1` inchangé, décision de revue).
 2. `judge` avec un juge `llamacpp` : sous `machine.lock`, contrôle du GPU **avant** le lancement
    (aucun modèle chargé attendu ; `/api/ps` d'Ollama lu au mieux comme aujourd'hui, un modèle
    chargé dans Ollama refuse), sha256 du GGUF calculé et comparé à `weights_sha256` (écart :
@@ -67,3 +68,23 @@ statut 501.
 
 `tests/test_judge_config.py` (clés fermées par kind), tests de `judge/commands.py` et de
 `judge/systemone.py`, tests de `llamacpp/client.py` si une fonction en est extraite.
+
+## Revue
+
+### Passe 1 (2026-12-15, SHA revu eeb6d17, CI absente)
+
+Base `main` c653518, à jour. CI de branche non lancée (pas de push demandé) : tests ciblés et suite complète en local.
+
+- Important · medium · second avis · corrigé : 501 découvert après l'écriture du manifeste (un GGUF remplacé bloquait la reprise par `ManifestMismatchError`). Sonde `/v1/systemone` (requête fixe de `judge/systemone.py`, sans donnée de campagne) juste après le lancement, avant le manifeste : 501 → code 2, serveur arrêté, rien d'écrit. `/props` ne publie pas `decision.type` dans b13097 (non vérifiable sans serveur réel), d'où la sonde.
+- Important · medium · second avis · corrigé : `endpoint` de `qb.manifest/1` rendu nullable sans incrément (REVIEW §1). Schéma remis comme sur `main` ; `blocking.judge.endpoint` = `llama-server://127.0.0.1` (`LLAMACPP_ENDPOINT`) pour un juge `llamacpp`.
+- Important · medium · second avis · corrigé : `binary` absent → traceback de `Popen`. `binary` et `gguf` contrôlés avant le lancement (code 2, clé nommée) ; toute `OSError` du lancement devient `JudgeLaunchError` (code 1).
+- Important · medium · second avis · corrigé : import `judge/` → `llamacpp/` non documenté. Flèche et phrase ajoutées à la spine.
+- Nit · low · second avis · corrigé : `close()` pouvait lever `BackendGoneError` par-dessus l'exception d'origine (et en traceback à une sortie normale). Pendant une exception : journalisé, non levé ; à une sortie normale : `JudgeLaunchError` (code 1).
+- Nit · low · second avis · reporté : orphelin possible si Ctrl+C tombe dans `popen_process_factory` entre `Popen` et l'affectation du processus. Même fenêtre que `LlamaServerBackend` (Pre-existing) ; correction non triviale (fabrique à rendre atomique). Vérification : Ctrl+C répété au lancement réel, puis `tasklist | findstr llama-server`.
+- Nit · low · second avis · rejeté : refus de `ConfigError` (`ollama_url`, `endpoint`, `weights_sha256` manquant) déjà couverts par `tests/test_judge_llamacpp.py` (`test_llamacpp_judge_refuses_ollama_keys`, `test_llamacpp_judge_requires_weights_sha256`).
+- Écart déclaré · accepté : `httpx2` dans `llamacpp/judge_server.py` pour `/health` et `/props` seulement, aucune requête de modèle ; la seule requête de modèle (sonde comprise) reste dans `judge/systemone.py`.
+- Écart déclaré · accepté : `gguf` hors `config_hash`, `weights_sha256` (obligatoire) identifie les poids.
+- Écart déclaré · accepté : journal `llamacpp-<n>.log` partagé avec les générations, numéro réservé par création exclusive ; `status` montre alors le serveur du juge, ce qui est exact.
+- Écart déclaré · accepté : `/api/ps` d'Ollama lu au mieux, comme pour les juges Ollama.
+- Nit · low · relecteur · reporté : `stop_stale_server` passe après le contrôle du GPU ; un `llama-server` resté d'un juge tué ferait refuser le GPU avant d'être arrêté. Rare (Job Object `KILL_ON_JOB_CLOSE`) ; `generate` ou un arrêt manuel le libère.
+- Complexité : 0 constat.

@@ -15,7 +15,8 @@ le lancement, Ollama injoignable n'est qu'un avertissement) ; ``judgment.lock`` 
 Juge local ``server: llamacpp`` (piste décision, story F) : après ``machine.lock``, contrôles
 Ollama (au mieux) et GPU avant le lancement, sha256 du GGUF contre ``weights_sha256``, puis
 ``llama-server`` lancé par le banc (``llamacpp/judge_server.py``) et arrêté à toute sortie ;
-``blocking.judge.endpoint`` vaut ``null`` (le port change à chaque lancement).
+sonde ``/v1/systemone`` (requête fixe, statut 501 : code 2) avant d'écrire le manifeste ;
+``blocking.judge.endpoint`` vaut ``LLAMACPP_ENDPOINT`` (sans port : il change à chaque lancement).
 
 Codes de sortie :
 - 0 : jugement complet, ou arrêt propre (Ctrl+C, ``STOP``) ;
@@ -95,6 +96,11 @@ def make_transport() -> Any:
 
 def make_ollama_client(base_url: str) -> OllamaClient:
     return OllamaClient(base_url, transport=make_transport(), connect_timeout_s=5.0)
+
+
+# ``blocking.judge.endpoint`` d'un juge ``server: llamacpp`` : fixe et sans port (le port change à
+# chaque lancement et ne doit pas bloquer la reprise ; ``qb.manifest/1`` exige une chaîne).
+LLAMACPP_ENDPOINT = "llama-server://127.0.0.1"
 
 
 def make_server_process_factory() -> llamacpp_client.ProcessFactory:
@@ -310,8 +316,14 @@ def local_server_version(judge: config.JudgeConfig, client: OllamaClient) -> str
 
 
 def check_llamacpp_weights(judge: config.JudgeConfig) -> None:
-    """Juge ``llamacpp`` : sha256 du GGUF comparé à ``weights_sha256`` ; écart ou fichier
-    illisible : ``JudgeConfigError`` (code 2), aucun serveur lancé."""
+    """Juge ``llamacpp`` : ``binary`` et ``gguf`` présents, sha256 du GGUF comparé à
+    ``weights_sha256`` ; écart ou fichier absent ou illisible : ``JudgeConfigError`` (code 2),
+    aucun serveur lancé."""
+    for key in ("binary", "gguf"):
+        if not Path(judge.options[key]).is_file():
+            raise JudgeConfigError(
+                f"juge {judge.id} : {key} introuvable {str(judge.options[key])!r} (judges.yaml)"
+            )
     gguf = Path(judge.options["gguf"])
     try:
         found = llamacpp_client.file_sha256(gguf)
@@ -349,8 +361,16 @@ def start_llamacpp_server(
             port_factory=make_server_port,
             sleep=SLEEP,
         )
+
+        def stop_error(_type: object, exc: BaseException | None, _tb: object) -> bool:
+            # Serveur qui ne s'arrête pas à une sortie normale : erreur du banc (code 1).
+            if isinstance(exc, BackendError):
+                raise JudgeLaunchError(f"juge {judge.id} : {exc}") from None
+            return False
+
+        stack.push(stop_error)
         stack.enter_context(server)
-    except BackendError as exc:
+    except (BackendError, OSError) as exc:
         raise JudgeLaunchError(f"juge {judge.id} : llama-server inutilisable ({exc})") from None
     if judge.server_version is not None and judge.server_version != server.version:
         raise JudgeLaunchError(
@@ -367,7 +387,7 @@ def manifest_judge(judge: config.JudgeConfig, server_version: str | None = None)
     return {
         "id": judge.id,
         "config_hash": judge.config_hash,
-        "endpoint": judge.endpoint,
+        "endpoint": LLAMACPP_ENDPOINT if judge.server == "llamacpp" else judge.endpoint,
         "model": judge.model,
         "settings": dict(judge.settings),
         "prompt_template_hash": prompt_template_hash(judge.kind),
@@ -421,6 +441,15 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                 check_llamacpp_weights(judge)
                 server = start_llamacpp_server(judge, campaign, machine)
                 served = server.version
+                # Sonde avant le manifeste : un GGUF sans decision.type (501) n'écrit rien, et
+                # le GGUF peut être remplacé sans bloquer la reprise.
+                engine = build_judge(judge, key, server.base_url)
+                try:
+                    engine.probe()
+                except DecisionMetadataError as exc:
+                    raise JudgeConfigError(
+                        f"{exc} : choisir un GGUF qui porte la métadonnée decision.type"
+                    ) from None
             elif ollama is not None:
                 served = local_server_version(judge, ollama)
                 check_loaded_models(judge, ollama)
@@ -460,7 +489,8 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                     paths.judgment_manifest_path(campaign, judge_id), manifest
                 )
                 manifest_hash = blocking_hash(existing)
-                engine = build_judge(judge, key, None if server is None else server.base_url)
+                if engine is None:
+                    engine = build_judge(judge, key)
                 budget = Budget(max_cost_usd if judge.cloud else None)
                 with (
                     keep_awake(),

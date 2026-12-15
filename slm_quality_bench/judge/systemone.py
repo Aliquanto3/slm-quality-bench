@@ -47,6 +47,10 @@ LAUNCH_HINTS = {
     501: "GGUF sans métadonnée de décision ({arch}.decision.type)",
 }
 
+# Sonde du juge ``llamacpp`` : texte fixe écrit ici, aucune question ni réponse de campagne.
+PROBE_STATE = "Réponse à évaluer : Paris est la capitale de la France."
+PROBE_QUESTION = "La réponse nomme-t-elle une ville ?"
+
 
 class DecisionMetadataError(JudgeLaunchError):
     """Statut 501 : le GGUF servi par llama-server n'a pas la métadonnée ``{arch}.decision.type``."""
@@ -132,6 +136,30 @@ class SystemOneJudge(Judge):
         return estimate_cost(
             self.config.prices, chars, 16 * len(items), self.config.options["chars_per_token"]
         )
+
+    def probe(self) -> None:
+        """Requête fixe, sans donnée de campagne, avant l'écriture du manifeste (juge
+        ``llamacpp``) : statut 501 → ``DecisionMetadataError`` ; toute autre issue est laissée
+        au jugement, qui la traite comme d'habitude (essais, échec d'unité, arrêt)."""
+        body = {
+            "model": self.config.model,
+            "state": PROBE_STATE,
+            "questions": {
+                "probe": {
+                    "type": "noul",
+                    "instructions": PROBE_QUESTION,
+                    "criteria": dict(SYSTEMONE_CRITERIA),
+                }
+            },
+        }
+        try:
+            response = self._http.post(ENDPOINT_PATH, json=body)
+        except httpx2.TransportError:
+            return
+        if response.status_code == 501:
+            raise DecisionMetadataError(
+                f"juge {self.config.id} : requête refusée (statut 501) ; " + LAUNCH_HINTS[501]
+            )
 
     def attempt(self, items: Sequence[Unit]) -> list[Verdict]:
         try:

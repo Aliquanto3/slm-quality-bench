@@ -64,7 +64,7 @@ flowchart TD
   generation --> ollama & llamacpp & envs & questions & common
   llamacpp --> common
   grading --> envs & questions & common
-  judge --> ollama & questions & common
+  judge --> ollama & llamacpp & questions & common
   report --> stats & questions & common
   questions --> common
   questions -.->|"multi_turn.py seul (AD-5)"| envs
@@ -73,7 +73,7 @@ flowchart TD
   stats["stats (aucun import du paquet)"]
 ```
 
-Une flèche est une permission d'import ; toute autre est interdite. `generation/` n'importe jamais `grading/`, `judge/`, `stats/`, `report/` ni `questions/importers/`. Les phases se lisent par fichiers, jamais par import.
+Une flèche est une permission d'import ; toute autre est interdite. `generation/` n'importe jamais `grading/`, `judge/`, `stats/`, `report/` ni `questions/importers/`. Les phases se lisent par fichiers, jamais par import. `judge/` importe `llamacpp/` (story F de la piste décision, 2026-12-15) pour lancer et arrêter le `llama-server` d'un juge `systemone` `server: llamacpp` sans dupliquer le lancement, le Job Object ni l'arrêt ; jamais `generation/`.
 
 ### AD-1 — Emplacement, isolement, langue [ADOPTED]
 

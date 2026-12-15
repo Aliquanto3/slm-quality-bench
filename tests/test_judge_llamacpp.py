@@ -36,6 +36,8 @@ OLLAMA_HASHES = {
 def _yaml(tmp_path, *, sha=GGUF_SHA, extra="", ngl=99, binary="llama-server.exe"):
     gguf = tmp_path / "decision.gguf"
     gguf.write_bytes(GGUF_BYTES)
+    if not (tmp_path / binary).exists():
+        (tmp_path / binary).write_bytes(b"")  # binaire simulé : seule sa présence est contrôlée
     lines = [
         "judges:",
         f"  {JUDGE_ID}:",
@@ -177,16 +179,28 @@ def test_resolve_judge_accepts_llamacpp_without_endpoint(tmp_path, monkeypatch):
 
 class Combined:
     """Transport unique du banc : ``/health`` et ``/props`` vont à llama-server, le reste au
-    faux service du juge (``/v1/systemone``, ``/api/*`` d'Ollama)."""
+    faux service du juge (``/v1/systemone``, ``/api/*`` d'Ollama). La sonde (question
+    ``probe``) est gardée dans ``probes`` et reçoit ``probe_status`` (200 : une réponse valide)."""
 
     def __init__(self, llama: FakeLlamaServer, judge: FakeServer) -> None:
         self.llama, self.judge = llama, judge
         self.hosts: list[tuple[str, str]] = []
+        self.probes: list[dict] = []
+        self.probe_status = 200
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.hosts.append((request.url.path, request.url.netloc.decode()))
         if request.url.path in ("/health", "/props"):
             return self.llama(request)
+        if request.url.path == "/v1/systemone":
+            body = json.loads(request.content)
+            if list(body["questions"]) == ["probe"]:
+                self.probes.append(body)
+                if self.probe_status != 200:
+                    return httpx2.Response(self.probe_status, json={"error": "x"})
+                return httpx2.Response(
+                    200, json={"answers": {"probe": {"type": "noul", "noul": 1.0}}}
+                )
         return self.judge(request)
 
 
@@ -260,7 +274,7 @@ def test_judge_launches_server_judges_everything_and_stops_it(bench, tmp_path, m
     blocking = manifest["blocking"]["judge"]
     assert blocking["server_version"] == "llamacpp-b13097-99cb21352"
     assert blocking["weights_sha256"] == GGUF_SHA
-    assert blocking["endpoint"] is None
+    assert blocking["endpoint"] == "llama-server://127.0.0.1"  # sans port, stable
     assert blocking["settings"]["server"] == "llamacpp"
     assert judge.unloads == []  # Ollama n'est pas touché
 
@@ -290,12 +304,113 @@ def test_status_501_stops_with_code_2_and_stops_server(bench, capsys):
     llama, judge = bench.llama, bench.judge
     bench.setup()
     build_campaign(writing=1)
-    judge.responder = lambda body, fake: httpx2.Response(501, json={"error": "x"})
+    bench.combined.probe_status = 501
     with contextlib.nullcontext():
         assert _run() == 2
     assert "decision.type" in capsys.readouterr().err
-    assert _lines() == []
+    assert not paths.judgment_path(CAMPAIGN, JUDGE_ID).exists()
+    # Sonde avant le manifeste : rien d'écrit, une seule requête, sans donnée de campagne.
+    assert not paths.judgment_manifest_path(CAMPAIGN, JUDGE_ID).exists()
+    assert judge.systemone_bodies() == []
+    (body,) = bench.combined.probes
+    assert body["state"] == "Réponse à évaluer : Paris est la capitale de la France."
+    assert list(body["questions"]) == ["probe"]
     assert llama.processes[0].terminated
+
+
+def test_gguf_replaced_after_501_resumes(bench):
+    llama, judge = bench.llama, bench.judge
+    bench.setup()
+    build_campaign(writing=1)
+    bench.combined.probe_status = 501
+    assert _run() == 2
+    # Nouveau GGUF (autre sha256, écrit en dur) : aucun manifeste antérieur ne bloque la reprise.
+    gguf = bench.setup(sha="e996f291499ef4190e47d296e2d958987f3dbc7be497f56aabb63c3a629cdab6")
+    gguf.write_bytes(b"autre")
+    bench.combined.probe_status = 200
+    assert _run() == 0
+    assert len(judge.systemone_bodies()) == 1
+    assert len(llama.processes) == 2
+
+
+def test_missing_binary_is_refused_with_code_2(bench, tmp_path, capsys):
+    llama = bench.llama
+    bench.setup()
+    (tmp_path / "llama-server.exe").unlink()
+    build_campaign(writing=1)
+    assert _run() == 2
+    assert "binary introuvable" in capsys.readouterr().err
+    assert llama.processes == []
+
+
+def test_launch_oserror_is_a_clean_launch_error(bench, monkeypatch, capsys):
+    bench.setup()
+    build_campaign(writing=1)
+
+    def refuse(argv, log_path):
+        raise PermissionError("accès refusé")
+
+    monkeypatch.setattr(commands, "make_server_process_factory", lambda: refuse)
+    assert _run() == 1
+    assert "llama-server inutilisable (accès refusé)" in capsys.readouterr().err
+
+
+class _Stubborn:
+    """Processus qui ne meurt pas : ``wait`` dépasse toujours son délai."""
+
+    pid = 4321
+    terminated = False
+
+    def poll(self):
+        return None
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        pass
+
+    def wait(self, timeout=None):
+        import subprocess
+
+        raise subprocess.TimeoutExpired("llama-server", timeout)
+
+
+def test_unstoppable_server_does_not_mask_the_original_error(bench, monkeypatch, capsys):
+    llama, judge = bench.llama, bench.judge
+    bench.setup()
+    build_campaign(writing=1)
+    stubborn = _Stubborn()
+
+    def factory(argv, log_path):
+        llama.process_factory(argv, log_path)
+        return stubborn
+
+    monkeypatch.setattr(commands, "make_server_process_factory", lambda: factory)
+
+    def fail(body, fake):
+        raise RuntimeError("panne")
+
+    judge.responder = fail
+    with pytest.raises(RuntimeError, match="panne"):
+        commands.judge_campaign(CAMPAIGN, JUDGE_ID)
+    assert stubborn.terminated
+    assert "ne s'arrête pas" in capsys.readouterr().err  # journalisé, pas levé
+
+
+def test_unstoppable_server_after_success_is_a_launch_error(bench, monkeypatch, capsys):
+    llama = bench.llama
+    bench.setup()
+    build_campaign(writing=1)
+    stubborn = _Stubborn()
+
+    def factory(argv, log_path):
+        llama.process_factory(argv, log_path)
+        return stubborn
+
+    monkeypatch.setattr(commands, "make_server_process_factory", lambda: factory)
+    assert _run() == 1
+    assert "ne s'arrête pas" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("failure", [RuntimeError("panne"), KeyboardInterrupt()])
@@ -305,7 +420,7 @@ def test_server_is_stopped_on_error_and_interrupt(bench, failure):
     build_campaign(writing=1)
 
     def fail(body, fake):
-        raise failure
+        raise failure  # la sonde passe (Combined), le jugement échoue
 
     judge.responder = fail
     with pytest.raises(type(failure)):

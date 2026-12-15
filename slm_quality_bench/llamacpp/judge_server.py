@@ -10,6 +10,7 @@ du banc, jamais un échec du modèle).
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import time
 from collections.abc import Callable
@@ -37,6 +38,8 @@ from slm_quality_bench.llamacpp.client import (
 )
 
 HOST = "127.0.0.1"
+
+logger = logging.getLogger(__name__)
 
 
 def server_argv(binary: str, gguf: str, *, ctx: int, ngl: int, port: int) -> list[str]:
@@ -103,12 +106,23 @@ class JudgeLlamaServer:
         try:
             self.start()
         except BaseException:
-            self.close()
+            self._close_quietly()
             raise
         return self
 
-    def __exit__(self, *exc_info: object) -> None:
-        self.close()
+    def __exit__(self, exc_type: object, *exc_info: object) -> None:
+        if exc_type is None:
+            self.close()
+        else:
+            self._close_quietly()
+
+    def _close_quietly(self) -> None:
+        """Arrêt pendant une autre exception : un serveur qui ne meurt pas est journalisé, sans
+        masquer l'exception d'origine."""
+        try:
+            self.close()
+        except BackendGoneError as exc:
+            logger.error("%s", exc)
 
     @property
     def _pid_path(self) -> Path:

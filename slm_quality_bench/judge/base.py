@@ -164,6 +164,9 @@ class Judge:
         """Un essai : verdicts (``attempts`` ignoré), ou ``TransientError``/``UnitError``."""
         raise NotImplementedError
 
+    def probe(self) -> None:
+        """Contrôle du service avant l'écriture du manifeste (aucun par défaut)."""
+
     def close(self) -> None:
         """Libère le client (fin de lancement)."""
 
