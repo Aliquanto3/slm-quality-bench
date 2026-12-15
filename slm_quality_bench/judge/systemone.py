@@ -47,6 +47,14 @@ LAUNCH_HINTS = {
     501: "GGUF sans métadonnée de décision ({arch}.decision.type)",
 }
 
+# Sonde du juge ``llamacpp`` : texte fixe écrit ici, aucune question ni réponse de campagne.
+PROBE_STATE = "Réponse à évaluer : Paris est la capitale de la France."
+PROBE_QUESTION = "La réponse nomme-t-elle une ville ?"
+
+
+class DecisionMetadataError(JudgeLaunchError):
+    """Statut 501 : le GGUF servi par llama-server n'a pas la métadonnée ``{arch}.decision.type``."""
+
 
 def _usage_count(usage: Any, name: str) -> int:
     value = usage.get(name) if isinstance(usage, dict) else None
@@ -63,16 +71,19 @@ class SystemOneJudge(Judge):
         *,
         api_key: str | None = None,
         transport: httpx2.BaseTransport | None = None,
+        base_url: str | None = None,
     ) -> None:
+        """``base_url`` : URL du ``llama-server`` lancé par le banc (juge local sans endpoint)."""
         super().__init__(config, sleep)
-        if config.endpoint is None:
+        endpoint = base_url or config.endpoint
+        if endpoint is None:
             raise ValueError(f"juge {config.id} : endpoint nul")
         if config.local:
-            base_url = check_local_base_url(config.endpoint)
+            base_url = check_local_base_url(endpoint)
         else:
-            if not config.endpoint.startswith("https://"):
+            if not endpoint.startswith("https://"):
                 raise ValueError(f"juge {config.id} : endpoint hébergé en https attendu")
-            base_url = config.endpoint.rstrip("/")
+            base_url = endpoint.rstrip("/")
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._http = httpx2.Client(
             base_url=base_url,
@@ -126,6 +137,30 @@ class SystemOneJudge(Judge):
             self.config.prices, chars, 16 * len(items), self.config.options["chars_per_token"]
         )
 
+    def probe(self) -> None:
+        """Requête fixe, sans donnée de campagne, avant l'écriture du manifeste (juge
+        ``llamacpp``) : statut 501 → ``DecisionMetadataError`` ; toute autre issue est laissée
+        au jugement, qui la traite comme d'habitude (essais, échec d'unité, arrêt)."""
+        body = {
+            "model": self.config.model,
+            "state": PROBE_STATE,
+            "questions": {
+                "probe": {
+                    "type": "noul",
+                    "instructions": PROBE_QUESTION,
+                    "criteria": dict(SYSTEMONE_CRITERIA),
+                }
+            },
+        }
+        try:
+            response = self._http.post(ENDPOINT_PATH, json=body)
+        except httpx2.TransportError:
+            return
+        if response.status_code == 501:
+            raise DecisionMetadataError(
+                f"juge {self.config.id} : requête refusée (statut 501) ; " + LAUNCH_HINTS[501]
+            )
+
     def attempt(self, items: Sequence[Unit]) -> list[Verdict]:
         try:
             response = self._http.post(ENDPOINT_PATH, json=self.body(items))
@@ -133,6 +168,10 @@ class SystemOneJudge(Judge):
             raise TransientError(f"service injoignable ({type(exc).__name__})") from None
         if response.status_code in LAUNCH_STATUSES:
             # Clé refusée, chemin ou modèle introuvable : panne de configuration, aucune ligne.
+            if response.status_code == 501:
+                raise DecisionMetadataError(
+                    f"juge {self.config.id} : requête refusée (statut 501) ; " + LAUNCH_HINTS[501]
+                )
             raise JudgeLaunchError(
                 f"juge {self.config.id} : requête refusée (statut {response.status_code}) ; "
                 + LAUNCH_HINTS.get(response.status_code, "vérifier la clé et le point d'accès")

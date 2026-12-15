@@ -320,6 +320,32 @@ def popen_process_factory(argv: Sequence[str], log_path: Path) -> ServerProcess:
     return _JobProcess(popen, log, job)
 
 
+def reserve_log_path(campaign_dir: Path) -> Path:
+    """Journal ``llamacpp-<n>.log`` au numéro libre, réservé par création exclusive : une reprise
+    ne réécrit pas les journaux de l'exécution précédente."""
+    while True:
+        log_path = campaign_dir / serverlog.log_name(serverlog.next_log_number(campaign_dir))
+        try:
+            log_path.open("xb").close()
+            return log_path
+        except FileExistsError:
+            continue
+
+
+def terminate_process(proc: ServerProcess) -> None:
+    """Arrête le processus (``terminate`` puis ``kill``) et attend sa fin, ce qui libère le
+    journal et le Job Object ; ``subprocess.TimeoutExpired`` s'il ne meurt pas."""
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=STOP_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=STOP_TIMEOUT_S)
+    else:
+        proc.wait(timeout=STOP_TIMEOUT_S)
+
+
 def _same_path(left: str, right: str) -> bool:
     return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
 
@@ -469,15 +495,7 @@ class LlamaServerBackend:
         proc, self._proc, self._key = self._proc, None, None
         if proc is not None:
             try:
-                if proc.poll() is None:
-                    proc.terminate()
-                    try:
-                        proc.wait(timeout=STOP_TIMEOUT_S)
-                    except subprocess.TimeoutExpired:
-                        proc.kill()
-                        proc.wait(timeout=STOP_TIMEOUT_S)
-                else:
-                    proc.wait(timeout=STOP_TIMEOUT_S)  # libère le journal et le Job Object
+                terminate_process(proc)
             except subprocess.TimeoutExpired as exc:
                 # Processus et fichier pid gardés : aucun serveur n'est relancé par-dessus
                 # (chaque lancement retente l'arrêt) et le prochain banc l'arrêtera. Erreur
@@ -503,17 +521,7 @@ class LlamaServerBackend:
         port = self._port_factory()
         self._launches += 1
         self.campaign_dir.mkdir(parents=True, exist_ok=True)
-        # Numéro libre, réservé par création exclusive : une reprise ne réécrit pas les journaux
-        # de l'exécution précédente.
-        while True:
-            log_path = self.campaign_dir / serverlog.log_name(
-                serverlog.next_log_number(self.campaign_dir)
-            )
-            try:
-                log_path.open("xb").close()
-                break
-            except FileExistsError:
-                continue
+        log_path = reserve_log_path(self.campaign_dir)
         argv = [
             str(self._cfg["binary"]),
             "-m",
@@ -652,7 +660,7 @@ class LlamaServerBackend:
             tag, gguf = model["tag"], Path(model["gguf"])
             if not gguf.is_file():
                 raise LaunchError(f"{tag} : GGUF introuvable ({gguf})")
-            digest = _file_sha256(gguf)
+            digest = file_sha256(gguf)
             if digest != model["gguf_sha256"]:
                 raise LaunchError(
                     f"{tag} : gguf_sha256 {model['gguf_sha256']} ne correspond pas au fichier "
@@ -974,7 +982,7 @@ def _n_ctx_train(listing: Mapping[str, Any]) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
-def _file_sha256(path: Path) -> str:
+def file_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 24), b""):
