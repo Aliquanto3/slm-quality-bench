@@ -1,7 +1,8 @@
 """Essai d'un modèle de décision servi par Ollama sur /v1/systemone (story 2, piste décision).
 
 Mesure : chargement, VRAM de pointe (nvidia-smi en boucle), RAM de pointe du processus Ollama
-qui sert le modèle (PeakWorkingSetSize), RAM disponible minimale du poste, latence p50/p95 par
+qui sert le modèle (PeakWorkingSetSize, indicatif et peu fiable : repli sur tous les processus
+ollama.exe si aucun nouveau n'apparaît), RAM disponible minimale du poste, latence p50/p95 par
 requête (1 question et 4 questions, taille typique d'une génération du pilote), conformité au
 contrat (answers indexé par nom, noul dans [0, 1], usage input/output), justesse sur des cas
 synthétiques français inventés (aucune donnée du banc). Écrit un résumé JSON.
@@ -277,6 +278,7 @@ def main() -> None:
     time.sleep(1)
     body, _ = body_for(a.model, 0, 1)
     status, payload, load_s = post(body)
+    first_status = status
     first_error = conform(status, payload, set(body["questions"]))
     ps = get("/api/ps").get("models", [])
     lat = {1: [], 4: []}
@@ -311,7 +313,7 @@ def main() -> None:
         "model": a.model,
         "label": a.label,
         "first_request": {
-            "status": status if first_error else 200,
+            "status": first_status,
             "seconds": round(load_s, 2),
             "error": first_error,
             "body": None if not first_error else str(payload)[:300],

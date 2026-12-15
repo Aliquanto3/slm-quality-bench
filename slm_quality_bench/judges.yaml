@@ -47,7 +47,8 @@ judges:
     max_attempts: 3
     retry_wait_s: 10
     timeout_s: 600
-  # LiquidAI d1-omni (587 M, licence LFM v1.0 : usage personnel), Q8_0.
+  # LiquidAI d1-omni (587 M, licence LFM v1.0 : plutôt usage personnel, usage commercial limité
+  # pour une entité de 10 M$ de chiffre d'affaires annuel ou plus), Q8_0.
   d1-omni:
     kind: systemone
     local: true

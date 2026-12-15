@@ -8,6 +8,7 @@ $d = "$root\data\quality_bench\decision-20261215"
 $py = "$root\.venv\Scripts\python.exe"
 $s = "$PSScriptRoot\essai_decision.py"
 $log = "$d\essai-tour.log"
+New-Item -ItemType Directory -Force $d | Out-Null
 function Write-Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" | Add-Content $log }
 function Invoke-Model($m, $label, $base) {
     $safe = ($m -replace '[:/]', '_')
@@ -21,6 +22,8 @@ $GpuModels = @($GpuModels -split ",") | Where-Object { $_ }; $CpuModels = @($Cpu
 Write-Log "essai lancé"
 foreach ($m in $GpuModels) { Invoke-Model $m "gpu" "http://127.0.0.1:11434" }
 if ($CpuModels) {
+    $busy = $true; try { Invoke-RestMethod http://127.0.0.1:11435/api/version | Out-Null } catch { $busy = $false }
+    if ($busy) { Write-Log "port 11435 déjà pris : passe processeur annulée"; Write-Log "essai fini"; exit 1 }
     $env:CUDA_VISIBLE_DEVICES = "-1"; $env:OLLAMA_VULKAN = "false"; $env:GGML_VK_VISIBLE_DEVICES = "-1"; $env:OLLAMA_HOST = "127.0.0.1:11435"
     $srv = Start-Process -FilePath (Get-Command ollama).Source -ArgumentList serve -WindowStyle Hidden -RedirectStandardError "$d\ollama-cpu.err" -RedirectStandardOutput "$d\ollama-cpu.out" -PassThru
     for ($i = 0; $i -lt 30; $i++) { try { Invoke-RestMethod http://127.0.0.1:11435/api/version | Out-Null; break } catch { Start-Sleep 1 } }

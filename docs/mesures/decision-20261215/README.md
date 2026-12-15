@@ -6,7 +6,7 @@ Story 2 de la piste décision ([`fiche-piste-decision.md`](../../spec/fiche-pist
 
 - **Les trois modèles tiennent sans peine dans le cadre bureautique.** Ils occupent 0,7 à 2,6 Gio sur la carte, sans débordement, et répondent en 17 à 97 ms (p50) pour une requête de 1 à 4 questions. Sur processeur seul, carte masquée, ils restent sous 0,7 s (p50) et sous 2,8 Gio de RAM.
 - **Le contrat est tenu.** 360 requêtes sur 360 sont conformes au contrat réel (`answers` indexé par nom, `noul` dans [0, 1], `usage.input_tokens` et `output_tokens`). Le juge corrigé à la story 1 a jugé le pilote entier (875 critères) sans aucune erreur.
-- **Comme juges en français, ils ne valent pas mieux que le hasard.** Accord de 62 à 79 %, sous les 88 % d'un juge qui répondrait toujours « vrai », et loin du seuil de 95 %. Leur capacité à séparer le vrai du faux (AUC) va de 0,41 à 0,61, où 0,5 est le hasard. Aucun n'est admissible ; `opus` et `mimo` restent les seuls juges admissibles.
+- **Comme juges en français, ils font à peine mieux que le hasard.** Accord de 62 à 79 %, sous les 88 % d'un juge qui répondrait toujours « vrai », et loin du seuil de 95 %. Leur capacité à séparer le vrai du faux (AUC) va de 0,41 à 0,61, où 0,5 est le hasard ; avec 12 étiquettes fausses, l'intervalle de confiance de chaque AUC (environ ± 0,16) contient 0,5. Aucun des trois n'est admissible ; `opus` et `mimo` restent les seuls juges admissibles.
 - **Les modèles de 3 et 4 B n'ont pas pu être essayés.** Voir « Ce qui n'a pas été mesuré ».
 
 ## Machine et protocole
@@ -17,14 +17,14 @@ Story 2 de la piste décision ([`fiche-piste-decision.md`](../../spec/fiche-pist
 | Juge | Tag Ollama | Taille | Licence | Français |
 |---|---|---|---|---|
 | `laya-ml` | `laya:322m-multilingual-bf16` | 322 M | Apache-2.0 | déclaré par la fiche Hugging Face, pas par la page Ollama |
-| `d1-omni` | `d1-omni:600m` (Q8_0) | 587 M | LFM v1.0 : **usage personnel** (usage commercial limité au-delà de 10 M$ de chiffre d'affaires) | déclaré |
+| `d1-omni` | `d1-omni:600m` (Q8_0) | 587 M | LFM v1.0 : plutôt destinée à un **usage personnel** (usage commercial limité pour une entité de 10 M$ de chiffre d'affaires annuel ou plus) | déclaré |
 | `kev-08b` | `kev:0.8b-q8_0` | 0,8 B | Apache-2.0 | non indiqué |
 
 - **Mesures techniques** ([`essai_decision.py`](essai_decision.py), lancé par [`essai_tour.ps1`](essai_tour.ps1) en processus détaché) :
   - 6 états synthétiques inventés en français (courriel, hameçonnage, ticket, injection de consigne…), 4 questions `noul` chacun, réponses connues ;
   - 5 tours de 12 requêtes par modèle, à 1 question et à 4 questions (4 est la taille médiane d'une génération du pilote) ;
   - mémoire du modèle lue dans `/api/ps` (`size`, `size_vram`), pic de la carte par `nvidia-smi` toutes les 200 ms, RAM disponible du poste toutes les 200 ms ;
-  - passe GPU sur l'Ollama du poste ; passe processeur seul sur un second serveur Ollama (port 11435) avec `CUDA_VISIBLE_DEVICES=-1`, `OLLAMA_VULKAN=false` et `GGML_VK_VISIBLE_DEVICES=-1`. Sans les deux derniers, Ollama 0.40 reprend la carte par Vulkan : une première passe ainsi faussée a été écartée.
+  - passe GPU sur l'Ollama du poste ; passe processeur seul sur un second serveur Ollama (port 11435) avec `CUDA_VISIBLE_DEVICES=-1`, `OLLAMA_VULKAN=false` et `GGML_VK_VISIBLE_DEVICES=-1`. Sans les deux derniers, Ollama 0.40.21 reprend la carte par Vulkan (son journal annonçait alors « inference compute … library=Vulkan … NVIDIA GeForce RTX 3050 », contre « inference compute id=cpu library=cpu » et `size_vram` 0 avec eux) : une première passe ainsi faussée a été écartée.
 - **Note de juge** : `judge --campaign pilot-20261017 --judge <id>`, puis `calibrate --min-agreement 0.95 --max-qwen-bias 0.05`. Étiquettes : 100, dont 88 vraies et 12 fausses, moitié Qwen.
 
 ## Résultats techniques
@@ -66,7 +66,7 @@ Latences en millisecondes, p50 / p95. Mémoire en Mio.
 
 ## Ce qui n'a pas été mesuré
 
-- **d1-2B et pplx-decider-flash (4 B)** : sur Ollama, leurs seuls tags sont au format MLX, réservé aux Mac (« this model requires MLX support »). Ils se serviraient par `llama-server` b13097 depuis les GGUF publiés sur Hugging Face, mais `judge` exige un Ollama pour un juge local (version lue par `/api/version`, contrôle de `/api/ps`).
+- **d1-2B et pplx-decider-flash (4 B)** : Ollama 0.40.21 sous Windows refuse de les tirer (« this model requires MLX support, but the MLX runtime is not available »). Ils se serviraient par `llama-server` b13097 depuis les GGUF publiés sur Hugging Face, mais `judge` exige un Ollama pour un juge local (version lue par `/api/version`, contrôle de `/api/ps`).
 - **d1-3B (`d1:3b-q8_0`) et kev 4 B (`kev:4b-q4_K_M`)**, retenus pour les remplacer : téléchargements interrompus à plusieurs reprises par le réseau du poste le jour de l'essai.
 - **ArseneLupin v1.1** (seul modèle avec une mesure publiée en français) : absent de la bibliothèque d'Ollama, servi par son propre serveur.
 - **laya** : la page d'Ollama dit le tag `322m-multilingual` « anglais seulement » dans ses notes. Les résultats ci-dessus ne permettent pas de trancher.
@@ -74,5 +74,5 @@ Latences en millisecondes, p50 / p95. Mémoire en Mio.
 
 ## Fichiers
 
-- `gpu-*.json`, `cpu-*.json` : résumés par modèle (aucun contenu de réponse).
+- `gpu-*.json`, `cpu-*.json` : résumés par modèle (aucun contenu de réponse). Le champ `ram_mib.runner_peak_working_set` n'est pas fiable (il retombe sur tous les processus `ollama.exe` quand aucun nouveau n'apparaît, et le pic d'un processus qui projette son fichier compte mal) ; il n'est pas utilisé ci-dessus.
 - `essai_decision.py`, `essai_tour.ps1` : script de mesure et lanceur détaché. Ils écrivent sous `data/quality_bench/decision-20261215/`.

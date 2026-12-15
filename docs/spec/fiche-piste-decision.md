@@ -105,8 +105,8 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 - **Story 2, essai sur la tour :** détail dans [`docs/mesures/decision-20261215/`](../mesures/decision-20261215/README.md).
   - Trois modèles essayés, tous servis par la bibliothèque d'Ollama : laya multilingue (322 M), d1-omni (600 M) et kev (0,8 B).
   - **Ils tiennent dans le cadre bureautique.** 0,7 à 2,6 Gio sur la carte, p50 de 17 à 97 ms. Sur processeur seul, p50 sous 0,7 s et RAM sous 2,8 Gio. Le contrat est tenu sur toutes les requêtes.
-  - **Comme juges en français, ils échouent.** Accord de 62 à 79 % sur les 100 étiquettes du pilote, sous les 88 % d'un juge qui dirait toujours « vrai », pour un seuil de 95 %. AUC de 0,41 à 0,61, proche du hasard. Aucun n'est admissible.
-  - **Non essayés :** d1-2B et pplx-decider-flash (tags Ollama réservés aux Mac), d1-3B et kev 4 B (téléchargements interrompus), ArseneLupin (absent d'Ollama).
+  - **Comme juges en français, ils échouent.** Accord de 62 à 79 % sur les 100 étiquettes du pilote, sous les 88 % d'un juge qui dirait toujours « vrai », pour un seuil de 95 %. AUC de 0,41 à 0,61, à peine mieux que le hasard (intervalles qui contiennent 0,5). Aucun des trois n'est admissible.
+  - **Non essayés :** d1-2B et pplx-decider-flash (refusés par Ollama sous Windows, faute de MLX), d1-3B et kev 4 B (téléchargements interrompus), ArseneLupin (absent d'Ollama).
 - **Pour la suite, à décider par Anaël.** Recommandation : garder les juges cloud (`opus`, repli `mimo`) pour la campagne. Les stories 3 à 5 ne peuvent pas s'appuyer sur un modèle de décision de moins de 1 B comme juge. Elles restent possibles pour la question 2 de la fiche (décisions bureautiques, aiguillage), à condition d'essayer d'abord un modèle de 3 à 5 B.
 
 ## Décisions d'Anaël (2026-12-15)
