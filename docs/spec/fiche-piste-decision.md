@@ -110,7 +110,7 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 - **Essai des 2 à 5 B (story F, `llama-server` b13097) :** détail dans [`docs/mesures/decision-2-5b-20261215/`](../mesures/decision-2-5b-20261215/README.md).
   - d1-2B, d1-3B et Kev-4B, en Q4_K_M et en Q8_0. Sur GPU : 1,2 à 5,1 Gio sur la carte et p50 de 40 à 262 ms à 4 questions. Le contrat est tenu.
   - **Toujours aucun juge admissible.** Accord de 85 à 89 % (d1-3B, Kev-4B), et 92 % au plus même avec un seuil choisi après coup. Le biais Qwen de d1-3B dépasse aussi la limite (−6 et −8 pts). L'AUC monte à 0,76 à 0,84 : il y a un vrai signal, mais au seuil de 0,5 ces modèles disent presque toujours « vrai ». Q8 n'apporte rien par rapport à Q4.
-  - **d1-2B non noté** : son architecture exige toute l'entrée dans un seul lot, que `llama-server` limite par défaut à 512 tokens. Décision à prendre : ajouter `-b/-ub` à la story F, ou écarter d1-2B (recommandé).
+  - **d1-2B non noté** : son architecture exige toute l'entrée dans un seul lot, que `llama-server` limite par défaut à 512 tokens. Écarté par Anaël le 2026-12-15 (option C) ; `-b/-ub` ne sont pas ajoutés à la story F.
 - **Pour la suite, à décider par Anaël.** Recommandation : garder les juges cloud (`opus`, repli `mimo`) pour la campagne. Les stories 3 à 5 ne peuvent pas s'appuyer sur un modèle de décision de moins de 1 B comme juge. Elles restent possibles pour la question 2 de la fiche (décisions bureautiques, aiguillage), à condition d'essayer d'abord un modèle de 3 à 5 B.
 
 ## Décisions d'Anaël (2026-12-15)
