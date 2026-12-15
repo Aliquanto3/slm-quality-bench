@@ -4,8 +4,9 @@
 - Réponse jugée = contenu verbatim du dernier message ``assistant`` de ``output``, sans
   extraction ni nettoyage (``grading/answer.py`` n'est pas importable depuis ``judge/``).
 - Juges LLM (Haiku, MiMo) : une requête par critère, verdict JSON ``{"verdict": booléen}``.
-- Contrat ``/v1/systemone`` (Winnow, Decider) : une requête par réponse, un critère par
-  question ``noul``.
+- Contrat ``/v1/systemone`` (Winnow, Decider) : une requête par réponse ; ``state`` = système,
+  ligne vide, consigne et réponse ; un critère par question ``noul`` indexée par son id, avec
+  ses ``instructions`` et les deux ``criteria`` constants ci-dessous.
 
 Les gabarits sont des ``string.Template`` : seul le gabarit est analysé, jamais le texte
 substitué (un ``$`` ou une accolade dans une réponse ne change rien).
@@ -44,6 +45,10 @@ SYSTEMONE_SYSTEM = (
     "Tu évalues la réponse d'un modèle à une consigne de rédaction en français. Chaque "
     "question porte sur la réponse telle qu'elle est écrite."
 )
+SYSTEMONE_CRITERIA = {
+    "true": "La réponse satisfait ce critère.",
+    "false": "La réponse ne satisfait pas ce critère.",
+}
 SYSTEMONE_USER = Template("## Consigne\n\n$instruction\n\n## Réponse à évaluer\n\n$answer")
 
 
@@ -68,13 +73,20 @@ def systemone_user(instruction: str, answer: str) -> str:
     return SYSTEMONE_USER.substitute(instruction=instruction, answer=answer)
 
 
+def systemone_state(instruction: str, answer: str) -> str:
+    """Champ ``state`` : message système, ligne vide, puis consigne et réponse à évaluer."""
+    return f"{SYSTEMONE_SYSTEM}\n\n{systemone_user(instruction, answer)}"
+
+
 def prompt_template_hash(kind: str) -> str:
     """Empreinte des gabarits qu'emploie un juge de ce ``kind`` (consignée dans le manifeste)."""
     if kind == "systemone":
         templates: dict[str, Any] = {
+            "state": "system, blank line, user",
             "system": SYSTEMONE_SYSTEM,
             "user": SYSTEMONE_USER.template,
             "question_type": "noul",
+            "criteria": SYSTEMONE_CRITERIA,
             "instruction": "role : content, joined by blank lines",
         }
     else:
