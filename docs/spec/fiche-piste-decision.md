@@ -123,6 +123,7 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 5. **Juge de campagne (après l'essai des 2 à 5 B) :** `opus`, avec `mimo` en repli : ce sont les seuls juges qui passent la calibration (100 % et 97 % d'accord). Aucun modèle de décision local n'est retenu comme juge.
 6. **Stories 3 à 5 :** gardées, recentrées sur la question 2 de la fiche (quand appeler un modèle de décision local plutôt qu'un SLM), et non plus sur le juge. Leur découpage se fait dans une session à part.
 7. **Gemini Decision 2 (2026-12-16) :** essayé comme juge (story G, juge `gemini-decision`, offre payante seulement : l'offre gratuite sert à améliorer les produits de Google) et ajouté aux stories 3 à 5 comme référence de pointe en ligne face aux modèles de décision locaux et aux SLM, en tenant compte de son nom de modèle non daté (préversion).
+8. **Gemini Decision 2 après calibration (2026-12-16) :** option A. La règle stricte est gardée (biais Qwen de +6 pts pour un maximum de 5) : `opus` reste le juge de campagne, avec `mimo` en repli, et Gemini Decision 2 sert seulement de référence de pointe dans les stories 3 à 5.
 
 ## Décisions posées (historique)
 
