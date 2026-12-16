@@ -14,6 +14,9 @@ YAML ``slm_quality_bench/campaigns/<c>.yaml`` ::
       - {id: kev-4b-q4, engine: systemone, backend: llamacpp, gguf: "C:\\…\\kev.gguf",
          weights_sha256: …, binary: "C:\\…\\llama-server.exe", build: b13097, ngl: 99,
          ctx: 8192, devices: [gpu, cpu]}
+      - {id: kev-probs, engine: slm_probs, backend: ollama, tag: "granite4:350m"}   # story 3b
+      - {id: kev-probs-ll, engine: slm_probs, backend: llamacpp, tag: "llamacpp/<nom>:<quant>",
+         gguf: …, weights_sha256: …, binary: …, build: b13097}
       - {id: gemini-dec, engine: systemone, backend: gemini, model: gemini-decision-2,
          api_key_env: GEMINI_API_KEY, prices: {input_per_mtok: 0.1, output_per_mtok: 0.4},
          max_cost_usd: 5}
@@ -21,6 +24,12 @@ YAML ``slm_quality_bench/campaigns/<c>.yaml`` ::
 Dossier ``$QUALITY_BENCH_DATA/decision-campaigns/<c>/`` : ``manifest.json``,
 ``decisions.jsonl``, ``memory.jsonl``, ``decide.lock``, ``STOP``, ``log-decide.log`` et les
 journaux des serveurs lancés.
+
+Un modèle ``slm_probs`` (probabilités d'options, ``decision/slm_probs.py``) n'est jamais
+``gemini`` ; son ``tag`` est une clé du registre ``models.yaml`` (tag Ollama, ou
+``llamacpp/<nom>:<quantification>``, obligatoire pour llama.cpp), sinon refus (code 2). Le
+``blocking`` du manifeste garde ``id``, ``engine``, ``backend`` et ``tag`` de chaque modèle, et
+``slm_prompt_hash`` dès qu'un modèle est ``slm_probs``.
 
 Plan : par modèle et par appareil, une ligne ``all`` par item ; une ligne ``single:<q>`` par
 question des items ``base`` du ``test``. Un modèle ``gemini`` ne reçoit que les items
@@ -43,11 +52,13 @@ from ..common.canonical import sha256_bytes, sha256_hex
 from ..common.config import ConfigError, _resolve_gpu_check, read_yaml
 from ..common.gpu import GpuCheckSettings
 from ..common.jsonl import iter_jsonl
+from ..common.registry import load_models
 from .items import DecisionItemError, validate_item
 from .schema import BACKENDS, MANIFEST_SCHEMA_ID
+from .slm_probs import prompt_hash
 
 KIND = "decision"
-ENGINES = ("systemone",)  # slm_probs : story 3b
+ENGINES = ("systemone", "slm_probs")
 LOCAL_DEVICES = ("gpu", "cpu")
 CLOUD_DEVICE = "cloud"
 DECISION_DIRS = ("common", "ollama", "llamacpp", "stats", "decision")
@@ -60,7 +71,7 @@ _BACKEND_KEYS = {
     "ollama": ({"tag"}, set()),
     "llamacpp": (
         {"gguf", "weights_sha256", "binary", "build"},
-        {"ngl", "ctx", "wait_s"},
+        {"ngl", "ctx", "wait_s", "tag"},
     ),
     "gemini": (
         {"model", "api_key_env", "prices", "max_cost_usd"},
@@ -208,11 +219,15 @@ def _model(raw: Any, index: int) -> DecisionModel:
         raise ConfigError(f"{where}.id : suffixe réservé au rejeu")
     engine = raw.get("engine")
     if engine not in ENGINES:
-        raise ConfigError(f"{where}.engine : {' ou '.join(ENGINES)} attendu (slm_probs : 3b)")
+        raise ConfigError(f"{where}.engine : {' ou '.join(ENGINES)} attendu")
     backend = raw.get("backend")
     if backend not in BACKENDS:
         raise ConfigError(f"{where}.backend : {', '.join(BACKENDS)} attendu")
+    if engine == "slm_probs" and backend == "gemini":
+        raise ConfigError(f"{where}.engine : slm_probs ne sert que des modèles locaux")
     required, optional = _BACKEND_KEYS[backend]
+    if engine == "slm_probs":
+        required = required | {"tag"}
     unknown = set(raw) - _COMMON_KEYS - required - optional
     if unknown:
         raise ConfigError(f"{where} : clés inconnues {sorted(unknown)}")
@@ -268,7 +283,27 @@ def _model(raw: Any, index: int) -> DecisionModel:
             _number(options["ctx"], f"{where}.ctx", minimum=256, integer=True)
             options.setdefault("wait_s", 600)
             _number(options["wait_s"], f"{where}.wait_s", minimum=1)
+            if "tag" in options:
+                _text(options["tag"], f"{where}.tag")
     return DecisionModel(model_id, engine, backend, devices, options)
+
+
+def _check_registry(models: Sequence[DecisionModel]) -> None:
+    """Un modèle ``slm_probs`` est au registre ``models.yaml`` (AD-18) : son ``tag`` (tag Ollama,
+    ou ``llamacpp/<nom>:<quantification>``) en est une clé, sinon refus (code 2). Le registre ne
+    porte pas de ``digest`` : celui d'Ollama est lu au lancement et comparé à la reprise
+    (manifeste)."""
+    wanted = [model for model in models if model.engine == "slm_probs"]
+    if not wanted:
+        return
+    registry = load_models()
+    for model in wanted:
+        tag = model.options["tag"]
+        if tag not in registry:
+            raise ConfigError(
+                f"modèle {model.id} : {tag!r} absent du registre models.yaml (AD-18) ; "
+                "l'ajouter par l'admission avant la campagne"
+            )
 
 
 def load_decision_campaign(campaign: str) -> DecisionCampaign:
@@ -288,6 +323,7 @@ def load_decision_campaign(campaign: str) -> DecisionCampaign:
     if not isinstance(raw_models, list) or not raw_models:
         raise ConfigError("models : liste non vide attendue")
     models = tuple(_model(raw, index) for index, raw in enumerate(raw_models))
+    _check_registry(models)
     ids = [model.id for model in models]
     if len(set(ids)) != len(ids):
         raise ConfigError(f"models : identifiants en double {ids}")
@@ -471,16 +507,19 @@ def build_manifest(
         entry = model.blocking()
         entry.update(resolved.get(model.id, {}))
         models.append(entry)
+    blocking: dict[str, Any] = {
+        "set": set_info(campaign.set_id, items),
+        "seed": campaign.seed,
+        "replay_count": campaign.replay_count,
+        "models": models,
+        "harness_hash": decision_harness_hash(),
+        "cloud_filter": cloud_filter(campaign, items),
+    }
+    if any(model.engine == "slm_probs" for model in campaign.models):
+        blocking["slm_prompt_hash"] = prompt_hash()  # absent des campagnes sans slm_probs
     return {
         "schema": MANIFEST_SCHEMA_ID,
         "campaign": campaign.id,
-        "blocking": {
-            "set": set_info(campaign.set_id, items),
-            "seed": campaign.seed,
-            "replay_count": campaign.replay_count,
-            "models": models,
-            "harness_hash": decision_harness_hash(),
-            "cloud_filter": cloud_filter(campaign, items),
-        },
+        "blocking": blocking,
         "informative": dict(informative),
     }

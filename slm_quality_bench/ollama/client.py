@@ -2,6 +2,7 @@
 
 - Transport ``httpx2`` synchrone, ``POST /api/chat`` en streaming ; jamais ``/v1`` (sauf
   ``POST /v1/systemone`` de la piste décision, AD-20) ni la bibliothèque ``ollama``. URL de base limitée à ``localhost`` ou ``127.0.0.1``, sans proxy.
+- ``option_logprobs`` (story 3b) : ``POST /api/chat`` sans flux, un jeton, ``logprobs``.
 - Chaque requête de chat fixe ``options.seed``, ``options.temperature = 0``,
   ``options.num_ctx``, ``options.num_predict`` et ``format`` (schéma, ``"json"`` ou ``null``
   explicite). ``think`` et ``tools`` ne partent que si la capacité est déclarée.
@@ -25,6 +26,7 @@ from urllib.parse import urlsplit
 import httpx2
 
 from ..common.backend import (
+    BackendCapabilityError,
     BackendContextExceededError,
     BackendError,
     BackendGoneError,
@@ -32,6 +34,7 @@ from ..common.backend import (
     BackendUnavailableError,
     BackendVersionChangedError,
     ChatResult,
+    read_top_logprobs,
 )
 from ..common.preflight import find_tag, resolve_model
 
@@ -56,6 +59,8 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 VERSION_TIMEOUT_S = 10.0
 SYSTEMONE_PATH = "/v1/systemone"  # décision (AD-20) : seule route /v1 du client
 DEFAULT_WAIT_S = 600.0  # ollama_wait_s par défaut (AD-8, common/config.py)
+OPTION_NUM_CTX = 8192  # palier de contexte des probabilités d'options (story 3b)
+OPTION_TOP_LOGPROBS = 20  # maximum d'Ollama ; 20 options au plus par question (contrat § 2)
 
 
 class OllamaError(BackendError):
@@ -304,6 +309,54 @@ class OllamaClient:
         if not isinstance(payload, dict):
             raise OllamaRequestError(f"{SYSTEMONE_PATH} : objet JSON attendu")
         return payload
+
+    # -- Probabilités d'options (story 3b) ---------------------------------------------------
+
+    @staticmethod
+    def build_option_body(
+        model: str,
+        messages: Sequence[Mapping[str, Any]],
+        top_logprobs: int = OPTION_TOP_LOGPROBS,
+        num_ctx: int = OPTION_NUM_CTX,
+    ) -> dict[str, Any]:
+        """Corps de ``POST /api/chat`` d'un seul jeton : sans flux, ``think: false``,
+        ``logprobs``, ``temperature: 0``, contexte du palier de 8 192."""
+        if not isinstance(top_logprobs, int) or isinstance(top_logprobs, bool):
+            raise ValueError(f"top_logprobs : entier attendu, reçu {top_logprobs!r}")
+        if not 1 <= top_logprobs <= OPTION_TOP_LOGPROBS:
+            raise ValueError(f"top_logprobs : de 1 à {OPTION_TOP_LOGPROBS} attendu")
+        return {
+            "model": model,
+            "messages": [dict(message) for message in messages],
+            "stream": False,
+            "think": False,
+            "logprobs": True,
+            "top_logprobs": top_logprobs,
+            "options": {"temperature": 0, "num_ctx": num_ctx, "num_predict": 1},
+        }
+
+    def option_logprobs(
+        self,
+        model: str,
+        messages: Sequence[Mapping[str, Any]],
+        top_logprobs: int = OPTION_TOP_LOGPROBS,
+        *,
+        num_ctx: int = OPTION_NUM_CTX,
+    ) -> list[tuple[str, float]]:
+        """``top_logprobs`` du **premier** jeton produit, ``[(jeton, logprob), …]`` dans l'ordre
+        du service. Une réponse sans ``logprobs`` lève ``BackendCapabilityError`` (le modèle ou
+        cette version d'Ollama ne les rend pas : erreur du banc, pas un échec du modèle). Panne
+        et refus : ``OllamaUnavailableError`` et ``OllamaRequestError`` comme ``chat``."""
+        body = self.build_option_body(model, messages, top_logprobs, num_ctx)
+        payload = self._request_json("POST", "/api/chat", body)
+        logprobs = payload.get("logprobs")
+        first = logprobs[0] if isinstance(logprobs, list) and logprobs else None
+        if not isinstance(first, dict):
+            raise BackendCapabilityError(
+                "/api/chat : aucun champ logprobs dans la réponse (Ollama ou modèle sans "
+                "logprobs ; sonde : decide --probe)"
+            )
+        return read_top_logprobs(first.get("top_logprobs"), "/api/chat")
 
     # -- Chat --------------------------------------------------------------------------------
 

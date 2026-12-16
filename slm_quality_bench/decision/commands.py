@@ -19,6 +19,12 @@ Passe locale : ``MemorySampler`` (référence avant le lancement, une ligne
 tout serveur lancé est arrêté dans un ``finally``. Une requête de chauffe, non comptée, ouvre la
 passe (statut 501 : arrêt en code 2, aucune ligne).
 
+Moteur ``slm_probs`` (story 3b, ``decision/slm_probs.py``) : mêmes serveurs, même passe processeur ;
+un appel d'un jeton par question (``option_logprobs`` des deux clients), ``wall_s`` = somme des
+appels. Une réponse sans ``logprobs`` (``BackendCapabilityError``) arrête la commande en code 2,
+à la chauffe ou en cours de passe, sans ligne ``ok``. ``decide --probe --model <id>`` sonde un
+modèle ``slm_probs`` sans rien écrire dans la campagne (``probe``).
+
 Passe Gemini (``decision/hosted.py``) : items ``cloud_ok`` seulement, plafond ``max_cost_usd``
 cumulé sur les lignes du modèle et de ses rejeux (``cost_usd``), ni chauffe ni mesure mémoire.
 
@@ -30,7 +36,8 @@ modèle sans ligne pour l'item en cours ; la campagne passe au modèle suivant.
 
 Codes de sortie : 0 (complet, ou arrêt propre) ; 1 (un modèle arrêté, verrou occupé, manifeste
 différent, Ollama introuvable) ; 2 (configuration invalide, clé d'API absente, sha256 du GGUF
-différent, statut 501 : modèle sans ``decision.type``).
+différent, statut 501 : modèle sans ``decision.type``, ``logprobs`` non rendus par un modèle
+``slm_probs``, sonde sur un modèle ``systemone``).
 
 Journal ``decision-campaigns/<c>/log-decide.log`` : identifiants, statuts, comptes et coûts,
 jamais de texte d'item ni de réponse.
@@ -52,6 +59,7 @@ from typing import Any, Protocol
 
 from ..common import gpu, memory, paths
 from ..common.backend import (
+    BackendCapabilityError,
     BackendContextExceededError,
     BackendError,
     BackendRequestError,
@@ -70,6 +78,7 @@ from ..llamacpp import client as llamacpp_client
 from ..llamacpp.judge_server import JudgeLlamaServer
 from ..ollama.client import OllamaClient, OllamaError
 from . import campaign as dc
+from . import slm_probs
 from .hosted import CostCapReachedError, GeminiDecider, HostedError
 from .schema import validate_decision, validate_manifest
 from .systemone import (
@@ -175,6 +184,10 @@ class ModelStoppedError(DecideError):
 class Engine(Protocol):
     def systemone(self, body: Mapping[str, Any]) -> dict[str, Any]: ...
 
+    def option_logprobs(
+        self, model: str, messages: Sequence[Mapping[str, Any]], top_logprobs: int = ...
+    ) -> list[tuple[str, float]]: ...
+
 
 # --- Lancement ------------------------------------------------------------------------------
 
@@ -200,12 +213,16 @@ def ollama_client(campaign: dc.DecisionCampaign, url: str | None = None) -> Olla
 
 
 def resolve_models(
-    campaign: dc.DecisionCampaign, client: OllamaClient | None
+    campaign: dc.DecisionCampaign,
+    client: OllamaClient | None,
+    models: Sequence[dc.DecisionModel] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Ce qui entre au manifeste en plus du YAML : version et ``digest`` d'Ollama, version
-    attendue de ``llama-server``. ``DecideError`` si Ollama est injoignable ou le modèle absent."""
+    attendue de ``llama-server``. ``DecideError`` si Ollama est injoignable ou le modèle absent.
+    ``models`` restreint la lecture à ces modèles (sonde ``--probe``)."""
     resolved: dict[str, dict[str, Any]] = {}
-    ollama_models = [m for m in campaign.models if m.backend == "ollama"]
+    chosen = campaign.models if models is None else tuple(models)
+    ollama_models = [m for m in chosen if m.backend == "ollama"]
     if ollama_models and client is not None:
         try:
             version = f"ollama-{client.version()}"
@@ -220,7 +237,7 @@ def resolve_models(
             if not isinstance(digest, str) or not digest:
                 raise DecideError(f"modèle {model.id} : {model.options['tag']} absent d'Ollama")
             resolved[model.id] = {"digest": digest, "server_version": version}
-    for model in campaign.models:
+    for model in chosen:
         if model.backend == "llamacpp":
             resolved[model.id] = {"server_version": f"llamacpp-{model.options['build']}"}
     return resolved
@@ -470,7 +487,7 @@ def local_line(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) ->
 
 
 def _raise_for_launch(exc: BackendRequestError, model: dc.DecisionModel) -> None:
-    if exc.status_code == 501:
+    if exc.status_code == 501 and model.engine == "systemone":
         raise DecideConfigError(f"modèle {model.id} : {METADATA_HINT}") from None
     if exc.status_code in LAUNCH_STATUSES:
         raise ModelStoppedError(
@@ -479,12 +496,51 @@ def _raise_for_launch(exc: BackendRequestError, model: dc.DecisionModel) -> None
         ) from None
 
 
-def warm_up(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) -> None:
-    """Requête de chauffe non comptée (réponse jetée) : 501 → code 2, panne → arrêt du modèle."""
-    question_ids = tuple(sorted(line.item["questions"], key=lambda q: int(q[1:])))
-    body = build_body(line.item, question_ids, model=_request_name(model), dialect=DIALECT_TYPESAFE)
+def slm_line(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) -> dict[str, Any]:
+    """Champs variables d'une ligne ``slm_probs`` : un appel d'un jeton par question ; ``wall_s``
+    est la somme des appels. Sans ``logprobs`` dans la réponse (``BackendCapabilityError``) : code
+    2, aucune ligne (erreur du banc ou du service, jamais un échec du modèle)."""
+    elapsed = 0.0
+
+    def call(messages: list[dict[str, str]]) -> list[tuple[str, float]]:
+        nonlocal elapsed
+        started = CLOCK()
+        try:
+            return engine.option_logprobs(_request_name(model), messages)
+        finally:
+            elapsed += CLOCK() - started
+
+    answers: dict[str, Any] = {}
     try:
-        engine.systemone(body)
+        for qid in line.question_ids:
+            answers[qid] = slm_probs.answer_question(call, line.item, qid)
+    except BackendCapabilityError as exc:
+        raise DecideConfigError(f"modèle {model.id} : {exc}") from None
+    except BackendContextExceededError as exc:
+        return {"status": "context_exceeded", "wall_s": elapsed, "error": str(exc)}
+    except BackendRequestError as exc:
+        _raise_for_launch(exc, model)
+        return {"status": "error", "wall_s": elapsed, "error": str(exc)}
+    except BackendError as exc:
+        raise ModelStoppedError(f"modèle {model.id} : serveur injoignable ({exc})") from None
+    return {"answers": answers, "wall_s": elapsed, "tokens": {"input": None}}
+
+
+def warm_up(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) -> None:
+    """Requête de chauffe non comptée (réponse jetée) : 501 → code 2, panne → arrêt du modèle.
+    Un modèle ``slm_probs`` sans ``logprobs`` s'arrête ici en code 2 (aucune ligne)."""
+    try:
+        if model.engine == "slm_probs":
+            qid = line.question_ids[0]
+            engine.option_logprobs(_request_name(model), slm_probs.build_messages(line.item, qid))
+        else:
+            question_ids = tuple(sorted(line.item["questions"], key=lambda q: int(q[1:])))
+            body = build_body(
+                line.item, question_ids, model=_request_name(model), dialect=DIALECT_TYPESAFE
+            )
+            engine.systemone(body)
+    except BackendCapabilityError as exc:
+        raise DecideConfigError(f"modèle {model.id} : {exc}") from None
     except BackendRequestError as exc:
         _raise_for_launch(exc, model)
         logger.warning("Chauffe de %s refusée (%s) : sans effet sur les lignes", model.id, exc)
@@ -593,7 +649,8 @@ class Runner:
             with local_engine(self.campaign, p.model, p.device, ctx) as (engine, version):
                 sampler.start()
                 warm_up(engine, pending[0], p.model)
-                return self.run_lines(p, pending, lambda line: local_line(engine, line, p.model))
+                produce = slm_line if p.model.engine == "slm_probs" else local_line
+                return self.run_lines(p, pending, lambda line: produce(engine, line, p.model))
         except BackendError as exc:
             raise ModelStoppedError(f"modèle {p.model.id} ({p.device}) : {exc}") from None
         finally:
@@ -765,12 +822,68 @@ def decide(campaign_id: str, model_id: str | None = None) -> int:
     return 0
 
 
+def probe(campaign_id: str, model_id: str | None) -> int:
+    """Sonde ``decide --probe --model <id>`` : un modèle ``slm_probs`` rend-il ses ``logprobs`` ?
+    Item inventé fixe (``slm_probs.PROBE_ITEM``), premier appareil du modèle, deux appels (le
+    premier charge le modèle, le second est chronométré). Rien n'est écrit dans la campagne
+    (ni manifeste ni ligne) ; ``machine.lock`` est pris. Codes : 0 (rendus), 2 (non rendus ou
+    configuration invalide), 1 (serveur injoignable). Le rapport va sur la sortie standard."""
+    if not model_id:
+        raise DecideConfigError("--probe exige --model <id>")
+    campaign = dc.load_decision_campaign(campaign_id)
+    model = campaign.model(model_id)
+    if model.engine != "slm_probs":
+        raise DecideConfigError(f"modèle {model.id} : la sonde ne vaut que pour engine slm_probs")
+    device = model.devices[0]
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(FileLock(paths.machine_lock_path()))
+        client = ollama_client(campaign) if model.backend == "ollama" else None
+        if client is not None:
+            stack.callback(client.close)
+        resolved = resolve_models(campaign, client, [model])
+        if device == "gpu":
+            check_gpu(campaign, client)
+        if model.backend == "llamacpp":
+            check_weights(model)
+        ctx: dict[str, Any] = {"ollama": client, "resolved": resolved, "weights_checked": set()}
+        messages = slm_probs.build_messages(slm_probs.PROBE_ITEM, "q1")
+        question = slm_probs.PROBE_ITEM["questions"]["q1"]
+        head = f"Sonde slm_probs : modèle {model.id} ({model.backend}, {device})"
+        with local_engine(campaign, model, device, ctx) as (engine, version):
+            try:
+                engine.option_logprobs(_request_name(model), messages)  # charge le modèle
+                started = CLOCK()
+                top = engine.option_logprobs(_request_name(model), messages)
+                wall = CLOCK() - started
+            except BackendCapabilityError as exc:
+                print(f"{head}, {version}\n  logprobs : NON rendus ({exc})")
+                return 2
+            except BackendError as exc:
+                raise DecideError(f"modèle {model.id} : sonde en échec ({exc})") from None
+    probabilities, mass = slm_probs.read_probabilities(question, top)
+    print(
+        f"{head}, {version}\n"
+        f"  logprobs : rendus ({len(top)} jetons candidats)\n"
+        f"  label_mass : {mass:.4f}\n"
+        "  probabilités : "
+        + ", ".join(f"{key} {value:.4f}" for key, value in probabilities.items())
+        + f"\n  durée : {wall:.3f} s (second appel, modèle chargé)"
+    )
+    return 0
+
+
 # --- CLI ------------------------------------------------------------------------------------
 
 
 def _configure(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--campaign", required=True, help="campagne de décision (kind: decision)")
     parser.add_argument("--model", default=None, help="un seul modèle de la campagne")
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="sonde d'un modèle slm_probs (--model obligatoire) : logprobs rendus ou non, "
+        "label_mass et durée ; n'écrit rien dans la campagne",
+    )
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -782,6 +895,8 @@ def _run(args: argparse.Namespace) -> int:
         logger.error("Lancement refusé : %s", exc)
         return 2
     try:
+        if args.probe:
+            return probe(args.campaign, args.model)
         return decide(args.campaign, args.model)
     except (ConfigError, DecideConfigError) as exc:
         logger.error("Lancement refusé : %s", exc)
@@ -793,8 +908,9 @@ def _run(args: argparse.Namespace) -> int:
 
 DECIDE = (
     COMMAND,
-    "Décider (moteur systemone : Ollama, llama.cpp, Gemini) sur un jeu de décision, "
-    "reprenable (decision-campaigns/<c>/)",
+    "Décider (moteurs systemone : Ollama, llama.cpp, Gemini ; slm_probs : probabilités "
+    "d'options des SLM) sur un jeu de décision, reprenable (decision-campaigns/<c>/) ; "
+    "--probe : sonde d'un modèle slm_probs",
     _configure,
     _run,
 )

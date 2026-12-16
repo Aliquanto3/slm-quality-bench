@@ -45,3 +45,30 @@ Un audit de 28 articles (arXiv 2609.32160) ne trouve aucun avantage de justesse 
 ## Tests à réaligner
 
 Faux serveurs (`logprobs` facultatif), et tests de `common/backend.py` si une erreur s'y ajoute.
+
+## Réalisation
+
+status: review
+
+Branche `feat/decision-3b`. Code : `common/backend.py` (`BackendCapabilityError`, `read_top_logprobs`), `ollama/client.py` et `llamacpp/client.py` (`option_logprobs`), `decision/slm_probs.py`, `decision/prompts/slm_fr.txt`, `decision/{campaign,commands}.py` (moteur, passes, sonde `--probe`), `pyproject.toml` (le prompt entre dans les données du paquet), `docs/LANCER-DECISION.md`. Tests : `tests/test_decision_slm_probs.py` ; faux serveurs `tests/{ollama,llamacpp,systemone}_fake.py` (`logprobs` facultatif, `/apply-template` et `/completion`) ; `tests/test_decision_engine_command.py` réaligné (3a refusait `slm_probs`).
+
+### Forme llama.cpp relevée
+
+`POST /apply-template {messages, chat_template_kwargs}` rend `{prompt}` ; `POST /completion {prompt, n_predict: 1, n_probs: 20, stream: false}` rend `completion_probabilities: [{id, token, logprob, bytes, top_logprobs: [{id, token, logprob, bytes}]}]` (`post_sampling_probs` faux par défaut). Source : `tools/server/README.md` (section « Response format » de `/completion`, exemple intitulé `probs` à tort) et `tools/server/server-task.cpp` (`res["completion_probabilities"]`, hors flux), fork OVHcloud lu en local (`C:\tools\src\llama-ovh`, `7c8d1e7d9`). Non éprouvée sur un vrai serveur.
+
+### Choix hors fiche
+
+- **Registre** : `models.yaml` ne porte pas de `digest` (AD-18). Le contrôle du registre est donc : `tag` clé du registre (sinon `ConfigError`, code 2) ; le `digest` d'Ollama est lu au lancement et comparé à la reprise, comme pour `systemone`.
+- **`tag` sous llama.cpp** : clé facultative d'un modèle `llamacpp`, obligatoire pour `slm_probs` (clé de registre `llamacpp/<nom>:<quantification>`) ; elle entre au `blocking` (contrat avec 9.1 : `blocking.models[].{id, engine, backend, tag}`). Les modèles llama.cpp `systemone` existants n'ont pas de `tag` (inchangé).
+- **`slm_prompt_hash`** : champ ajouté au `blocking` du manifeste seulement s'il y a un modèle `slm_probs` (les manifestes de 3a restent comparables). Le prompt est aussi couvert par `harness_hash` (`decision/prompts/`).
+- **Lettres** : `choice` et `score` prennent les lettres `A`… par rang (pour `score`, du niveau le plus bas au plus haut) ; la description d'une option, si elle existe, suit le libellé après « — » (le moteur `systemone` la reçoit aussi).
+- **Valeur de retour** : `option_logprobs` rend `[(jeton, logprob), …]` ; le nombre de tokens d'entrée n'est donc pas relevé (`tokens.input: null` sur les lignes `slm_probs`).
+- **Cache** : `cache_prompt: true` sous llama.cpp (le préfixe commun du mode `all` en profite) ; un cache de préfixe peut changer les dernières décimales des probabilités.
+- **Sonde** : `decide --campaign <c> --probe --model <id>` (la campagne porte la définition du modèle) ; deux appels, le second chronométré ; premier appareil du modèle ; `machine.lock` pris, rien d'écrit dans la campagne ; code 2 si `logprobs` non rendus.
+- **Erreur du banc** : `BackendCapabilityError` à la chauffe ou en cours de passe arrête la commande en code 2 (comme le 501 de 3a), sans ligne `ok` ni `error`.
+
+### Reports
+
+- Aucun essai sur un vrai Ollama 0.40.21 ni un vrai `llama-server` : la forme d'Ollama (`logprobs[0].top_logprobs[{token, logprob}]`) est celle de sa documentation, et la sonde la vérifie sur la tour avant la story 6.
+- `/completion` ajoute peut-être un second jeton de début de phrase si le gabarit en porte déjà un : à vérifier à la sonde sous llama.cpp.
+- Le rapport (marque ‡ pour un repli llama.cpp d'un modèle `slm_probs`) relève de 9.x/`report/`, non touché ici.

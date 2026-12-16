@@ -45,7 +45,7 @@ dependencies = { file = ["requirements.txt"] }
 include = ["slm_quality_bench*"]
 
 [tool.setuptools.package-data]
-slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE"]
+slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE", "decision/prompts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

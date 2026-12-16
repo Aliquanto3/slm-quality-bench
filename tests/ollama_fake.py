@@ -1,6 +1,7 @@
 """Ollama simulé sur ``httpx2.MockTransport`` : ``/api/version``, ``/api/tags``, ``/api/show``,
-``/api/ps``, ``/api/generate`` (déchargement), ``/api/chat`` scénarisé et ``/v1/systemone`` de la
-piste décision (forme du contrat validée, 64 questions au plus). Aucun réseau."""
+``/api/ps``, ``/api/generate`` (déchargement), ``/api/chat`` scénarisé, ``/api/chat`` avec
+``logprobs`` (probabilités d'options, story 3b) et ``/v1/systemone`` de la piste décision (forme du
+contrat validée, 64 questions au plus). Aucun réseau."""
 
 from __future__ import annotations
 
@@ -13,7 +14,12 @@ import httpx2
 
 from slm_quality_bench.ollama.client import OllamaClient
 
-from .systemone_fake import MAX_OLLAMA_QUESTIONS, decision_answers, decision_rejection
+from .systemone_fake import (
+    DEFAULT_TOP_LOGPROBS,
+    MAX_OLLAMA_QUESTIONS,
+    decision_answers,
+    decision_rejection,
+)
 
 VERSION = "0.40.2"
 
@@ -100,6 +106,10 @@ class FakeOllama:
     # Réponse de /v1/systemone : dict JSON, httpx2.Response ou OutageError ; défaut :
     # ``decision_answers``.
     systemone_responder: Callable[[dict[str, Any], FakeOllama], Any] | None = None
+    # Requêtes ``/api/chat`` avec ``logprobs`` : ``logprobs`` vrai rend ``top_logprobs`` (défaut
+    # ``DEFAULT_TOP_LOGPROBS``, ou ``option_responder``) ; faux, la réponse n'a pas le champ.
+    logprobs: bool = True
+    option_responder: Callable[[dict[str, Any], FakeOllama], Any] | None = None
 
     # -- Transport ----------------------------------------------------------------------------
 
@@ -190,6 +200,8 @@ class FakeOllama:
 
     def _chat(self, body: Any) -> httpx2.Response:
         self.loaded = (body["model"], body["options"]["num_ctx"])
+        if is_option_request(body):
+            return self._option_chat(body)
         if is_warmup(body):
             final = reply("prêt", prompt=self.warmup_prompt_eval)
             final[-1]["prompt_eval_duration"] = self.warmup_prompt_ns
@@ -198,6 +210,28 @@ class FakeOllama:
         if isinstance(outcome, httpx2.Response):
             return outcome
         return httpx2.Response(200, content=_ndjson(outcome))
+
+    def _option_chat(self, body: Any) -> httpx2.Response:
+        """Réponse sans flux d'un jeton avec ``logprobs`` (forme de ``/api/chat`` d'Ollama)."""
+        if self.option_responder is not None:
+            outcome = self.option_responder(body, self)
+            if isinstance(outcome, httpx2.Response):
+                return outcome
+            top = outcome
+        else:
+            top = DEFAULT_TOP_LOGPROBS
+        payload: dict[str, Any] = {
+            "model": body["model"],
+            "message": {"role": "assistant", "content": "A"},
+            "done": True,
+            "done_reason": "length",
+            "prompt_eval_count": 40,
+            "eval_count": 1,
+        }
+        if self.logprobs:
+            entries = [{"token": token, "logprob": logprob} for token, logprob in top]
+            payload["logprobs"] = [{**entries[0], "top_logprobs": entries}]
+        return httpx2.Response(200, json=payload)
 
     def _systemone(self, body: Any) -> httpx2.Response:
         reason = decision_rejection(body, max_questions=MAX_OLLAMA_QUESTIONS)
@@ -218,12 +252,24 @@ class FakeOllama:
         return [b for p, b in self.requests if p == "/v1/systemone"]
 
     def chats(self) -> list[dict[str, Any]]:
-        """Corps des requêtes ``/api/chat`` hors chauffe."""
-        return [b for p, b in self.requests if p == "/api/chat" and not is_warmup(b)]
+        """Corps des requêtes ``/api/chat`` hors chauffe et hors probabilités d'options."""
+        return [
+            b
+            for p, b in self.requests
+            if p == "/api/chat" and not is_warmup(b) and not is_option_request(b)
+        ]
+
+    def option_bodies(self) -> list[dict[str, Any]]:
+        """Corps des requêtes ``/api/chat`` avec ``logprobs`` (probabilités d'options)."""
+        return [b for p, b in self.requests if p == "/api/chat" and is_option_request(b)]
 
     def warmups(self) -> list[dict[str, Any]]:
         return [b for p, b in self.requests if p == "/api/chat" and is_warmup(b)]
 
 
+def is_option_request(body: dict[str, Any] | None) -> bool:
+    return bool(body) and body.get("logprobs") is True
+
+
 def is_warmup(body: dict[str, Any] | None) -> bool:
-    return bool(body) and body["options"]["num_predict"] == 1
+    return bool(body) and body["options"]["num_predict"] == 1 and not is_option_request(body)
