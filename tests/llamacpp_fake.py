@@ -1,5 +1,6 @@
 """``llama-server`` simulé : transport ``httpx2.MockTransport`` (``/health``, ``/props``,
-``/v1/models``, ``/v1/chat/completions`` en SSE scénarisé) et fabrique de processus factices.
+``/v1/models``, ``/v1/chat/completions`` en SSE scénarisé, ``/v1/systemone`` de la piste décision)
+et fabrique de processus factices.
 Aucun réseau, aucun processus réel, aucun GPU."""
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from typing import Any
 import httpx2
 
 from slm_quality_bench.llamacpp.client import LlamaServerBackend
+
+from .systemone_fake import decision_answers, decision_rejection
 
 BUILD_INFO = "b13097-99cb21352"
 LLAMACPP_CFG: dict[str, Any] = {
@@ -131,6 +134,9 @@ class FakeLlamaServer:
         self.n_ctx_train = 262144
         self.exit_on_launch = False
         self.log_text = ""  # contenu du journal de chaque serveur lancé (fixture écrite à la main)
+        # /v1/systemone : réponses successives (dict, httpx2.Response ou scénario appelable) ;
+        # liste vide : ``decision_answers``.
+        self.systemone: list[Any] = []
         self._served: tuple[str, int] = ("", 0)
         self._health_calls = 0
 
@@ -192,7 +198,20 @@ class FakeLlamaServer:
             return httpx2.Response(
                 200, content=reply, headers={"content-type": "text/event-stream"}
             )
+        if path == "/v1/systemone":
+            reason = decision_rejection(body)
+            if reason is not None:
+                return httpx2.Response(422, json={"error": {"message": reason, "code": 422}})
+            reply = self.systemone.pop(0) if self.systemone else decision_answers(body)
+            if callable(reply):
+                reply = reply(self, request)
+            if isinstance(reply, httpx2.Response):
+                return reply
+            return httpx2.Response(200, json=reply)
         return httpx2.Response(404, json={"error": {"message": "inconnu", "code": 404}})
+
+    def systemone_bodies(self) -> list[dict[str, Any]]:
+        return [body for _, path, body in self.requests if path == "/v1/systemone"]
 
     def die_after(self, reply: bytes) -> Any:
         """Réponse de chat complète, puis mort du serveur (pour l'appel suivant)."""

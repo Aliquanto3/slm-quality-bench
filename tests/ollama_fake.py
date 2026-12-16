@@ -1,5 +1,6 @@
 """Ollama simulé sur ``httpx2.MockTransport`` : ``/api/version``, ``/api/tags``, ``/api/show``,
-``/api/ps``, ``/api/generate`` (déchargement) et ``/api/chat`` scénarisé. Aucun réseau."""
+``/api/ps``, ``/api/generate`` (déchargement), ``/api/chat`` scénarisé et ``/v1/systemone`` de la
+piste décision (forme du contrat validée, 64 questions au plus). Aucun réseau."""
 
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ from typing import Any
 import httpx2
 
 from slm_quality_bench.ollama.client import OllamaClient
+
+from .systemone_fake import MAX_OLLAMA_QUESTIONS, decision_answers, decision_rejection
 
 VERSION = "0.40.2"
 
@@ -94,6 +97,9 @@ class FakeOllama:
     warmup_prompt_eval: int = 1_000
     warmup_prompt_ns: int = 2_000_000_000  # 500 tok/s par défaut
     on_request: Callable[[str, dict[str, Any] | None], None] | None = None
+    # Réponse de /v1/systemone : dict JSON, httpx2.Response ou OutageError ; défaut :
+    # ``decision_answers``.
+    systemone_responder: Callable[[dict[str, Any], FakeOllama], Any] | None = None
 
     # -- Transport ----------------------------------------------------------------------------
 
@@ -116,6 +122,7 @@ class FakeOllama:
             "/api/ps": self._ps,
             "/api/generate": self._generate,
             "/api/chat": self._chat,
+            "/v1/systemone": self._systemone,
         }.get(path)
         if handler is None:
             return httpx2.Response(404, json={"error": "inconnu"})
@@ -192,7 +199,23 @@ class FakeOllama:
             return outcome
         return httpx2.Response(200, content=_ndjson(outcome))
 
+    def _systemone(self, body: Any) -> httpx2.Response:
+        reason = decision_rejection(body, max_questions=MAX_OLLAMA_QUESTIONS)
+        if reason is not None:
+            return httpx2.Response(422, json={"error": reason})
+        outcome = (
+            self.systemone_responder(body, self)
+            if self.systemone_responder is not None
+            else decision_answers(body, model=body["model"])
+        )
+        if isinstance(outcome, httpx2.Response):
+            return outcome
+        return httpx2.Response(200, json=outcome)
+
     # -- Lecture ------------------------------------------------------------------------------
+
+    def systemone_bodies(self) -> list[dict[str, Any]]:
+        return [b for p, b in self.requests if p == "/v1/systemone"]
 
     def chats(self) -> list[dict[str, Any]]:
         """Corps des requêtes ``/api/chat`` hors chauffe."""
