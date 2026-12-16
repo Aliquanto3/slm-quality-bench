@@ -23,13 +23,13 @@ from ...common import paths
 from ...common.locks import FileLock, LockBusyError
 from ...common.logs import setup_logging
 from ..sources import REFUSED, SOURCES
-from . import massive_fr, qe_an  # noqa: F401  (enregistrent leurs sources)
+from . import decisionbench_fr, massive_fr, qe_an  # noqa: F401  (enregistrent leurs sources)
 from .shared import log_path, raw_dir
 
 logger = logging.getLogger(__name__)
 
 # slug → fichiers épinglés ; les conversions de set-v3 n'ont rien à télécharger.
-FILES = {**qe_an.IMPORTERS, **massive_fr.IMPORTERS}
+FILES = {**qe_an.IMPORTERS, **massive_fr.IMPORTERS, **decisionbench_fr.IMPORTERS}
 
 Downloader = Callable[[object, Path], None]
 
@@ -84,7 +84,7 @@ def _configure(parser: argparse.ArgumentParser) -> None:
         "--source",
         action="append",
         metavar="<slug>",
-        help="source de décision à télécharger (qe-an-ministere, massive-fr) ; répétable",
+        help="source de décision à télécharger (qe-an-ministere, massive-fr, decisionbench-fr) ; répétable",
     )
     group.add_argument("--all", action="store_true", help="toutes les sources à télécharger")
 

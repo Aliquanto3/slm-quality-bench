@@ -35,6 +35,7 @@ def test_registry_content():
         "decision-fr",
         "qe-an-ministere",
         "massive-fr",
+        "decisionbench-fr",
         "oneruler-fr-decision",
         "abstention-fr-decision",
         "tools-fr-decision",

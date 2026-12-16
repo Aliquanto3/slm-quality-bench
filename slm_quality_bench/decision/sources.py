@@ -63,8 +63,6 @@ Loader = Callable[[Mapping[str, Any]], LoadedSource]
 
 SOURCES: dict[str, DecisionSource] = {}
 LOADERS: dict[str, Loader] = {}
-# ``decisionbench-fr`` n'y est pas : son importeur est prévu en story 4d (dépôt
-# TristanShz/decision-bench, commit 6e3d94c, MIT).
 REFUSED: dict[str, str] = {}
 
 
