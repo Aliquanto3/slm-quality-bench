@@ -22,6 +22,7 @@ from slm_quality_bench.decision.scoring import (
     ModelInfo,
     decide_or_write_summary,
     make_units,
+    measures,
     score_decisions,
     slice_of,
 )
@@ -584,3 +585,23 @@ def test_decide_or_write_never_mixes_private_and_public(monkeypatch):
 def test_unreadable_manifest_is_an_error_exit(written):
     dc.manifest_path(CAMPAIGN).write_text("{pas du JSON", encoding="utf-8")
     assert run_scores() == 1
+
+
+def test_triage_secondary_question_is_out_of_accuracy_but_in_latency(results):
+    _, summary = results
+    assert summary["excluded_from_accuracy"] == {"email_triage": ["q2"]}
+    it = item(600, split="test")
+    it["decision_type"] = "email_triage"
+    it["questions"] = {"q1": choice_a(), "q2": {"type": "noul", "answer": True}}
+    probs = {"A": 0.9, "B": 0.1}  # q1 juste ; q2 sans réponse : elle compterait en erreur
+    units = make_units(row("dec", "systemone", "gpu", it, probs, wall=0.4), it)
+    assert [(u.qid, u.status, u.credit) for u in units] == [("q1", "ok", 1.0)]
+    assert units[0].wall_share == 0.4  # tout le temps de la ligne, q2 comprise
+    measured = measures(units)
+    assert (measured["n"], measured["accuracy"], measured["n_error"]) == (1, 1.0, 0)
+    # Un autre type garde sa q2.
+    it["decision_type"] = "triage"
+    assert [u.qid for u in make_units(row("dec", "systemone", "gpu", it, probs), it)] == [
+        "q1",
+        "q2",
+    ]

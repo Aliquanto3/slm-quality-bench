@@ -16,6 +16,8 @@ Règles de lecture :
   est publiée à côté. Les lignes ``<id>-replay-start`` et ``-replay-end`` ne servent qu'à l'écart
   de rejeu.
 - Les mesures de tête portent sur le mode ``all`` ; le mode ``single`` ne sert qu'à la latence.
+- ``EXCLUDED_FROM_ACCURACY`` : questions exclues de toute justesse (q2 de ``email_triage``), gardées
+  dans la latence.
 - **Tranches** : ``private`` (cœur privé), ``public`` et ``contaminated`` (source dont le
   registre dit ``contamination: likely``, ou source publique absente du registre). Elles ne sont
   jamais mêlées ; ``contaminated`` n'entre dans aucun chiffre de tête (paires, verdicts,
@@ -70,6 +72,11 @@ NOT_MEASURED = "non mesuré"
 WRITING_TRACK = "think_off"
 DEVICES = ("gpu", "cpu")
 DECIMALS = 6
+# Questions hors de toute mesure de justesse, par type (décision d'Anaël du 2026-12-16, contrat
+# § 5) : la réponse secondaire du tri (« une action de ma part ? ») découle de l'action choisie.
+# Repérage par nom de question et type, jamais par le texte ; la latence garde tout le temps de
+# la ligne ``all``.
+EXCLUDED_FROM_ACCURACY: dict[str, tuple[str, ...]] = {"email_triage": ("q2",)}
 
 
 class ScoringError(RuntimeError):
@@ -145,6 +152,10 @@ def make_units(row: Mapping[str, Any], item: Mapping[str, Any]) -> list[Unit]:
     """Unités d'une ligne de décision ; une réponse manquante dans une ligne ``ok`` est une
     erreur du banc (unité ``error``)."""
     qids = [q for q in _row_questions(row, item) if q in item["questions"]]
+    excluded = EXCLUDED_FROM_ACCURACY.get(item["decision_type"], ())
+    # Le temps de la ligne se répartit sur les questions mesurées : une question exclue de la
+    # justesse reste comptée dans la latence de l'item.
+    qids = [q for q in qids if q not in excluded]
     units = []
     for qid in qids:
         question = item["questions"][qid]
@@ -907,6 +918,7 @@ def summarize(data: Data, compare: Sequence[str]) -> dict[str, Any]:
         "set": data.campaign.set_id,
         "seed": data.campaign.seed,
         "compare_campaigns": list(compare),
+        "excluded_from_accuracy": {k: list(v) for k, v in sorted(EXCLUDED_FROM_ACCURACY.items())},
         "counts": counts_summary(data),
         "pairs": pairs_summary(data),
         "robustness": robustness_summary(data),

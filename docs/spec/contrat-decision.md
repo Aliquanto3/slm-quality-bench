@@ -129,3 +129,5 @@ Le YAML est sous `slm_quality_bench/campaigns/decision-<date>.yaml`, avec `kind:
 ## 5. Résultats
 
 `score-decisions --campaign <c>` écrit `decision_scores.jsonl` et `decision_summary.json`. Ce sont les seuls fichiers lus par `report/`, et ils sont publiables : aucun texte de question ni de réponse n'y figure.
+
+- **Question secondaire du tri exclue de la justesse** (décision d'Anaël du 2026-12-16) : la `q2` des items `email_triage` (« une action de ma part ? ») n'entre dans aucune mesure de justesse (justesse, corrigée, équilibrée, Brier, probabilité, seuils, cascades, verdicts, robustesse), car sa réponse découle de l'action choisie en `q1`. Elle reste dans la latence du mode `all`. Repérage par type et nom de question (`EXCLUDED_FROM_ACCURACY` de `decision/scoring.py`), publié dans `decision_summary.json` (`excluded_from_accuracy`).
