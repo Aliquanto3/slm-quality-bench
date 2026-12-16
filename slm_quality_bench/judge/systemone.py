@@ -21,8 +21,10 @@ en-tête ``x-goog-api-key``, champ ``input`` au lieu de ``state``, ``criteria`` 
 ``true_description`` / ``false_description``, ``usage.total_input_tokens`` /
 ``total_output_tokens``. Clés de question en ``[A-Za-z0-9_-]{1,64}`` : un identifiant de critère
 hors de cette forme fait employer des clés de position (``q0``, ``q1``…) pour toute la requête,
-remises sur les vrais identifiants à la lecture. Statut 400 avec ``error.code`` de sécurité :
-échec de l'unité ; 429 et 5xx : essai à refaire ; 401, 403, 404 : arrêt de lancement.
+remises sur les vrais identifiants à la lecture. Statut 400 de sécurité (``error.code``,
+``error.status`` ou ``details[].reason``) : échec de l'unité ; statut 400 de clé refusée
+(``API_KEY_INVALID``) : arrêt de lancement ; 429 et 5xx : essai à refaire ; 401, 403, 404 :
+arrêt de lancement. Juge hébergé sans compte de tokens d'entrée : coût estimé (``estimate``).
 
 Une requête par ligne de génération (tous ses critères). Tokens et coût de la requête répartis
 sur ses lignes (somme conservée). Juge local : URL ``localhost``/``127.0.0.1`` seulement, sans
@@ -31,6 +33,7 @@ proxy, coût nul.
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections.abc import Callable, Sequence
@@ -56,6 +59,8 @@ GEMINI_SAFETY_CODES = (
     "image_safety",
     "content_blocked",
 )
+# Clé d'API refusée par Google : statut 400 (format d'erreur standard, raison API_KEY_INVALID).
+GEMINI_KEY_REASONS = ("API_KEY_INVALID",)
 MAX_QUESTIONS = 64  # limite d'Ollama : 1 à 64 questions par requête
 THRESHOLD = 0.5
 # Statuts qui ne tiennent pas à l'unité (clé, chemin ou modèle) : arrêt sans ligne (code 1).
@@ -75,9 +80,16 @@ class DecisionMetadataError(JudgeLaunchError):
     """Statut 501 : le GGUF servi par llama-server n'a pas la métadonnée ``{arch}.decision.type``."""
 
 
-def _usage_count(usage: Any, name: str) -> int:
+logger = logging.getLogger(__name__)
+
+
+def _usage_valid(usage: Any, name: str) -> bool:
     value = usage.get(name) if isinstance(usage, dict) else None
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _usage_count(usage: Any, name: str) -> int:
+    return usage[name] if _usage_valid(usage, name) else 0
 
 
 class SystemOneJudge(Judge):
@@ -210,9 +222,17 @@ class SystemOneJudge(Judge):
         if response.status_code in (408, 429) or response.status_code >= 500:
             raise TransientError(f"statut {response.status_code}")
         if response.status_code >= 400:
-            code = self._safety_code(response) if self._gemini else None
-            if code is not None:
-                raise UnitError(f"bloqué par le filtre de sécurité de Google : {code}")
+            if self._gemini:
+                error = _google_error(response)
+                if response.status_code == 400 and _google_key_refused(error):
+                    # Clé invalide ou expirée : Google rend 400, pas 401 ; aucune ligne.
+                    raise JudgeLaunchError(
+                        f"juge {self.config.id} : requête refusée (statut 400) ; "
+                        "clé d'API refusée par Google, vérifier la clé"
+                    )
+                code = _google_safety_code(error)
+                if code is not None:
+                    raise UnitError(f"bloqué par le filtre de sécurité de Google : {code}")
             raise UnitError(f"requête refusée (statut {response.status_code})")
         try:
             payload = response.json()
@@ -229,6 +249,15 @@ class SystemOneJudge(Judge):
         )
         tokens = (_usage_count(usage, names[0]), _usage_count(usage, names[1]))
         cost = request_cost(self.config.prices, *tokens)
+        if not self.config.local and not _usage_valid(usage, names[0]):
+            # Juge hébergé sans compte de tokens : coût estimé, sinon le plafond ne tient plus.
+            cost = self.estimate(items)
+            logger.warning(
+                "juge %s : « usage.%s » absent ou illisible, coût estimé (%.6f $)",
+                self.config.id,
+                names[0],
+                cost,
+            )
         probabilities = self._probabilities(payload, items, self._keys(items), tokens, cost)
         ins = split_int(tokens[0], len(items))
         outs = split_int(tokens[1], len(items))
@@ -243,17 +272,6 @@ class SystemOneJudge(Judge):
             )
             for index, unit in enumerate(items)
         ]
-
-    @staticmethod
-    def _safety_code(response: httpx2.Response) -> str | None:
-        """``error.code`` de sécurité d'une réponse 400 de Google, sinon ``None``."""
-        try:
-            payload = response.json()
-        except ValueError:
-            return None
-        error = payload.get("error") if isinstance(payload, dict) else None
-        code = error.get("code") if isinstance(error, dict) else None
-        return code if code in GEMINI_SAFETY_CODES else None
 
     @staticmethod
     def _probabilities(
@@ -286,3 +304,44 @@ class SystemOneJudge(Judge):
                 raise fail("probabilité « noul » absente ou hors de [0, 1]")
             probabilities.append(float(value))
         return probabilities
+
+
+def _google_error(response: httpx2.Response) -> dict[str, Any]:
+    """Objet ``error`` d'une réponse d'erreur de Google, ``{}`` s'il est absent ou illisible."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return {}
+    error = payload.get("error") if isinstance(payload, dict) else None
+    return error if isinstance(error, dict) else {}
+
+
+def _google_reasons(error: dict[str, Any]) -> list[str]:
+    details = error.get("details")
+    if not isinstance(details, list):
+        return []
+    return [
+        item["reason"]
+        for item in details
+        if isinstance(item, dict) and isinstance(item.get("reason"), str)
+    ]
+
+
+def _google_key_refused(error: dict[str, Any]) -> bool:
+    """Clé d'API refusée : raison ``API_KEY_INVALID`` (format standard de Google) ou, en
+    garde-fou, message qui parle de clé d'API."""
+    if any(reason in GEMINI_KEY_REASONS for reason in _google_reasons(error)):
+        return True
+    message = error.get("message")
+    return isinstance(message, str) and "api key" in message.lower()
+
+
+def _google_safety_code(error: dict[str, Any]) -> str | None:
+    """Code de sécurité d'une erreur 400 de Google, sinon ``None`` : ``error.code`` en chaîne
+    (format de la page Decisions), ou ``error.status`` / ``details[].reason`` (format standard,
+    ``error.code`` numérique), sans tenir compte de la casse."""
+    candidates = [error.get("code"), error.get("status"), *_google_reasons(error)]
+    for value in candidates:
+        if isinstance(value, str) and value.lower() in GEMINI_SAFETY_CODES:
+            return value.lower()
+    return None

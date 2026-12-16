@@ -72,3 +72,17 @@ Erreur de sécurité : statut 400, `{"error": {"code": "safety" | "prohibited_co
 
 `tests/test_judge_config.py`, `tests/test_judge_systemone.py`, faux serveur de
 `tests/` pour le contrat systemone.
+
+## Revue
+
+### Passe 1 (2026-12-16, SHA revu adab688, CI absente : branche non poussée, suite complète par la CI après push)
+
+- Important · high · second avis · corrigé : clé Google invalide ou expirée = statut 400 (`API_KEY_INVALID`), traité en échec d'unité, la campagne entière finissait en lignes `error`. Désormais `JudgeLaunchError` (raison `API_KEY_INVALID`, ou message qui parle de clé d'API) ; sécurité reconnue aussi au format d'erreur standard de Google (`error.status`, `details[].reason`). Tests des deux formats et de la clé refusée.
+- Important · medium · second avis · corrigé : réponse 200 sans `usage` lisible d'un juge hébergé = coût 0, plafond `--max-cost-usd` inopérant. Coût estimé par `estimate()`, avertissement au journal ; test (juge local inchangé, coût nul).
+- Nit · medium · second avis · rejeté : prix de sortie à 0, conforme à la doc Google (`total_output_tokens` toujours 0) ; source et date gardées.
+- Nit · low · second avis · corrigé avec le premier constat : codes de sécurité testés en chaînes seulement.
+- Nit · low · second avis · rejeté : offre payante non vérifiable par le code ; `judges.yaml` et `juge-et-calibration.md` disent « offre payante obligatoire » et pourquoi.
+- Nit · low · second avis · rejeté : 429 de quota journalier, arrêt code 1 après `max_attempts`, reprise par la même commande.
+- Écarts du développeur, acceptés : clés de position pour toute la requête dès qu'un identifiant est invalide (plus simple, sans collision avec un vrai identifiant `qN`) ; `api: gemini` avec `server: llamacpp` refusé (cohérent : hébergé) ; contrat Google simulé par un `MockTransport` (frontière HTTP externe, conforme à REVIEW.md §5).
+- Report : vérifier sur l'API réelle (clé payante) le format exact d'un blocage de sécurité et d'une clé refusée, et que `usage.total_input_tokens` est bien rendu.
+- Complexité : 0 constat.

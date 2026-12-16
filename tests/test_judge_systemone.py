@@ -240,10 +240,44 @@ def test_gemini_cost_of_1000_input_tokens_is_split_over_the_lines():
     assert sorted(v.tokens[0] for v in verdicts) == [250] * 4
 
 
-def test_gemini_ignores_typesafe_usage_names():
+def test_gemini_ignores_typesafe_usage_names_and_estimates_the_cost(caplog):
     judge = _gemini(_gemini_ok({"input_tokens": 1000, "output_tokens": 5}))
-    verdicts = judge.attempt(_units(1))
-    assert verdicts[0].tokens == (0, 0) and verdicts[0].cost_usd == 0
+    judge.config = dataclasses.replace(
+        judge.config, prices={"input_per_mtok": 1_000_000, "output_per_mtok": 0}
+    )
+    judge.config.options["chars_per_token"] = 1.0
+    with caplog.at_level("WARNING"):
+        verdicts = judge.attempt(_units(1))
+    assert verdicts[0].tokens == (0, 0)
+    # Coût estimé (1 $ par caractère) : jamais 0 pour un juge hébergé sans « usage ».
+    state = len(SYSTEMONE_SYSTEM) + 2 + len("## Consigne\n\nÉcris un poème.\n\n")
+    state += len("## Réponse à évaluer\n\nUn vers.")
+    criteria = len("La réponse satisfait ce critère.") + len(
+        "La réponse ne satisfait pas ce critère."
+    )
+    assert verdicts[0].cost_usd == state + len("Question 1 ?") + criteria
+    assert "usage.total_input_tokens" in caplog.text and "coût estimé" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "usage", [None, "x", {"total_input_tokens": -1}, {"total_input_tokens": 1.5}]
+)
+def test_gemini_missing_usage_gives_a_positive_estimated_cost(usage):
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        payload = {"answers": {"c1": {"type": "noul", "noul": 0.9}}}
+        if usage is not None:
+            payload["usage"] = usage
+        return httpx2.Response(200, json=payload)
+
+    verdicts = _gemini(handler).attempt(_units(1))
+    assert verdicts[0].cost_usd > 0
+
+
+def test_local_typesafe_judge_without_usage_stays_free():
+    judge = _judge(
+        lambda request: httpx2.Response(200, json={"answers": {"c1": {"type": "noul", "noul": 1}}})
+    )
+    assert judge.attempt(_units(1))[0].cost_usd == 0
 
 
 def test_gemini_positional_keys_for_ids_outside_the_google_pattern():
@@ -294,6 +328,51 @@ def test_gemini_safety_400_is_a_unit_error_with_the_reason(code):
     with pytest.raises(UnitError) as raised:
         judge.attempt(_units(2))
     assert str(raised.value) == f"bloqué par le filtre de sécurité de Google : {code}"
+
+
+@pytest.mark.parametrize(
+    "error, code",
+    [
+        ({"code": 400, "status": "SAFETY", "message": "m"}, "safety"),
+        (
+            {
+                "code": 400,
+                "status": "INVALID_ARGUMENT",
+                "details": [{"@type": "x", "reason": "PROHIBITED_CONTENT"}],
+            },
+            "prohibited_content",
+        ),
+    ],
+)
+def test_gemini_safety_in_the_standard_google_error_format(error, code):
+    judge = _gemini(lambda request: httpx2.Response(400, json={"error": error}))
+    with pytest.raises(UnitError) as raised:
+        judge.attempt(_units(1))
+    assert str(raised.value) == f"bloqué par le filtre de sécurité de Google : {code}"
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        {
+            "code": 400,
+            "message": "API key not valid. Please pass a valid API key.",
+            "status": "INVALID_ARGUMENT",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                    "reason": "API_KEY_INVALID",
+                    "domain": "googleapis.com",
+                }
+            ],
+        },
+        {"code": 400, "message": "API key expired. Please renew the API key."},
+    ],
+)
+def test_gemini_invalid_key_400_stops_the_launch(error):
+    judge = _gemini(lambda request: httpx2.Response(400, json={"error": error}))
+    with pytest.raises(JudgeLaunchError, match="clé d'API refusée par Google"):
+        judge.attempt(_units(1))
 
 
 def test_gemini_other_400_keeps_the_generic_message():
