@@ -165,3 +165,9 @@ Les fichiers partagés se répartissent ainsi :
 - 2026-12-16 20:10 · run · décision · la variante injection est exclue pour le type phishing (sa phrase est elle-même une consigne à un assistant : un item faux deviendrait défendable en vrai) ; exclusion comptée au manifeste ; correctif fix/decision-injection-phishing · —
 - 2026-12-16 20:10 · 8.3 · dev · correctif de la variante injection lancé (Sonnet, ..\slm-qb-dfix) · —
 - 2026-12-16 20:10 · 8.3 · attente humaine · lancement réel de verifier_mimo.py demandé à Anaël (clé MIMO_API_KEY), commande transmise · —
+- 2026-12-16 20:12 · 9.2 · review · passe 1 Opus : 4 Important corrigés (textes alignés sur la statistique, tranche contaminée à part), champ curve ajouté ; main fusionnée dans la branche · dabe0e8 / ffb9630
+- 2026-12-16 20:12 · 8.3 · dev · correctif injection fini, PR #97 ouverte, second avis lancé · a902862
+- 2026-12-16 20:14 · 8.3 · second-avis · correctif injection : 1 medium (forme de variants_skipped) corrigé, robustesse injection sans phishing notée pour le rapport · b0e2f96
+- 2026-12-16 20:15 · 9.2 · décision · robustesse : phrase de méthode ajoutée (injection mesurée sans l'hameçonnage, non comparable aux deux autres variantes ; nombre de questions par variante déjà dans la table), demande de la session parente · 4aeaa53
+- 2026-12-16 20:25 · 8.3 · fusion · PR #97 correctif injection fusionnée (CI verte sur b0e2f96), MERGED vérifié · b6b935a
+- 2026-12-16 20:26 · 9.2 · fusion · PR #96 rapport de décision fusionnée (CI verte sur 4aeaa53, fusion propre avec b6b935a, fichiers disjoints), MERGED vérifié · ab37d22
