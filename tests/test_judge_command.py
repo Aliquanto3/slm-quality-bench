@@ -570,3 +570,96 @@ def test_duplicate_criterion_id_refuses_launch_without_lines(server, capsys):
     assert "identifiant de critère en double" in capsys.readouterr().err
     assert not paths.judgment_path(CAMPAIGN, JUDGE_ID).exists()
     assert server.systemone_bodies() == []
+
+
+# --- Juge hébergé Gemini Decision (api: gemini) ---------------------------------------------
+
+
+class _GoogleFake:
+    def __init__(self, status: int = 200, payload: dict | None = None) -> None:
+        self.requests: list[httpx2.Request] = []
+        self.status = status
+        self.payload = payload
+
+    def transport(self) -> httpx2.MockTransport:
+        return httpx2.MockTransport(self)
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        body = json.loads(request.content)
+        if self.payload is not None:
+            return httpx2.Response(self.status, json=self.payload)
+        return httpx2.Response(
+            200,
+            json={
+                "answers": {
+                    name: {"type": "noul", "noul": PROBABILITIES[name], "confidence": 0.9}
+                    for name in body["questions"]
+                },
+                "usage": {"total_input_tokens": 1000, "total_output_tokens": 0},
+            },
+        )
+
+
+@pytest.fixture
+def google(monkeypatch, _reset_logging):
+    fake = _GoogleFake()
+    monkeypatch.setattr(commands, "make_transport", fake.transport)
+    monkeypatch.setattr(commands, "SLEEP", lambda seconds: None)
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    return fake
+
+
+def test_gemini_decision_judges_end_to_end_with_cost(google):
+    from slm_quality_bench.judge.prompt import prompt_template_hash
+
+    campaign = build_campaign()
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 0
+    lines = read_jsonl(paths.judgment_path(CAMPAIGN, "gemini-decision"))
+    assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
+    assert all(r.url.path == "/v1beta/decisions" for r in google.requests)
+    assert all(r.headers["x-goog-api-key"] == "cle-de-test" for r in google.requests)
+    assert len(google.requests) == len(campaign["writing_keys"])
+    for line in lines:
+        validate(line)
+        assert line["probability"] == PROBABILITIES[line["criterion"]]
+    first = [x for x in lines if x["generation_key"] == campaign["writing_keys"][0]]
+    assert sum(x["tokens"]["input"] for x in first) == 1000
+    assert sum(x["cost_usd"] for x in first) == pytest.approx(0.0001)
+    manifest_path = paths.judgment_manifest_path(CAMPAIGN, "gemini-decision")
+    judge = json.loads(manifest_path.read_text(encoding="utf-8"))["blocking"]["judge"]
+    assert judge["prompt_template_hash"] == prompt_template_hash("systemone", "gemini")
+    assert judge["settings"]["api"] == "gemini"
+    assert judge["model"] == "gemini-decision-2"
+
+
+def test_gemini_decision_needs_its_key_a_cost_cap_and_no_private_question(google, monkeypatch):
+    build_campaign()
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 2
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    assert _run("gemini-decision") == 2
+    assert google.requests == []
+    assert not paths.judgment_dir(CAMPAIGN, "gemini-decision").exists()
+
+
+def test_gemini_decision_refuses_private_questions(google):
+    build_campaign(private=True)
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 1
+    assert google.requests == []
+    assert not paths.judgment_dir(CAMPAIGN, "gemini-decision").exists()
+
+
+def test_gemini_decision_safety_block_fails_units_without_stopping(monkeypatch, _reset_logging):
+    fake = _GoogleFake(400, {"error": {"code": "safety", "message": "m"}})
+    monkeypatch.setattr(commands, "make_transport", fake.transport)
+    monkeypatch.setattr(commands, "SLEEP", lambda seconds: None)
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    campaign = build_campaign()
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 0
+    lines = read_jsonl(paths.judgment_path(CAMPAIGN, "gemini-decision"))
+    assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
+    assert {line["error"] for line in lines} == {
+        "bloqué par le filtre de sécurité de Google : safety"
+    }
+    assert all(line["verdict"] is None for line in lines)

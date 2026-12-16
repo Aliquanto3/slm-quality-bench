@@ -49,6 +49,11 @@ SYSTEMONE_CRITERIA = {
     "true": "La réponse satisfait ce critère.",
     "false": "La réponse ne satisfait pas ce critère.",
 }
+# Dialecte Gemini (API Decisions de Google) : mêmes phrases, autres noms de clés.
+GEMINI_CRITERIA = {
+    "true_description": SYSTEMONE_CRITERIA["true"],
+    "false_description": SYSTEMONE_CRITERIA["false"],
+}
 SYSTEMONE_USER = Template("## Consigne\n\n$instruction\n\n## Réponse à évaluer\n\n$answer")
 
 
@@ -78,8 +83,9 @@ def systemone_state(instruction: str, answer: str) -> str:
     return f"{SYSTEMONE_SYSTEM}\n\n{systemone_user(instruction, answer)}"
 
 
-def prompt_template_hash(kind: str) -> str:
-    """Empreinte des gabarits qu'emploie un juge de ce ``kind`` (consignée dans le manifeste)."""
+def prompt_template_hash(kind: str, api: str = "typesafe") -> str:
+    """Empreinte des gabarits qu'emploie un juge de ce ``kind`` (consignée dans le manifeste) ;
+    ``api: gemini`` (juge ``systemone``) a la sienne : ``input`` et clés de critères différents."""
     if kind == "systemone":
         templates: dict[str, Any] = {
             "state": "system, blank line, user",
@@ -89,6 +95,9 @@ def prompt_template_hash(kind: str) -> str:
             "criteria": SYSTEMONE_CRITERIA,
             "instruction": "role : content, joined by blank lines",
         }
+        if api == "gemini":
+            templates["state"] = "input: system, blank line, user"
+            templates["criteria"] = GEMINI_CRITERIA
     else:
         templates = {
             "system": LLM_SYSTEM,

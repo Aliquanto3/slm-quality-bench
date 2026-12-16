@@ -197,6 +197,10 @@ def api_key(judge: config.JudgeConfig) -> str | None:
 
 def build_judge(judge: config.JudgeConfig, key: str | None, base_url: str | None = None) -> Judge:
     if judge.kind == "systemone":
+        if judge.api == "gemini":
+            from .systemone import SystemOneJudge
+
+            return SystemOneJudge(judge, SLEEP, api_key=key, transport=make_transport())
         if judge.local:
             from .systemone import SystemOneJudge
 
@@ -390,7 +394,7 @@ def manifest_judge(judge: config.JudgeConfig, server_version: str | None = None)
         "endpoint": LLAMACPP_ENDPOINT if judge.server == "llamacpp" else judge.endpoint,
         "model": judge.model,
         "settings": dict(judge.settings),
-        "prompt_template_hash": prompt_template_hash(judge.kind),
+        "prompt_template_hash": prompt_template_hash(judge.kind, judge.api),
         "weights_sha256": judge.weights_sha256,
         "server_version": server_version or judge.server_version,
     }

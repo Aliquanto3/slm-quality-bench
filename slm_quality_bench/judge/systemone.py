@@ -16,6 +16,14 @@ requête (limite d'Ollama ; une génération de plus de 64 critères fait plusie
 ``{arch}.decision.type``) : panne de configuration, arrêt sans ligne. Statuts 400, 413 et 422 : requête
 refusée, échec de l'unité ; 408, 429 et 5xx : essai à refaire ; 402, 401, 403, 404 : arrêt de lancement. llama.cpp rend toujours ``output_tokens: 0``.
 
+Dialecte ``api: gemini`` (API Decisions de Google, juge hébergé) : ``POST /v1beta/decisions``,
+en-tête ``x-goog-api-key``, champ ``input`` au lieu de ``state``, ``criteria`` en
+``true_description`` / ``false_description``, ``usage.total_input_tokens`` /
+``total_output_tokens``. Clés de question en ``[A-Za-z0-9_-]{1,64}`` : un identifiant de critère
+hors de cette forme fait employer des clés de position (``q0``, ``q1``…) pour toute la requête,
+remises sur les vrais identifiants à la lecture. Statut 400 avec ``error.code`` de sécurité :
+échec de l'unité ; 429 et 5xx : essai à refaire ; 401, 403, 404 : arrêt de lancement.
+
 Une requête par ligne de génération (tous ses critères). Tokens et coût de la requête répartis
 sur ses lignes (somme conservée). Juge local : URL ``localhost``/``127.0.0.1`` seulement, sans
 proxy, coût nul.
@@ -24,6 +32,7 @@ proxy, coût nul.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -33,10 +42,20 @@ from ..common.config import JudgeConfig
 from ..ollama.client import check_local_base_url
 from .base import Judge, JudgeLaunchError, TransientError, UnitError, Verdict, split_int
 from .pricing import estimate_cost, request_cost
-from .prompt import SYSTEMONE_CRITERIA, systemone_state
+from .prompt import GEMINI_CRITERIA, SYSTEMONE_CRITERIA, systemone_state
 from .units import Unit
 
 ENDPOINT_PATH = "/v1/systemone"
+GEMINI_ENDPOINT_PATH = "/v1beta/decisions"
+GEMINI_KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# ``error.code`` d'un statut 400 de Google : contenu bloqué par un filtre (échec de l'unité).
+GEMINI_SAFETY_CODES = (
+    "safety",
+    "prohibited_content",
+    "blocklist",
+    "image_safety",
+    "content_blocked",
+)
 MAX_QUESTIONS = 64  # limite d'Ollama : 1 à 64 questions par requête
 THRESHOLD = 0.5
 # Statuts qui ne tiennent pas à l'unité (clé, chemin ou modèle) : arrêt sans ligne (code 1).
@@ -84,7 +103,10 @@ class SystemOneJudge(Judge):
             if not endpoint.startswith("https://"):
                 raise ValueError(f"juge {config.id} : endpoint hébergé en https attendu")
             base_url = endpoint.rstrip("/")
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._gemini = config.api == "gemini"
+        self._path = GEMINI_ENDPOINT_PATH if self._gemini else ENDPOINT_PATH
+        auth = "x-goog-api-key" if self._gemini else "Authorization"
+        headers = {auth: api_key if self._gemini else f"Bearer {api_key}"} if api_key else {}
         self._http = httpx2.Client(
             base_url=base_url,
             transport=transport,
@@ -113,22 +135,31 @@ class SystemOneJudge(Judge):
         if len(set(ids)) != len(ids):
             raise ValueError(f"identifiants de critère en double : {ids}")
         first = items[0]
+        criteria = GEMINI_CRITERIA if self._gemini else SYSTEMONE_CRITERIA
         return {
             "model": self.config.model,
-            "state": systemone_state(first.instruction, first.answer),
+            "input" if self._gemini else "state": systemone_state(first.instruction, first.answer),
             "questions": {
-                unit.criterion: {
+                key: {
                     "type": "noul",
                     "instructions": unit.criterion_question,
-                    "criteria": dict(SYSTEMONE_CRITERIA),
+                    "criteria": dict(criteria),
                 }
-                for unit in items
+                for key, unit in zip(self._keys(items), items, strict=True)
             },
         }
 
+    def _keys(self, items: Sequence[Unit]) -> list[str]:
+        """Clés de question de la requête : les identifiants de critère, sauf dialecte Gemini
+        avec un identifiant hors de ``[A-Za-z0-9_-]{1,64}`` (clés de position ``q0``, ``q1``…)."""
+        ids = [unit.criterion for unit in items]
+        if self._gemini and not all(GEMINI_KEY_PATTERN.fullmatch(name) for name in ids):
+            return [f"q{index}" for index in range(len(ids))]
+        return ids
+
     def estimate(self, items: Sequence[Unit]) -> float:
         body = self.body(items)
-        chars = len(body["state"]) + sum(
+        chars = len(body["input" if self._gemini else "state"]) + sum(
             len(q["instructions"]) + sum(len(text) for text in q["criteria"].values())
             for q in body["questions"].values()
         )
@@ -153,7 +184,7 @@ class SystemOneJudge(Judge):
             },
         }
         try:
-            response = self._http.post(ENDPOINT_PATH, json=body)
+            response = self._http.post(self._path, json=body)
         except httpx2.TransportError:
             return
         if response.status_code == 501:
@@ -163,7 +194,7 @@ class SystemOneJudge(Judge):
 
     def attempt(self, items: Sequence[Unit]) -> list[Verdict]:
         try:
-            response = self._http.post(ENDPOINT_PATH, json=self.body(items))
+            response = self._http.post(self._path, json=self.body(items))
         except httpx2.TransportError as exc:
             raise TransientError(f"service injoignable ({type(exc).__name__})") from None
         if response.status_code in LAUNCH_STATUSES:
@@ -179,15 +210,26 @@ class SystemOneJudge(Judge):
         if response.status_code in (408, 429) or response.status_code >= 500:
             raise TransientError(f"statut {response.status_code}")
         if response.status_code >= 400:
+            code = self._safety_code(response) if self._gemini else None
+            if code is not None:
+                raise UnitError(f"bloqué par le filtre de sécurité de Google : {code}")
             raise UnitError(f"requête refusée (statut {response.status_code})")
         try:
             payload = response.json()
         except ValueError:
             raise UnitError("réponse illisible (JSON invalide)") from None
         usage = payload.get("usage") if isinstance(payload, dict) else None
-        tokens = (_usage_count(usage, "input_tokens"), _usage_count(usage, "output_tokens"))
+        names = (
+            ("total_input_tokens", "total_output_tokens")
+            if self._gemini
+            else (
+                "input_tokens",
+                "output_tokens",
+            )
+        )
+        tokens = (_usage_count(usage, names[0]), _usage_count(usage, names[1]))
         cost = request_cost(self.config.prices, *tokens)
-        probabilities = self._probabilities(payload, items, tokens, cost)
+        probabilities = self._probabilities(payload, items, self._keys(items), tokens, cost)
         ins = split_int(tokens[0], len(items))
         outs = split_int(tokens[1], len(items))
         return [
@@ -203,8 +245,23 @@ class SystemOneJudge(Judge):
         ]
 
     @staticmethod
+    def _safety_code(response: httpx2.Response) -> str | None:
+        """``error.code`` de sécurité d'une réponse 400 de Google, sinon ``None``."""
+        try:
+            payload = response.json()
+        except ValueError:
+            return None
+        error = payload.get("error") if isinstance(payload, dict) else None
+        code = error.get("code") if isinstance(error, dict) else None
+        return code if code in GEMINI_SAFETY_CODES else None
+
+    @staticmethod
     def _probabilities(
-        payload: Any, items: Sequence[Unit], tokens: tuple[int, int], cost: float
+        payload: Any,
+        items: Sequence[Unit],
+        keys: Sequence[str],
+        tokens: tuple[int, int],
+        cost: float,
     ) -> list[float]:
         def fail(reason: str) -> UnitError:
             return UnitError(f"réponse illisible ({reason})", tokens, cost)
@@ -212,11 +269,11 @@ class SystemOneJudge(Judge):
         answers = payload.get("answers") if isinstance(payload, dict) else None
         if not isinstance(answers, dict):
             raise fail("« answers » absent ou non indexé par critère")
-        if set(answers) != {unit.criterion for unit in items}:
+        if set(answers) != set(keys):
             raise fail("identifiants de réponse inattendus")
         probabilities = []
-        for unit in items:
-            answer = answers[unit.criterion]
+        for key in keys:
+            answer = answers[key]
             if not isinstance(answer, dict) or answer.get("type", "noul") != "noul":
                 raise fail("réponse de type inattendu")
             value = answer.get("noul")
