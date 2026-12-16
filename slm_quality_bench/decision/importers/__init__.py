@@ -3,7 +3,8 @@
 Importer ce paquet enregistre les sources de ``decision/sources.py`` : ``qe-an-ministere``,
 ``massive-fr`` et, par ``decision/convert_set.py``, les trois conversions de set-v3. Il ne charge
 ni ``huggingface_hub`` ni ``urllib`` : le téléchargement vit dans ``commands.py`` (importé à
-l'exécution de ``fetch-decision`` seulement). ``decisionbench-fr`` est refusée (``REFUSED``).
+l'exécution de ``fetch-decision`` seulement). ``decisionbench-fr`` : importeur prévu en story 4d
+(dépôt TristanShz/decision-bench, commit 6e3d94c, MIT).
 """
 
 from __future__ import annotations

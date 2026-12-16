@@ -16,7 +16,8 @@ ordre mélangé par la graine). ``decision_type`` ``ministere``, ``group`` =
 jamais dans des parties différentes.
 
 **État** : le texte de la question, sans la mention du destinataire (``labels/ministry_mention.yaml``).
-Sautés et comptés : ministère absent de la table, texte vide, destinataire resté dans l'état.
+Sautés et comptés : ministère absent de la table, texte vide, destinataire resté dans l'état
+(un titre de ministre ou de ministère, ou un mot du ministère destinataire, n'importe où).
 Le chargeur rend exactement ``count`` items quand la source en a assez, échantillon à graine
 réparti à parts égales entre les ministères (``shared.balanced_sample``).
 """
@@ -81,14 +82,15 @@ def _fold(text: str) -> str:
 
 @cache
 def load_ministries(path: Path = MINISTRIES_PATH) -> dict[str, Any]:
-    """``{version, labels: {clé: {fr, en}}, aliases: {intitulé normalisé: clé}, mentions: [..]}``."""
+    """``{version, labels: {clé: {fr, en}}, aliases: {intitulé normalisé: clé},
+    terms: {clé: [libellé FR et mentions, sans accents]}}``."""
     data = read_yaml(path)
     rows = data.get("ministries") if isinstance(data, Mapping) else None
     if not isinstance(data, Mapping) or not isinstance(data.get("version"), int) or not rows:
         raise ConfigError(f"{path.name} : version entière et liste « ministries » requises")
     labels: dict[str, dict[str, str]] = {}
     aliases: dict[str, str] = {}
-    mentions: list[str] = []
+    terms: dict[str, list[str]] = {}
     for row in rows:
         key = row.get("key") if isinstance(row, Mapping) else None
         if not isinstance(key, str) or key in labels:
@@ -102,7 +104,7 @@ def load_ministries(path: Path = MINISTRIES_PATH) -> dict[str, Any]:
             if norm in aliases:
                 raise ConfigError(f"{path.name} : intitulé en double : {alias}")
             aliases[norm] = key
-        mentions.extend(row.get("mentions") or ())
+        terms[key] = sorted({_fold(row["fr"]), *(_fold(m) for m in row.get("mentions") or ())})
     for name in ("fr", "en"):
         values = [label[name] for label in labels.values()]
         if len(set(values)) != len(values) or len(values) < OPTIONS:
@@ -111,14 +113,14 @@ def load_ministries(path: Path = MINISTRIES_PATH) -> dict[str, Any]:
         "version": data["version"],
         "labels": labels,
         "aliases": aliases,
-        "mentions": sorted(set(mentions), key=lambda m: (-len(m), m)),
+        "terms": terms,
     }
 
 
 class MentionRule:
     """Règle versionnée de retrait du destinataire (``labels/ministry_mention.yaml``)."""
 
-    def __init__(self, path: Path = MENTION_PATH, mentions: list[str] | None = None) -> None:
+    def __init__(self, path: Path = MENTION_PATH, terms: Mapping[str, list[str]] | None = None):
         data = read_yaml(path)
         needed = [
             "version",
@@ -130,7 +132,6 @@ class MentionRule:
             "stops",
             "max_span",
             "residual_titles",
-            "residual_window",
         ]
         if not isinstance(data, Mapping) or any(name not in data for name in needed):
             raise ConfigError(f"{path.name} : clés requises {needed}")
@@ -146,19 +147,24 @@ class MentionRule:
             rf".{{0,{int(data['max_span'])}}}?(?=\s+(?:{stops})\b)",
             re.IGNORECASE,
         )
-        terms = "|".join(re.escape(_fold(m)) for m in (mentions or load_ministries()["mentions"]))
         residual = "|".join(re.escape(_fold(t)) for t in data["residual_titles"])
-        self._residual = re.compile(
-            rf"\b(?:{residual})\b[^.!?;]{{0,{int(data['residual_window'])}}}?\b(?:{terms})\b"
-        )
+        self._titles = re.compile(rf"\b(?:{residual})\b")
+        self._terms = {
+            key: re.compile(rf"\b(?:{'|'.join(re.escape(t) for t in words)})\b")
+            for key, words in (terms or load_ministries()["terms"]).items()
+        }
 
     def strip(self, text: str) -> str:
         """Texte sans le destinataire : seul le verbe est gardé."""
         return self._removal.sub(lambda match: match.group("verb"), text)
 
-    def residual(self, text: str) -> bool:
-        """Vrai si un ministère reste désigné dans ``text``."""
-        return self._residual.search(_fold(text)) is not None
+    def residual(self, text: str, ministry: str) -> bool:
+        """Vrai si le destinataire peut rester désigné dans ``text`` : un titre de ministre ou de
+        ministère n'importe où (destinataire mal retiré), ou un mot du ministère ``ministry``
+        (son libellé FR ou une de ses ``mentions``). Un item sauté à tort coûte peu ; une fuite de
+        la réponse dans l'état fausse la mesure."""
+        folded = _fold(text)
+        return bool(self._titles.search(folded) or self._terms[ministry].search(folded))
 
 
 # --- Lecture et conversion -------------------------------------------------------------------
@@ -192,7 +198,7 @@ def read_candidates(archive: Path) -> tuple[list[dict[str, Any]], Counter]:
                 skipped[SKIP_EMPTY] += 1
                 continue
             state = rule.strip(text)
-            if rule.residual(state):
+            if rule.residual(state, ministry):
                 skipped[SKIP_RESIDUAL] += 1
                 continue
             pool.append(

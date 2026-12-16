@@ -74,7 +74,7 @@ def build_rows(loaded: ds.LoadedSource, source: str) -> list[dict]:
     return [di.finalize({**row, "split": "test"}) for row in rows]
 
 
-def test_registry_of_public_sources():
+def test_registry_of_public_sources(monkeypatch):
     qe, massive = ds.SOURCES["qe-an-ministere"], ds.SOURCES["massive-fr"]
     assert (qe.license, qe.private, qe.cloud_ok, qe.contamination) == (
         "Licence-Ouverte-Etalab",
@@ -89,12 +89,11 @@ def test_registry_of_public_sources():
         "likely",
     )
     assert "qe-an-ministere" in ds.LOADERS and "massive-fr" in ds.LOADERS
-    assert "decisionbench-fr" not in ds.SOURCES
-    assert "licence des données n'est pas établie" in ds.REFUSED["decisionbench-fr"]
-    with pytest.raises(ValueError, match="refusée"):
-        ds.register_source(
-            ds.DecisionSource("decisionbench-fr", "MIT", False, True, "p", "unknown")
-        )
+    # decisionbench-fr : importeur prévu en story 4d, ni enregistrée ni refusée
+    assert "decisionbench-fr" not in ds.SOURCES and ds.REFUSED == {}
+    monkeypatch.setitem(ds.REFUSED, "x-refusee", "motif inventé")
+    with pytest.raises(ValueError, match="refusée : x-refusee"):
+        ds.register_source(ds.DecisionSource("x-refusee", "MIT", False, True, "p", "unknown"))
 
 
 def test_qe_sample_is_valid(tmp_path):
@@ -169,6 +168,14 @@ def test_qe_sample_is_balanced_across_ministries(tmp_path):
             "M. Max Toto appelle l'attention de M. le Premier ministre sur le calendrier.",
             "M. Max Toto appelle l'attention sur le calendrier.",
         ),
+        (
+            "M. X interroge Mmes les ministres de la culture et de l'éducation sur les classes.",
+            "M. X interroge sur les classes.",
+        ),
+        (
+            "M. X interroge MM. les ministres de l'intérieur et des armées sur les casernes.",
+            "M. X interroge sur les casernes.",
+        ),
         ("Pas de destinataire dans ce texte.", "Pas de destinataire dans ce texte."),
     ],
 )
@@ -176,15 +183,31 @@ def test_mention_rule_removes_the_recipient(text, expected):
     rule = qe_an.MentionRule()
     stripped = rule.strip(text)
     assert stripped == expected
-    assert not rule.residual(stripped)
+    assert not rule.residual(stripped, "justice")
 
 
-def test_mention_rule_detects_a_residual_ministry():
+@pytest.mark.parametrize(
+    "text,ministry",
+    [
+        ("Le ministère de la culture a répondu hier.", "sante"),  # titre resté
+        ("M. le ministre de l'Intérieur n'a pas répondu.", "culture"),
+        ("Mme la ministre de la Mer, chargée des ports.", "transition_ecologique"),
+        ("M. X demande un bilan du ministère de la Mer.", "transition_ecologique"),
+        ("Les secrétaires d'État ont répondu.", "culture"),
+        ("Moyens alloués à la transition écologique.", "transition_ecologique"),  # mot seul
+        ("La Culture de la betterave progresse.", "culture"),
+        ("Les hôpitaux et la SANTÉ publique.", "sante"),
+        ("Le budget des collectivités.", "comptes_publics"),  # mention de la table
+    ],
+)
+def test_mention_rule_skips_when_the_recipient_may_remain(text, ministry):
+    assert qe_an.MentionRule().residual(text, ministry)
+
+
+def test_mention_rule_keeps_words_of_other_ministries():
     rule = qe_an.MentionRule()
-    assert rule.residual("Le ministère de la culture a répondu hier.")
-    assert rule.residual("M. le ministre de l'Intérieur n'a pas répondu.")
-    assert not rule.residual("La culture de la betterave progresse. Le ministre a répondu.")
-    assert not rule.residual("Le ministère a répondu. La santé va bien.")  # phrases distinctes
+    assert not rule.residual("La culture de la betterave progresse.", "agriculture")
+    assert not rule.residual("Les cultures et la betterave.", "culture")  # mot entier seulement
 
 
 def test_qe_recipient_never_stays_in_the_state(tmp_path):
@@ -194,13 +217,14 @@ def test_qe_recipient_never_stays_in_the_state(tmp_path):
         ),
         qe_question(2, "sante", "M. B demande des précisions : le ministère de la santé a promis."),
         qe_question(3, "justice", "M. C demande de quoi la justice a besoin."),
+        qe_question(4, "culture", "M. D demande de quoi les tribunaux ont besoin."),
     ]
     loaded = qe_an.convert(make_archive(tmp_path, questions), 10, seed=1)
-    assert loaded.skipped == {"destinataire_restant": 1}
+    assert loaded.skipped == {"destinataire_restant": 2}
     states = {item["state"] for item in loaded.items}
     assert states == {
         "M. A attire l'attention sur X.",
-        "M. C demande de quoi la justice a besoin.",
+        "M. D demande de quoi les tribunaux ont besoin.",
     }
 
 
@@ -423,13 +447,14 @@ def test_fetch_rejects_an_unexpected_digest_and_removes_the_file(fake_pins, monk
 @pytest.mark.parametrize(
     "slug,fragment",
     [
-        ("decisionbench-fr", "Source refusée « decisionbench-fr »"),
+        ("x-refusee", "Source refusée « x-refusee » : motif inventé"),
         ("tools-fr-decision", "conversion de set-v3 : rien à télécharger"),
         ("inconnue", "source inconnue"),
     ],
 )
-def test_fetch_refuses_without_downloading(fake_pins, slug, fragment, capsys):
+def test_fetch_refuses_without_downloading(fake_pins, slug, fragment, capsys, monkeypatch):
     calls, *_ = fake_pins
+    monkeypatch.setitem(ds.REFUSED, "x-refusee", "motif inventé")
     assert main(["fetch-decision", "--source", slug]) == 2
     assert fragment in capsys.readouterr().err
     assert calls == []

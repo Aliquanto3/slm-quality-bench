@@ -63,14 +63,9 @@ Loader = Callable[[Mapping[str, Any]], LoadedSource]
 
 SOURCES: dict[str, DecisionSource] = {}
 LOADERS: dict[str, Loader] = {}
-REFUSED: dict[str, str] = {
-    "decisionbench-fr": (
-        "DecisionBench « core-fr » : aucun dépôt avec src/bench/core/ ni jeu français trouvé le "
-        "2026-12-16 ; le seul DecisionBench à corpus public (atlanai/decision-bench) est en "
-        "anglais et précise que sa licence MIT couvre le code, les lignes du corpus restant "
-        "sous les conditions de leurs sources : la licence des données n'est pas établie"
-    ),
-}
+# ``decisionbench-fr`` n'y est pas : son importeur est prévu en story 4d (dépôt
+# TristanShz/decision-bench, commit 6e3d94c, MIT).
+REFUSED: dict[str, str] = {}
 
 
 def register_source(source: DecisionSource, loader: Loader | None = None) -> None:

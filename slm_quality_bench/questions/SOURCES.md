@@ -208,7 +208,7 @@ Révisions et empreintes relevées le 2026-12-16. Les données restent sous `$QU
 - **Questions écrites, épinglage :** l'archive officielle est reconstruite chaque nuit (16 déc. 2026 : 54 Mo, `Last-Modified` du jour même) ; on épingle donc un instantané daté du Wayback Machine (`…/web/20260522123552id_/…`, `id_` = octets d'origine), dont l'empreinte est vérifiée avant toute lecture. Une mise à jour = nouvel instantané, nouvelle empreinte, nouveau jeu.
 - **Questions écrites, licence :** la fiche de la piste dit « Licence Ouverte 2.0 ». L'Assemblée nationale cite « Licence Ouverte / Open Licence » sans numéro de version, rattache son application à novembre 2011 et renvoie à la version PDF d'Etalab ; data.gouv.fr étiquette son jeu `fr-lo` (la 2.0 est `lov2`). L'item porte donc `Licence-Ouverte-Etalab`. Les deux versions exigent la même chose ici : citer la source et la date de mise à disposition.
 - **Questions écrites, tirage :** 25 ministères stables (`decision/labels/ministries.yaml`, FR et EN, 69 intitulés bruts) recouvrent les 83 intitulés de la législature ; un intitulé hors table (composite sans domaine principal) fait sauter la question (`ministere_hors_table`). Options : la bonne et neuf autres ministères de la table, tirés avec la graine ; ordre mélangé par la graine. `group` = `qe-an-ministere/l17-<ministère>`. Le chargeur rend exactement `count` items, à parts égales entre ministères.
-- **Questions écrites, destinataire :** `decision/labels/ministry_mention.yaml` (version 1) retire le destinataire (de la civilité jusqu'à « sur », « quant à », « concernant »…) et garde le verbe : « M. X attire l'attention sur… ». Un titre de ministre ou de ministère resté dans la même phrase qu'un nom de domaine de la table (« le ministère de la santé ») fait sauter l'item (`destinataire_restant`). Sur l'archive épinglée : 12 067 questions gardées sur 15 297, 1 686 sautées pour ministère hors table et 1 544 pour destinataire resté.
+- **Questions écrites, destinataire :** `decision/labels/ministry_mention.yaml` (version 2) retire le destinataire (de la civilité, au singulier ou au pluriel, jusqu'à « sur », « quant à », « concernant »…) et garde le verbe : « M. X attire l'attention sur… ». L'item est sauté (`destinataire_restant`) si un titre de ministre, de ministère ou de secrétaire d'État reste n'importe où dans l'état, ou si le libellé ou une `mention` du ministère destinataire y figure (« la transition écologique » pour une question adressée à ce ministère) : mieux vaut sauter un item à tort que laisser la réponse dans l'état. Sur l'archive épinglée : 6 213 questions gardées sur 15 297 (27 au moins par ministère), 1 686 sautées pour ministère hors table et 7 398 pour destinataire resté.
 - **MASSIVE :** « test » est la partie du jeu d'origine ; le banc la répartit ensuite en `calib` et `test`. 18 scénarios, libellés FR et EN dans `decision/labels/massive_scenarios.yaml` (ordre de la classe contrôlé contre les métadonnées du parquet). `group` = `massive-fr/<id d'énoncé>`.
 - **Conversions de set-v3** (`decision/convert_set.py`, lecture seule, `origin_question_id` = l'identifiant `qb.question/1`) :
   - `oneruler-fr-niah` → `noul` « La réponse à la question figure-t-elle dans le texte ? » (vrai) ; `oneruler-fr-none` → même question (faux) ;
@@ -544,11 +544,7 @@ Ces sources sont listées dans `REFUSED_SOURCES` de `questions/schema.py`. Une q
 | `bfcl-non-live-ast` | au plafond (~88 % dès 4B) |
 | `bfcl-web-search` | exige SerpAPI, donc le réseau |
 
-Sources de décision refusées (`REFUSED` de `decision/sources.py`, refusées par `fetch-decision` et par le YAML de jeu) :
-
-| Slug | Raison |
-|---|---|
-| `decisionbench-fr` | DecisionBench « core-fr » : aucun dépôt avec `src/bench/core/` ni jeu français trouvé le 2026-12-16. Le seul DecisionBench à corpus public, `atlanai/decision-bench` (code MIT), est en anglais et précise que la licence couvre le code, les lignes du corpus restant sous les conditions de leurs sources : la licence des données n'est pas établie |
+Sources de décision refusées (`REFUSED` de `decision/sources.py`, refusées par `fetch-decision` et par le YAML de jeu) : aucune. `decisionbench-fr` (DecisionBench « core-fr ») : importeur prévu en story 4d (dépôt `TristanShz/decision-bench`, commit 6e3d94c, MIT).
 
 ## Mettre à jour une source
 

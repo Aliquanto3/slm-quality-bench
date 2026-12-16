@@ -1,14 +1,17 @@
-# Retrait de la mention du destinataire d'une question écrite, version 1 (source qe-an-ministere).
+# Retrait de la mention du destinataire d'une question écrite, version 2 (source qe-an-ministere).
 #
 # Un texte de question écrite nomme presque toujours le ministre à qui elle est adressée
 # (« M. X attire l'attention de Mme la ministre de la culture sur… ») : ce serait la réponse.
 # La règle retire le destinataire (de la civilité jusqu'au mot qui introduit le sujet) et garde le
 # verbe : « M. X attire l'attention sur… ». Elle s'applique à toutes les occurrences du texte.
 #
-# Un item où un ministère reste désigné après ce retrait (un titre de ministre ou de ministère
-# suivi, dans la même phrase, d'une des `mentions` de `ministries.yaml`) est sauté et compté sous
-# « destinataire_restant ». Changer cette règle change le jeu : incrémenter `version`.
-version: 1
+# Un item où le destinataire peut rester désigné après ce retrait est sauté et compté sous
+# « destinataire_restant » : un des `residual_titles` n'importe où dans l'état (destinataire mal
+# retiré, « ministère de la Mer »), ou le libellé FR ou une des `mentions` du ministère
+# destinataire (`ministries.yaml`), n'importe où. Un item sauté à tort coûte peu, une fuite de la
+# réponse fausse la mesure. Changer cette règle change le jeu : incrémenter `version`.
+# Version 2 (revue 4b) : civilités et titres au pluriel ; mot du destinataire seul suffit.
+version: 2
 # Verbes qui précèdent le destinataire ; le plus long d'abord. Le verbe est gardé.
 verbs:
   - "souhaite attirer à nouveau l['’]attention"
@@ -29,20 +32,25 @@ verbs:
   - "demande"
 # Prépositions facultatives entre le verbe et la civilité.
 prepositions: ["de", "d['’]", "à", "a"]
-civilities: ["M\\.", "Mme", "Monsieur", "Madame"]
-articles: ["le", "la", "l['’]"]
+civilities: ["MM\\.", "M\\.", "Mmes", "Mme", "Messieurs", "Mesdames", "Monsieur", "Madame"]
+articles: ["les", "le", "la", "l['’]"]
 # Titres qui ouvrent le destinataire (expressions régulières, casse ignorée).
 titles:
   - "premi[èe]re? ministre"
-  - "ministre"
-  - "secr[ée]taire d['’][ée]tat"
+  - "ministres?"
+  - "secr[ée]taires? d['’][ée]tat"
   - "haut-commissaire"
   - "garde des sceaux"
 # Mots qui ferment le destinataire et introduisent le sujet ; le destinataire va jusqu'à eux.
 stops: ["sur", "quant", "concernant", "au sujet", "[àa] propos", "en ce qui"]
 # Longueur maximale (caractères) du destinataire retiré.
 max_span: 300
-# Titres qui, restés dans l'état près d'une mention de ministère, le font sauter.
-residual_titles: ["ministre", "ministere", "ministeres", "secretaire d'etat", "secretariat d'etat"]
-# Écart maximal (caractères, sans fin de phrase) entre le titre et la mention.
-residual_window: 80
+# Titres qui, restés n'importe où dans l'état (sans accents, minuscules), le font sauter.
+residual_titles:
+  - "ministre"
+  - "ministres"
+  - "ministere"
+  - "ministeres"
+  - "secretaire d'etat"
+  - "secretaires d'etat"
+  - "secretariat d'etat"
