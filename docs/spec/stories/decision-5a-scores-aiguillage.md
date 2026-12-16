@@ -62,3 +62,30 @@ Piste décision, question 2 de la fiche : quand appeler un modèle de décision 
 ## Tests à réaligner
 
 Le test du sens des imports de `stats/`.
+
+## Réalisation (revue)
+
+Décisions hors fiche, à relire :
+
+- **Source des scores de rédaction** : `grading.jsonl` des campagnes de `--compare-campaigns` (lecture seule, sans importer `grading/`) : lignes `ok` de piste `think_off`, clé `campagne|tag|piste|question|graine`, moyenne sur les graines ; le SLM est reconnu par son `tag` de manifeste (sinon son identifiant). Premier campagne qui a une ligne pour au moins un item converti du SLM.
+- **Lecture du manifeste** : modèles, jeu et graine viennent de `manifest.json` de la campagne, pas du YAML (`load_decision_campaign` refuse encore `slm_probs`, story 3b).
+- **Test et p-values** : la p-value d'un écart vient du test apparié groupé de `stats/mcnemar.py` (`paired_difference`, `paired_test`) ; l'IC vient de `paired_bootstrap_ci`. Holm est appliqué séparément à (cascade − témoin) et à (cascade − S seul), sur toutes les paires, tranches et types.
+- **Verdict** : un seuil qui n'a pas ≥ 30 cas acceptés à aucun niveau (ou un type sans `calib`) est « non concluant » ; si ≥ 30 cas sont atteignables mais qu'aucun seuil n'égale S seul sur `calib`, c'est « le SLM seul » (et non « non concluant »).
+- **Tranches** : `private`, `public`, `contaminated` (source `likely`, ou source publique absente du registre) ; les paires, la robustesse et le plafond ne portent que sur `private` et `public`. Type `*` = tous les types d'une tranche. Paires par appareil (D et S sur le même appareil).
+- Latence par unité = latence de la ligne `all` / nombre de questions ; mémoire : somme des pics et des pics moins la base. Lignes `context_exceeded` exclues et comptées comme les `error`.
+- Schémas nouveaux `qb.decision_scores/1` et `qb.decision_summary/1` (étiquette seulement, pas de JSON Schema publié).
+
+## Revue
+
+### Passe 1 (2026-12-16, SHA revu 72b207f, CI verte sur le SHA final f31f28d (run 49867644050))
+
+Branche fusionnée avec `origin/main` (story 4b, 8cc68c5) avant le jugement : conflit d'une ligne dans `__main__.py`, les deux commandes gardées (`FETCH_DECISION`, `SCORE_DECISIONS`).
+
+- **Important**, medium, second avis 1 — corrigé : « décider ou rédiger » mêlait les items `private` et `public` dans une même justesse (fiche, point 5). Un enregistrement par (SLM, appareil, tranche), champ `slice` ajouté ; test `test_decide_or_write_never_mixes_private_and_public` (privé juste à 1,0, public à 0,0 ; mêlé, on aurait 0,5).
+- **Important**, medium, second avis 2 — corrigé : Brier, probabilité de la bonne option et erreur de rang ignoraient les unités `blocked`, ce qui flattait un modèle qui se fait bloquer (contrat § 3). Une unité `blocked` est désormais une réponse fausse et sûre d'elle : Brier 2, probabilité 0, pire écart de rang ; couverture et `n_answered` publiés à côté. Test : Gemini 30 réponses et 10 blocages → Brier 0,50375, probabilité 0,7125.
+- **Nit**, low, second avis 3 — rejeté : la division `wall_s / len(qids)` est dans la boucle sur `qids`, donc jamais par 0.
+- **Nit**, low, second avis 4 — corrigé : un `manifest.json` qui n'est pas du JSON sortait en code 2 (« Lancement refusé ») ; il sort en code 1 (`ScoringError`). Test `test_unreadable_manifest_is_an_error_exit`.
+- **Nit**, low, second avis 5 — rejeté, déjà documenté (« Réalisation ») : le p (test z groupé, puis Holm) sert au verdict « aiguillage utile », l'IC bootstrap au verdict « suffit seule » et à l'affichage ; le bootstrap ne donne pas de p, et un IC non corrigé ne se compare de toute façon pas à un p corrigé par Holm.
+- **Important**, medium, CI de branche (hors second avis) — corrigé : `scoring.py` importait `stats.multiple` au chargement ; `statsmodels` y tire `pandas` puis `pyarrow`, si bien que la CLI entière les chargeait (`test_cli_loads_without_network_libraries` rouge). `holm` est importé dans `pairs_summary`.
+- Décision d'Anaël du 2026-12-16, transmise par l'orchestrateur (« Garde-la pour la latence, sors-la de la justesse du tri ») — appliquée : la `q2` des items `email_triage` ne crée plus d'unité de justesse (`EXCLUDED_FROM_ACCURACY`), le temps de la ligne `all` est réparti sur les questions mesurées, la latence des lignes est inchangée ; champ `excluded_from_accuracy` du résumé ; contrat § 5. Test `test_triage_secondary_question_is_out_of_accuracy_but_in_latency`.
+- Complexité : 0 constat (une seule passe par lot de sorties ; `tune_threshold` en O(n log n)).
