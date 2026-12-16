@@ -72,3 +72,21 @@ Branche `feat/decision-3b`. Code : `common/backend.py` (`BackendCapabilityError`
 - Aucun essai sur un vrai Ollama 0.40.21 ni un vrai `llama-server` : la forme d'Ollama (`logprobs[0].top_logprobs[{token, logprob}]`) est celle de sa documentation, et la sonde la vérifie sur la tour avant la story 6.
 - `/completion` ajoute peut-être un second jeton de début de phrase si le gabarit en porte déjà un : à vérifier à la sonde sous llama.cpp.
 - Le rapport (marque ‡ pour un repli llama.cpp d'un modèle `slm_probs`) relève de 9.x/`report/`, non touché ici.
+
+## Revue
+
+### Passe 1 (2026-12-16, SHA revu 5fcb55c, CI verte)
+
+Base à jour (`origin/main` = 8cc68c5, aucun écart). Second avis Haiku repris point par point.
+
+- **Important**, medium, second avis 1 : la sonde `--probe` sous llama.cpp (et Ollama processeur) écrivait journal et fichier pid dans `decision-campaigns/<c>/`, qu'elle créait. Corrigé : `ctx["server_dir"]` → `dc.probe_dir(<c>)` (`decision-probes/<c>/`) ; tests : dossier de campagne absent après les deux sondes.
+- **Important**, medium, second avis 2 : forme `logprobs` d'Ollama. Vérifiée le 2026-12-16 sur https://docs.ollama.com/api/chat (`ChatResponse.logprobs[{token, logprob, bytes, top_logprobs[{token, logprob, bytes}]}]`) : le client était déjà conforme. Corrigé : source et date citées dans `ollama/client.py`, le faux et `LANCER-DECISION.md` ; le faux rend `bytes`. Reste à éprouver par la sonde sur la tour (flux, version minimale, `think: false` non documentés).
+- **Nit**, low, second avis 3 : refus 4xx/501 de la requête `logprobs` → lignes `error` en série. Corrigé à la chauffe : code 2 pour `slm_probs` (sauf dépassement de contexte, propre à l'item) ; en cours de passe, une ligne `error` reste (refus propre à l'item).
+- **Nit**, low, second avis 4 : `logprob` > 0 → `OverflowError` possible. Corrigé : `read_top_logprobs` refuse `logprob > 1e-6` (et `+inf`), `BackendCapabilityError`.
+- **Nit**, low, second avis 5 : « a » minuscule compté comme A. Corrigé : casse gardée (écart assumé à la fiche, qui listait la casse dans la normalisation) ; test réaligné (`▁A`), test ajouté.
+- **Nit**, low, second avis 6 : aucune lettre → parts égales, ligne `ok`, `label_mass` 0. Rejeté (voulu) ; documenté (docstring de `slm_probs.py`, `LANCER-DECISION.md`).
+- **Nit**, low, second avis 7 : `options.seed` absent. Corrigé : `seed: 0` fixe (sans effet sur des logprobs lus avant échantillonnage, invariant du module tenu).
+- **Nit**, low, second avis 8 : exemple chiffré de la fiche (`label_mass` 0,9956 contre « ≈ 0,99 »). Rejeté : cohérent à l'arrondi, valeur exacte en dur dans les tests.
+- **Nit**, low, second avis 9 : `harness_hash` change, une campagne de décision commencée avant 3b ne se reprend plus. Rejeté (voulu, AD-12) ; documenté dans `LANCER-DECISION.md`.
+- Décisions de l'orchestrateur reportées au contrat § 4 : `tag` des modèles llama.cpp `slm_probs`, `slm_prompt_hash` au `blocking` seulement avec un modèle `slm_probs`.
+- Complexité : 0 constat (aucune structure qui grossit parcourue à chaque événement).

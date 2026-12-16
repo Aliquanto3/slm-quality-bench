@@ -212,7 +212,8 @@ class FakeOllama:
         return httpx2.Response(200, content=_ndjson(outcome))
 
     def _option_chat(self, body: Any) -> httpx2.Response:
-        """Réponse sans flux d'un jeton avec ``logprobs`` (forme de ``/api/chat`` d'Ollama)."""
+        """Réponse sans flux d'un jeton avec ``logprobs``, forme relevée le 2026-12-16 dans
+        https://docs.ollama.com/api/chat : ``logprobs[{token, logprob, bytes, top_logprobs}]``."""
         if self.option_responder is not None:
             outcome = self.option_responder(body, self)
             if isinstance(outcome, httpx2.Response):
@@ -229,7 +230,10 @@ class FakeOllama:
             "eval_count": 1,
         }
         if self.logprobs:
-            entries = [{"token": token, "logprob": logprob} for token, logprob in top]
+            entries = [
+                {"token": token, "logprob": logprob, "bytes": list(token.encode("utf-8"))}
+                for token, logprob in top
+            ]
             payload["logprobs"] = [{**entries[0], "top_logprobs": entries}]
         return httpx2.Response(200, json=payload)
 

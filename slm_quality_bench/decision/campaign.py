@@ -153,6 +153,12 @@ def decision_dir(campaign: str) -> Path:
     return paths.data_root() / "decision-campaigns" / paths.check_id(campaign, "campagne")
 
 
+def probe_dir(campaign: str) -> Path:
+    """Journaux et fichier pid des serveurs de la sonde ``decide --probe`` : hors du dossier de
+    la campagne, que la sonde n'écrit jamais."""
+    return paths.data_root() / "decision-probes" / paths.check_id(campaign, "campagne")
+
+
 def manifest_path(campaign: str) -> Path:
     return decision_dir(campaign) / "manifest.json"
 

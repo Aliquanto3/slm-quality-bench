@@ -14,12 +14,17 @@ Une question ``noul`` a deux options, ``A) Oui`` (``true``) et ``B) Non`` (``fal
 question ``score`` prend les lettres dans l'ordre des niveaux (du plus bas au plus haut).
 
 **Lecture** : chaque jeton est normalisé (marques d'espace ``▁`` et ``Ġ``, espaces de tête et de
-queue retirés, casse haute) ; s'il vaut la lettre d'une option, sa probabilité (``exp(logprob)``)
-s'ajoute à la lettre (``" A"``, ``"A"`` et ``"▁a"`` se somment). Les autres jetons sont ignorés.
+queue retirés) ; s'il vaut la lettre majuscule d'une option, sa probabilité (``exp(logprob)``)
+s'ajoute à la lettre (``" A"``, ``"A"`` et ``"▁A"`` se somment). Les autres jetons sont ignorés,
+minuscules comprises : le prompt affiche et demande la lettre majuscule, et « a » est un mot
+français (revue 3b).
 - ``label_mass`` : la masse brute sur les lettres valides, avant répartition (au plus 1) ;
 - la masse manquante (``1 - label_mass``) est partagée à parts égales entre les lettres absentes
   des ``top_logprobs`` (contrat § 3) ; toutes les lettres présentes : rien à répartir ;
 - puis renormalisation sur les clés de la question (somme 1).
+Aucune lettre dans les ``top_logprobs`` (modèle qui répond par un mot) : parts égales et ligne
+``ok`` ; ``label_mass`` à 0 en est le seul signal, à filtrer à l'analyse (voulu : le modèle a
+répondu, c'est sa réponse qui ne porte aucune option).
 """
 
 from __future__ import annotations
@@ -117,10 +122,11 @@ def build_messages(item: Mapping[str, Any], qid: str) -> list[dict[str, str]]:
 
 
 def normalize_token(token: str) -> str:
-    """Jeton → candidat de lettre : ``" A"``, ``"▁a"``, ``"ĠA"`` et ``"A"`` donnent ``"A"``."""
+    """Jeton → candidat de lettre : ``" A"``, ``"▁A"``, ``"ĠA"`` et ``"A"`` donnent ``"A"`` ;
+    la casse est gardée (``"a"`` n'est pas une lettre d'option)."""
     for mark in SPACE_MARKS:
         token = token.replace(mark, " ")
-    return token.strip().upper()
+    return token.strip()
 
 
 def read_probabilities(

@@ -321,12 +321,13 @@ def _reserve_log(folder: Path, prefix: str) -> Path:
 
 @contextlib.contextmanager
 def ollama_cpu_server(
-    campaign: dc.DecisionCampaign, expected_version: str | None
+    campaign: dc.DecisionCampaign, expected_version: str | None, folder: Path | None = None
 ) -> Iterator[OllamaClient]:
-    """``ollama serve`` du banc, masqué de la carte, sur un port libre ; arrêté à la sortie."""
+    """``ollama serve`` du banc, masqué de la carte, sur un port libre ; arrêté à la sortie.
+    Journal dans ``folder`` (défaut : dossier de la campagne)."""
     port = make_port()
     env = {**child_env(campaign), **OLLAMA_CPU_ENV, "OLLAMA_HOST": f"127.0.0.1:{port}"}
-    folder = dc.decision_dir(campaign.id)
+    folder = folder or dc.decision_dir(campaign.id)
     log = _reserve_log(folder, "ollama-cpu")
     launch = _launch_guard(make_ollama_process_factory())
     proc = launch([campaign.ollama["binary"], "serve"], log, env)
@@ -375,7 +376,10 @@ def check_weights(model: dc.DecisionModel) -> None:
 def local_engine(
     campaign: dc.DecisionCampaign, model: dc.DecisionModel, device: str, ctx: dict[str, Any]
 ) -> Iterator[tuple[Engine, str]]:
-    """Serveur de la passe et sa version ; tout serveur lancé est arrêté à la sortie."""
+    """Serveur de la passe et sa version ; tout serveur lancé est arrêté à la sortie. Journaux
+    et pid dans ``ctx["server_dir"]`` s'il est donné (sonde), sinon dans le dossier de la
+    campagne."""
+    folder = ctx.get("server_dir") or dc.decision_dir(campaign.id)
     if model.backend == "ollama" and device == "gpu":
         client = ctx["ollama"]
         try:
@@ -388,11 +392,10 @@ def local_engine(
         return
     if model.backend == "ollama":
         expected = ctx["resolved"][model.id]["server_version"]
-        with ollama_cpu_server(campaign, expected) as client:
+        with ollama_cpu_server(campaign, expected, folder) as client:
             yield client, expected
         return
     options = model.options
-    folder = dc.decision_dir(campaign.id)
     stale = llamacpp_client.stop_stale_server(folder, str(options["binary"]), SLEEP)
     if stale:
         logger.warning("%s", stale)
@@ -528,7 +531,9 @@ def slm_line(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) -> d
 
 def warm_up(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) -> None:
     """Requête de chauffe non comptée (réponse jetée) : 501 → code 2, panne → arrêt du modèle.
-    Un modèle ``slm_probs`` sans ``logprobs`` s'arrête ici en code 2 (aucune ligne)."""
+    Un modèle ``slm_probs`` sans ``logprobs``, ou dont la requête d'un jeton est refusée (4xx ou
+    501 : service qui n'accepte pas ``logprobs``), s'arrête ici en code 2 (aucune ligne) : toutes
+    ses lignes seraient sinon des ``error``."""
     try:
         if model.engine == "slm_probs":
             qid = line.question_ids[0]
@@ -543,6 +548,16 @@ def warm_up(engine: Engine, line: dc.PlannedLine, model: dc.DecisionModel) -> No
         raise DecideConfigError(f"modèle {model.id} : {exc}") from None
     except BackendRequestError as exc:
         _raise_for_launch(exc, model)
+        code = exc.status_code
+        refused = code is not None and (400 <= code < 500 or code == 501)
+        if (
+            model.engine == "slm_probs"
+            and refused
+            and not isinstance(exc, BackendContextExceededError)  # item trop long, pas le service
+        ):
+            raise DecideConfigError(
+                f"modèle {model.id} : requête logprobs refusée à la chauffe ({exc})"
+            ) from None
         logger.warning("Chauffe de %s refusée (%s) : sans effet sur les lignes", model.id, exc)
     except BackendError as exc:
         raise ModelStoppedError(
@@ -826,7 +841,8 @@ def probe(campaign_id: str, model_id: str | None) -> int:
     """Sonde ``decide --probe --model <id>`` : un modèle ``slm_probs`` rend-il ses ``logprobs`` ?
     Item inventé fixe (``slm_probs.PROBE_ITEM``), premier appareil du modèle, deux appels (le
     premier charge le modèle, le second est chronométré). Rien n'est écrit dans la campagne
-    (ni manifeste ni ligne) ; ``machine.lock`` est pris. Codes : 0 (rendus), 2 (non rendus ou
+    (ni manifeste ni ligne ni journal : ceux des serveurs vont sous ``decision-probes/<c>/``) ;
+    ``machine.lock`` est pris. Codes : 0 (rendus), 2 (non rendus ou
     configuration invalide), 1 (serveur injoignable). Le rapport va sur la sortie standard."""
     if not model_id:
         raise DecideConfigError("--probe exige --model <id>")
@@ -845,7 +861,12 @@ def probe(campaign_id: str, model_id: str | None) -> int:
             check_gpu(campaign, client)
         if model.backend == "llamacpp":
             check_weights(model)
-        ctx: dict[str, Any] = {"ollama": client, "resolved": resolved, "weights_checked": set()}
+        ctx: dict[str, Any] = {
+            "ollama": client,
+            "resolved": resolved,
+            "weights_checked": set(),
+            "server_dir": dc.probe_dir(campaign.id),  # jamais le dossier de la campagne
+        }
         messages = slm_probs.build_messages(slm_probs.PROBE_ITEM, "q1")
         question = slm_probs.PROBE_ITEM["questions"]["q1"]
         head = f"Sonde slm_probs : modèle {model.id} ({model.backend}, {device})"

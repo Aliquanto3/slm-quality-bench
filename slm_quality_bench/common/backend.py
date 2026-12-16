@@ -82,9 +82,13 @@ class BackendCapabilityError(BackendError):
     story 3b) : arrêt du modèle en code 2, jamais une ligne ``error`` ni un échec du modèle."""
 
 
+LOGPROB_TOLERANCE = 1e-6  # arrondi d'un log(1) calculé par le serveur
+
+
 def read_top_logprobs(entries: Any, endpoint: str) -> list[tuple[str, float]]:
     """``[{"token": …, "logprob": …}, …]`` → ``[(token, logprob), …]`` ; toute forme inattendue
-    (liste absente ou vide, jeton sans texte, ``logprob`` non numérique) lève
+    (liste absente ou vide, jeton sans texte, ``logprob`` non numérique ou positif : une
+    log-probabilité vaut au plus 0, et ``exp`` d'une valeur aberrante déborderait) lève
     ``BackendCapabilityError`` qui nomme ``logprobs``."""
     if not isinstance(entries, list) or not entries:
         raise BackendCapabilityError(
@@ -99,6 +103,7 @@ def read_top_logprobs(entries: Any, endpoint: str) -> list[tuple[str, float]]:
             or not isinstance(logprob, (int, float))
             or isinstance(logprob, bool)
             or math.isnan(logprob)
+            or logprob > LOGPROB_TOLERANCE
         ):
             raise BackendCapabilityError(f"{endpoint} : logprobs de forme inattendue")
         top.append((token, float(logprob)))

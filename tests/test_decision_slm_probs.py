@@ -104,7 +104,7 @@ def test_tokens_are_normalised_and_summed_per_key():
     top = [
         (" A", math.log(0.3)),
         ("A", math.log(0.2)),
-        ("▁a", math.log(0.1)),  # ▁a : SentencePiece, minuscule
+        ("▁A", math.log(0.1)),  # ▁A : SentencePiece
         ("ĠB", math.log(0.25)),  # ĠB : BPE d'octets
         ("\nC", math.log(0.05)),
     ]
@@ -147,6 +147,9 @@ def test_label_mass_never_exceeds_one():
         ([{"token": "A", "logprob": "x"}], "forme inattendue"),
         ([{"token": "A", "logprob": True}], "forme inattendue"),
         ([{"token": "A", "logprob": float("nan")}], "forme inattendue"),
+        ([{"token": "A", "logprob": 800.0}], "forme inattendue"),  # exp déborderait
+        ([{"token": "A", "logprob": float("inf")}], "forme inattendue"),
+        ([{"token": "A", "logprob": 0.01}], "forme inattendue"),
         (["A"], "forme inattendue"),
     ],
 )
@@ -229,7 +232,7 @@ def test_ollama_request_body_is_one_token_without_thinking_with_logprobs():
             "think": False,
             "logprobs": True,
             "top_logprobs": 20,
-            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1},
+            "options": {"seed": 0, "temperature": 0, "num_ctx": 8192, "num_predict": 1},
         }
     ]
     assert fake.chats() == [] and fake.warmups() == []
@@ -538,7 +541,7 @@ def test_probe_reports_logprobs_mass_and_duration_and_writes_nothing(bench, monk
     content = bodies[0]["messages"][0]["content"]
     assert "Demande de facture" in content and "Pouvez-vous me la renvoyer" in content
     assert fake.unloads == [REGISTERED_TAG]
-    assert not dc.manifest_path(CAMPAIGN).exists() and not dc.decisions_path(CAMPAIGN).exists()
+    assert not dc.decision_dir(CAMPAIGN).exists()
 
 
 def test_probe_without_logprobs_reports_it_and_exits_with_code_2(bench, monkeypatch, capsys):
@@ -560,7 +563,9 @@ def test_probe_works_on_a_llamacpp_model_and_stops_its_server(bench, monkeypatch
     assert "(llamacpp, gpu), llamacpp-b13097-99cb21352" in out
     assert "logprobs : rendus (3 jetons candidats)" in out
     assert len(server.processes) == 1 and server.processes[0].terminated
-    assert not dc.decisions_path(CAMPAIGN).exists()
+    # Journal et pid du serveur hors du dossier de la campagne (revue 3b).
+    assert not dc.decision_dir(CAMPAIGN).exists()
+    assert [p.name for p in dc.probe_dir(CAMPAIGN).iterdir()] == ["llamacpp-1.log"]
 
 
 def test_probe_needs_a_model_and_an_slm_probs_model(bench, monkeypatch, capsys):
@@ -579,3 +584,42 @@ def test_options_read_with_zero_probability_give_equal_shares():
     )
     assert label_mass == 0.0
     assert probabilities == {"A": 0.5, "B": 0.5}
+
+
+def test_lowercase_letter_is_not_an_option():
+    # « a » est un mot français : seule la lettre majuscule demandée par le prompt compte.
+    probabilities, label_mass = slm_probs.read_probabilities(
+        choice_question(2), [(" a", math.log(0.5)), (" B", math.log(0.25))]
+    )
+    assert label_mass == 0.25
+    assert probabilities == {"A": 0.75, "B": 0.25}
+
+
+def test_warmup_refusal_of_the_logprobs_request_stops_with_code_2(bench, monkeypatch):
+    bench.write([slm_model()], items=[item(2, split="calib")])
+    fake = fake_ollama()
+    fake.option_responder = lambda body, f: httpx2.Response(
+        400, json={"error": "invalid option: logprobs"}
+    )
+    use_ollama(monkeypatch, fake)
+    assert run() == 2
+    assert lines() == []
+    assert len(fake.option_bodies()) == 1  # la chauffe seule
+    assert "requête logprobs refusée à la chauffe" in dc.log_path(CAMPAIGN).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_warmup_context_refusal_does_not_stop_the_model(bench, monkeypatch):
+    bench.write([slm_model()], items=[item(2, split="calib")])
+    fake = fake_ollama()
+    refusal = (
+        "request (9000 tokens) exceeds the available context size (8192 tokens), "
+        "try increasing it"
+    )
+    answers = iter([httpx2.Response(400, json={"error": refusal})])
+    fake.option_responder = lambda body, f: next(answers, TOKENS)
+    use_ollama(monkeypatch, fake)
+    assert run() == 0
+    (line,) = lines()
+    assert line["status"] == "ok"

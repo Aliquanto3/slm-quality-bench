@@ -61,6 +61,7 @@ SYSTEMONE_PATH = "/v1/systemone"  # décision (AD-20) : seule route /v1 du clien
 DEFAULT_WAIT_S = 600.0  # ollama_wait_s par défaut (AD-8, common/config.py)
 OPTION_NUM_CTX = 8192  # palier de contexte des probabilités d'options (story 3b)
 OPTION_TOP_LOGPROBS = 20  # maximum d'Ollama ; 20 options au plus par question (contrat § 2)
+OPTION_SEED = 0  # invariant du module ; sans effet sur des logprobs lus avant échantillonnage
 
 
 class OllamaError(BackendError):
@@ -332,7 +333,12 @@ class OllamaClient:
             "think": False,
             "logprobs": True,
             "top_logprobs": top_logprobs,
-            "options": {"temperature": 0, "num_ctx": num_ctx, "num_predict": 1},
+            "options": {
+                "seed": OPTION_SEED,
+                "temperature": 0,
+                "num_ctx": num_ctx,
+                "num_predict": 1,
+            },
         }
 
     def option_logprobs(
@@ -346,7 +352,11 @@ class OllamaClient:
         """``top_logprobs`` du **premier** jeton produit, ``[(jeton, logprob), …]`` dans l'ordre
         du service. Une réponse sans ``logprobs`` lève ``BackendCapabilityError`` (le modèle ou
         cette version d'Ollama ne les rend pas : erreur du banc, pas un échec du modèle). Panne
-        et refus : ``OllamaUnavailableError`` et ``OllamaRequestError`` comme ``chat``."""
+        et refus : ``OllamaUnavailableError`` et ``OllamaRequestError`` comme ``chat``.
+        Forme relevée le 2026-12-16 dans https://docs.ollama.com/api/chat (schéma
+        ``ChatResponse.logprobs``) : tableau au niveau de la réponse, un élément par jeton produit,
+        ``{token, logprob, bytes, top_logprobs: [{token, logprob, bytes}]}`` ; ``top_logprobs``
+        borné de 0 à 20 ; ``logprobs`` en flux et version minimale non documentés."""
         body = self.build_option_body(model, messages, top_logprobs, num_ctx)
         payload = self._request_json("POST", "/api/chat", body)
         logprobs = payload.get("logprobs")

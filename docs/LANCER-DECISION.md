@@ -57,7 +57,13 @@ Le support de `logprobs` dépend du modèle et de la version d'Ollama (0.40.21 s
 .venv\Scripts\python -m slm_quality_bench decide --campaign decision-<date> --probe --model <id>
 ```
 
-La sonde prend `machine.lock`, charge le modèle sur son premier appareil, envoie deux fois un item inventé fixe (le second appel est chronométré) et écrit sur la sortie standard : `logprobs` rendus ou non, `label_mass`, probabilités, durée. Elle n'écrit rien dans la campagne. Code 0 : rendus ; 2 : non rendus (le message nomme `logprobs`) ou configuration invalide ; 1 : serveur injoignable.
+La sonde prend `machine.lock`, charge le modèle sur son premier appareil, envoie deux fois un item inventé fixe (le second appel est chronométré) et écrit sur la sortie standard : `logprobs` rendus ou non, `label_mass`, probabilités, durée. Elle n'écrit rien dans la campagne : le journal et le fichier pid d'un serveur qu'elle lance vont sous `decision-probes/<c>/` du dossier de données. Code 0 : rendus ; 2 : non rendus (le message nomme `logprobs`) ou configuration invalide ; 1 : serveur injoignable.
+
+Sous Ollama, la requête est `POST /api/chat` sans flux, `think: false`, `logprobs: true`, `top_logprobs: 20`, `options.num_predict: 1`. Forme de la réponse relevée le 2026-12-16 dans la documentation officielle (https://docs.ollama.com/api/chat, schéma `ChatResponse`) : tableau `logprobs` au niveau de la réponse, un élément par jeton produit, `{token, logprob, bytes, top_logprobs: [{token, logprob, bytes}]}` ; `top_logprobs` borné de 0 à 20 par le client Go. Non documentés : `logprobs` en flux, la version minimale d'Ollama et l'effet de `think: false` : la sonde tranche.
+
+Lecture : seule la lettre majuscule d'une option compte (« a » minuscule est un mot français). Un modèle qui répond par un mot sans lettre d'option donne une ligne `ok` à parts égales et `label_mass` à 0 : c'est le seul signal, à filtrer à l'analyse. Une requête `logprobs` refusée par le service (4xx ou 501) à la chauffe arrête le modèle en code 2.
+
+Reprise : le prompt (`decision/prompts/`) et le code de `decision/` entrent dans `harness_hash` ; une campagne de décision commencée avant la story 3b ne se reprend donc plus avec ce code (manifeste différent, AD-12) : la relancer sous un autre nom.
 
 ### Repli llama.cpp si Ollama ne rend pas `logprobs`
 
