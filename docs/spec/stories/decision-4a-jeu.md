@@ -40,3 +40,19 @@ Forme d'une entrée du YAML privé : `id`, `group`, `decision_type`, `generated`
 ## Tests à réaligner
 
 Aucun test existant n'est touché, sauf celui de l'aide de `__main__` s'il liste les commandes.
+
+## Revue
+
+### Passe 1 (2026-12-16, SHA revu 1d9451f, CI verte)
+
+Base à jour (`origin/main` = fdea5d1, pas de rebase). Tests ciblés : `test_decision_items`, `test_decision_set`, `test_set_builder`, `test_paths` (132 réussis) ; ruff, black et isort propres.
+
+- Important · medium · reviewer (second avis n°6) · corrigé · `decision_type` était un texte libre de 1 à 64 caractères, publié dans `index.jsonl` et dans le manifeste : un type rédigé dans le YAML privé fuyait dans le dépôt public (reproduit avec un type en clair, accepté puis publié tel quel). Le type doit maintenant être un identifiant `[a-z][a-z0-9_]{0,31}` (tous les types de 4b et de 4c sont conformes) ; le refus sort en code 2 sans citer la valeur (test `test_free_text_decision_type_exit_code_2`) ; `SOURCES.md` réaligné.
+- Nit · low · second avis n°1 · corrigé · `decision-fr-v1.yaml` : `count: 200` → 800, avec `per_type` à 200 pour chacun de `email_triage`, `routing`, `urgency` et `phishing` (guide 4c ; la réserve de 10 % n'est pas tirée). Vérifié sur 880 items inventés : 200 par type, 320 `calib` et 480 `test`, en 1,4 s. Le test du YAML livré fige le compte et `per_type`.
+- Nit · low · reviewer (complexité) · corrigé · la détection des identifiants en double (`load_private_entries`, `assemble`) faisait `ids.count` dans une boucle, soit O(n²) ; elle passe par `Counter`, en O(n). Complexité : 1 constat.
+- Nit · low · second avis n°2 · laissé · la non-régression de set-v3 compare le manifeste versionné à une empreinte écrite en dur, sans relancer `build-set` : celui-ci exige les jeux téléchargés, absents des tests. `test_set_builder.py`, inchangé et vert, couvre `build-set`.
+- Nit · low · second avis n°3 · laissé · la fixture `private_set` remplace `read_config` pour éviter d'écrire un YAML de jeu dans le paquet ; la lecture du vrai YAML est testée à part (`test_shipped_set_config_is_valid`).
+- Nit · low · second avis n°4 · laissé · `en_labels` garde la description française quand `description_en` manque. Ce comportement est documenté dans la docstring de `variants.py` ; à revoir en 3b si la langue mêlée gêne.
+- Nit · low · second avis n°5 · laissé · la docstring d'`est_tokens` annonce le saut des items de plus de 6 000 tokens : il revient à la campagne (3b), pas au jeu.
+- Nit · low · reviewer · laissé · le `group` d'un item public n'est pas tenu au préfixe `<source>/` du contrat (les tests de 4a utilisent `grp-3`) : à imposer en 4b si deux sources publiques risquent de partager un nom de groupe.
+- Rejeté · second avis n°7 · `item_hash` publié hache l'état : c'est ce qu'impose le contrat (AD-4) ; une empreinte ne révèle pas le texte.
