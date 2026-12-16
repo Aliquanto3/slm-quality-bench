@@ -62,3 +62,7 @@ Les fichiers partagés se répartissent ainsi :
 
 - 2026-12-16 16:39 · run · décision · décisions 9 à 15 d'Anaël (toutes les recommandations) ; contrats, AD-20 et fiches 3a à 6 écrits par la session de cadrage ; état du run précédent archivé · —
 - 2026-12-16 16:47 · run · second-avis · specs relues (Haiku) : 1 high, 12 medium et 2 low, tous corrigés dans le contrat, AD-20 et les fiches ; formes choice/score de TypeSafe, Ollama et Google relevées · —
+- 2026-12-16 17:12 · run · fusion · PR #88 (fiches, contrat, fichier du run) fusionnée après CI verte ; état du run sur la branche chore/etat-run-decision (l'ancienne chore/etat-run est fusionnée par #83) · fdea5d1
+- 2026-12-16 17:12 · 4a · dev · lancé (Sonnet, worktree d-4a) · —
+- 2026-12-16 17:13 · 4c · décision · conditions de MiMo relues (politique de confidentialité de la plateforme MiMo, mise à jour du 2026-06-25, privacy.mi.com/XiaomiMiMoPlatformos) : le contenu envoyé à l'API n'est pas utilisé pour l'entraînement ; pas d'arrêt · —
+- 2026-12-16 17:13 · 4c · dev · lancé : guide de rédaction (Opus), avant la rédaction des questions, qui attend 4a · —
