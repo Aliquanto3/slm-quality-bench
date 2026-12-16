@@ -55,11 +55,12 @@ def test_shipped_set_config_is_valid():
         ("decision-fr", 800, "private/decision-fr.yaml"),
         ("qe-an-ministere", 100, None),
         ("massive-fr", 100, None),
+        ("decisionbench-fr", 259, None),
         ("oneruler-fr-decision", 22, None),
         ("abstention-fr-decision", 30, None),
         ("tools-fr-decision", 16, None),
     ]
-    assert [s.per_type for s in config.sources[1:]] == [None] * 5
+    assert [s.per_type for s in config.sources[1:]] == [None] * 6
     assert config.sources[0].per_type == {
         "email_triage": 200,
         "phishing": 200,
