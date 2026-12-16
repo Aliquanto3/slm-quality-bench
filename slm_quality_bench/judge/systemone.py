@@ -35,13 +35,21 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx2
 
 from ..common.config import JudgeConfig
+from ..common.gemini import (  # noqa: F401 (noms réexportés pour les lecteurs du juge)
+    GEMINI_ENDPOINT_PATH,
+    GEMINI_KEY_PATTERN,
+    GEMINI_KEY_REASONS,
+    GEMINI_SAFETY_CODES,
+)
+from ..common.gemini import google_error as _google_error
+from ..common.gemini import google_key_refused as _google_key_refused
+from ..common.gemini import google_safety_code as _google_safety_code
 from ..ollama.client import check_local_base_url
 from .base import Judge, JudgeLaunchError, TransientError, UnitError, Verdict, split_int
 from .pricing import estimate_cost, request_cost
@@ -49,18 +57,6 @@ from .prompt import GEMINI_CRITERIA, SYSTEMONE_CRITERIA, systemone_state
 from .units import Unit
 
 ENDPOINT_PATH = "/v1/systemone"
-GEMINI_ENDPOINT_PATH = "/v1beta/decisions"
-GEMINI_KEY_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,64}")
-# ``error.code`` d'un statut 400 de Google : contenu bloqué par un filtre (échec de l'unité).
-GEMINI_SAFETY_CODES = (
-    "safety",
-    "prohibited_content",
-    "blocklist",
-    "image_safety",
-    "content_blocked",
-)
-# Clé d'API refusée par Google : statut 400 (format d'erreur standard, raison API_KEY_INVALID).
-GEMINI_KEY_REASONS = ("API_KEY_INVALID",)
 MAX_QUESTIONS = 64  # limite d'Ollama : 1 à 64 questions par requête
 THRESHOLD = 0.5
 # Statuts qui ne tiennent pas à l'unité (clé, chemin ou modèle) : arrêt sans ligne (code 1).
@@ -304,44 +300,3 @@ class SystemOneJudge(Judge):
                 raise fail("probabilité « noul » absente ou hors de [0, 1]")
             probabilities.append(float(value))
         return probabilities
-
-
-def _google_error(response: httpx2.Response) -> dict[str, Any]:
-    """Objet ``error`` d'une réponse d'erreur de Google, ``{}`` s'il est absent ou illisible."""
-    try:
-        payload = response.json()
-    except ValueError:
-        return {}
-    error = payload.get("error") if isinstance(payload, dict) else None
-    return error if isinstance(error, dict) else {}
-
-
-def _google_reasons(error: dict[str, Any]) -> list[str]:
-    details = error.get("details")
-    if not isinstance(details, list):
-        return []
-    return [
-        item["reason"]
-        for item in details
-        if isinstance(item, dict) and isinstance(item.get("reason"), str)
-    ]
-
-
-def _google_key_refused(error: dict[str, Any]) -> bool:
-    """Clé d'API refusée : raison ``API_KEY_INVALID`` (format standard de Google) ou, en
-    garde-fou, message qui parle de clé d'API."""
-    if any(reason in GEMINI_KEY_REASONS for reason in _google_reasons(error)):
-        return True
-    message = error.get("message")
-    return isinstance(message, str) and "api key" in message.lower()
-
-
-def _google_safety_code(error: dict[str, Any]) -> str | None:
-    """Code de sécurité d'une erreur 400 de Google, sinon ``None`` : ``error.code`` en chaîne
-    (format de la page Decisions), ou ``error.status`` / ``details[].reason`` (format standard,
-    ``error.code`` numérique), sans tenir compte de la casse."""
-    candidates = [error.get("code"), error.get("status"), *_google_reasons(error)]
-    for value in candidates:
-        if isinstance(value, str) and value.lower() in GEMINI_SAFETY_CODES:
-            return value.lower()
-    return None

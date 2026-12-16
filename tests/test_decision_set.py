@@ -52,8 +52,14 @@ def test_shipped_set_config_is_valid():
     config = sb.read_config("decision-fr-v1")
     assert config.set_id == "decision-fr-v1" and config.seed == 20261216
     assert [(s.source, s.count, s.file) for s in config.sources] == [
-        ("decision-fr", 800, "private/decision-fr.yaml")
+        ("decision-fr", 800, "private/decision-fr.yaml"),
+        ("qe-an-ministere", 100, None),
+        ("massive-fr", 100, None),
+        ("oneruler-fr-decision", 22, None),
+        ("abstention-fr-decision", 30, None),
+        ("tools-fr-decision", 16, None),
     ]
+    assert [s.per_type for s in config.sources[1:]] == [None] * 5
     assert config.sources[0].per_type == {
         "email_triage": 200,
         "phishing": 200,

@@ -34,12 +34,14 @@ from urllib.parse import urlsplit
 import httpx2
 
 from slm_quality_bench.common.backend import (
+    BackendCapabilityError,
     BackendContextExceededError,
     BackendGoneError,
     BackendRequestError,
     BackendUnavailableError,
     BackendVersionChangedError,
     ChatResult,
+    read_top_logprobs,
 )
 from slm_quality_bench.common.canonical import plain_json
 from slm_quality_bench.common.preflight import LaunchError, resolve_model
@@ -50,6 +52,10 @@ PID_FILE = "llamacpp.pid"
 PREFLIGHT_NUM_CTX = 2048  # plus petit palier : lancement bref du préflight (AD-19)
 HEALTH_POLL_S = 1.0
 STOP_TIMEOUT_S = 10.0
+SYSTEMONE_PATH = "/v1/systemone"  # décision (AD-20)
+APPLY_TEMPLATE_PATH = "/apply-template"  # probabilités d'options (story 3b)
+COMPLETION_PATH = "/completion"
+OPTION_TOP_LOGPROBS = 20  # ``n_probs`` ; 20 options au plus par question (contrat § 2)
 SAMPLING_KEYS = ("top_k", "top_p", "min_p", "repeat_penalty", "repeat_last_n")
 # finish_reason de llama-server → done_reason ; toute autre valeur est une anomalie du serveur.
 FINISH_REASONS = {"stop": "stop", "tool_calls": "stop", "length": "length"}
@@ -297,13 +303,21 @@ def _assign_kill_on_close_job(popen: subprocess.Popen[bytes]) -> int | None:  # 
     return int(job)
 
 
-def popen_process_factory(argv: Sequence[str], log_path: Path) -> ServerProcess:
-    """Fabrique de production : ``llama-server`` en enfant, journal dans ``log_path``."""
+def popen_process_factory(
+    argv: Sequence[str], log_path: Path, env: Mapping[str, str] | None = None
+) -> ServerProcess:
+    """Fabrique de production : serveur local (``llama-server``, ou ``ollama serve`` de la passe
+    processeur de ``decide``) en enfant, journal dans ``log_path`` ; ``env`` : environnement
+    complet du processus (``None`` : celui du banc)."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     log = open(log_path, "wb")  # noqa: SIM115 (fermé par _JobProcess.release)
     try:
         popen = subprocess.Popen(
-            list(argv), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT
+            list(argv),
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=None if env is None else dict(env),
         )
     except BaseException:
         log.close()
@@ -885,6 +899,122 @@ class LlamaServerBackend:
                 f"{endpoint} : {message}", status, int(tokens), int(context)
             )
         raise BackendRequestError(f"{endpoint} : HTTP {status} ({message})", status)
+
+
+class SystemOneClient:
+    """Client de la piste décision d'un ``llama-server`` déjà lancé (AD-20 : serveur lancé par
+    ``llamacpp/judge_server.py``) : ``POST /v1/systemone`` et, pour les probabilités d'options
+    (story 3b), ``POST /apply-template`` puis ``POST /completion``. URL ``127.0.0.1``/``localhost``
+    seulement, sans proxy. ``transport`` : frontière injectée par les tests."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        transport: httpx2.BaseTransport | None = None,
+        connect_timeout_s: float = 10.0,
+        read_timeout_s: float = 900.0,
+    ) -> None:
+        parts = urlsplit(base_url)
+        if parts.scheme != "http" or parts.path not in ("", "/"):
+            raise ValueError(f"URL de llama-server refusée : {base_url!r}")
+        check_local_host(parts.hostname or "")
+        self.base_url = f"{parts.scheme}://{parts.netloc}"
+        self._http = httpx2.Client(
+            base_url=self.base_url,
+            transport=transport,
+            trust_env=False,  # aucun proxy de l'environnement : la requête reste locale
+            timeout=httpx2.Timeout(
+                connect=connect_timeout_s, read=read_timeout_s, write=60.0, pool=60.0
+            ),
+        )
+
+    def close(self) -> None:
+        self._http.close()
+
+    def systemone(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Réponse brute de ``/v1/systemone``. Statut 501 (GGUF sans ``{arch}.decision.type``) :
+        ``BackendRequestError`` de statut 501, jamais une panne ; 5xx et connexion refusée :
+        ``BackendUnavailableError`` ; autre 4xx : ``BackendRequestError`` (refus de contexte :
+        ``BackendContextExceededError``)."""
+        endpoint = SYSTEMONE_PATH
+        try:
+            response = self._http.post(endpoint, json=body)
+        except httpx2.TransportError as exc:
+            raise BackendUnavailableError(f"{endpoint} : serveur injoignable ({exc})") from exc
+        if response.status_code == 501:
+            message, _ = _error_payload(response)
+            raise BackendRequestError(f"{endpoint} : HTTP 501 ({message})", 501)
+        if response.status_code >= 400:
+            LlamaServerBackend._raise_for_status(response, endpoint)
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise BackendRequestError(f"{endpoint} : réponse illisible ({exc})") from exc
+        if not isinstance(payload, dict):
+            raise BackendRequestError(f"{endpoint} : objet JSON attendu")
+        return payload
+
+    def _post_json(self, endpoint: str, body: Mapping[str, Any]) -> dict[str, Any]:
+        try:
+            response = self._http.post(endpoint, json=body)
+        except httpx2.TransportError as exc:
+            raise BackendUnavailableError(f"{endpoint} : serveur injoignable ({exc})") from exc
+        if response.status_code >= 400:
+            LlamaServerBackend._raise_for_status(response, endpoint)
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise BackendRequestError(f"{endpoint} : réponse illisible ({exc})") from exc
+        if not isinstance(payload, dict):
+            raise BackendRequestError(f"{endpoint} : objet JSON attendu")
+        return payload
+
+    def option_logprobs(
+        self,
+        model: str,
+        messages: Sequence[Mapping[str, Any]],
+        top_logprobs: int = OPTION_TOP_LOGPROBS,
+    ) -> list[tuple[str, float]]:
+        """``top_logprobs`` du **premier** jeton produit, ``[(jeton, logprob), …]``, par
+        ``/apply-template`` (gabarit du modèle, réflexion désactivée) puis ``/completion``
+        (``n_predict: 1``, ``n_probs``, ``temperature: 0``, cache de préfixe permis). ``model``
+        n'est pas envoyé : un ``llama-server`` ne sert qu'un modèle. Forme relevée dans le README
+        du serveur (fork b13097) : ``completion_probabilities[0].top_logprobs[{token, logprob}]``.
+        Réponse sans elle : ``BackendCapabilityError``."""
+        if not isinstance(top_logprobs, int) or isinstance(top_logprobs, bool):
+            raise ValueError(f"top_logprobs : entier attendu, reçu {top_logprobs!r}")
+        if not 1 <= top_logprobs <= OPTION_TOP_LOGPROBS:
+            raise ValueError(f"top_logprobs : de 1 à {OPTION_TOP_LOGPROBS} attendu")
+        templated = self._post_json(
+            APPLY_TEMPLATE_PATH,
+            {
+                "messages": [dict(message) for message in messages],
+                "chat_template_kwargs": {"enable_thinking": False},
+            },
+        )
+        prompt = templated.get("prompt")
+        if not isinstance(prompt, str) or not prompt:
+            raise BackendRequestError(f"{APPLY_TEMPLATE_PATH} : champ « prompt » absent")
+        payload = self._post_json(
+            COMPLETION_PATH,
+            {
+                "prompt": prompt,
+                "stream": False,
+                "n_predict": 1,
+                "n_probs": top_logprobs,
+                "temperature": 0,
+                "cache_prompt": True,
+            },
+        )
+        probabilities = payload.get("completion_probabilities")
+        first = probabilities[0] if isinstance(probabilities, list) and probabilities else None
+        if not isinstance(first, dict):
+            raise BackendCapabilityError(
+                f"{COMPLETION_PATH} : aucun champ completion_probabilities dans la réponse "
+                "(logprobs non rendus)"
+            )
+        return read_top_logprobs(first.get("top_logprobs"), COMPLETION_PATH)
 
 
 def _choice_and_delta(chunk: Mapping[str, Any], endpoint: str) -> tuple[dict, dict]:

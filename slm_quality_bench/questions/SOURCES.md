@@ -178,13 +178,44 @@ python -m slm_quality_bench review-sample --set set-v1 --per-source 5 --writing 
 Piste « décider ou rédiger » : un jeu à part (`qb.decision_item/1`, contrat `docs/spec/contrat-decision.md` § 2), construit par `build-decision-set`. `qb.question/1`, `build-set` et set-v1 à set-v3 ne changent pas.
 
 ```powershell
+# Sources publiques : fichiers bruts sous decision-sources/<slug>/raw/ (révision et empreinte
+# épinglées, machine.lock) ; un second lancement ne retélécharge rien
+python -m slm_quality_bench fetch-decision --all
+python -m slm_quality_bench fetch-decision --source massive-fr
+
 # items.jsonl et build.log sous $QUALITY_BENCH_DATA/decision-sets/<s>/ ; index et manifeste versionnés
 # benchmarks/quality/decision-sets/<s>/ ; réécrit à l'identique, sans réseau, sous machine.lock
 python -m slm_quality_bench build-decision-set --set decision-fr-v1
 ```
 
 - **YAML de jeu** (`slm_quality_bench/sets/<s>.yaml`) : `set`, `seed`, `sources: [{source, count, per_type?, file?}]`. `count` = nombre d'items ; `per_type` = effectifs par `decision_type` de somme `count` ; `file` (source privée) = chemin relatif à `$QUALITY_BENCH_DATA`, par défaut `private/<source>.yaml`. L'échantillon se tire par groupes entiers (graine `[seed, "select", source]`).
-- **Registre** (`decision/sources.py`) : slug, licence, privé, `cloud_ok` par défaut, producteur, `contamination` (`likely` | `unknown`). Seule `decision-fr` (privée, maison, `unknown`) existe en 4a ; la 4b y ajoute les sources publiques par `register_source`.
+- **Registre** (`decision/sources.py`) : slug, licence, privé, `cloud_ok` par défaut, producteur, `contamination` (`likely` | `unknown`) et chargeur. `decision-fr` (privée, maison, `unknown`) est lue dans son fichier ; les autres s'enregistrent par `register_source` (`decision/importers/`, `decision/convert_set.py`). Un chargeur reçoit l'entrée du YAML de jeu et la graine, et rend ses items, ses fichiers d'entrée publics et ses items sautés par raison (`items_skipped` du manifeste).
+
+### Sources de décision (story 4b)
+
+Révisions et empreintes relevées le 2026-12-16. Les données restent sous `$QUALITY_BENCH_DATA/decision-sources/<slug>/raw/` ; le jeu ne cite que les empreintes. Aucun texte public n'est versionné.
+
+| Slug | `decision_type` | Emplacement et révision | Fichier | Licence | Commande |
+|---|---|---|---|---|---|
+| `qe-an-ministere` | `ministere` | Assemblée nationale, open data (XVIIe législature) ; instantané Wayback Machine du 2026-05-22 de `https://data.assemblee-nationale.fr/static/openData/repository/17/questions/questions_ecrites/Questions_ecrites.json.zip` | `Questions_ecrites.json.zip`, sha256 `f0d3a772…99b9` (38,9 Mo) | Licence Ouverte / Open Licence d'Etalab (voir la note) | `fetch-decision --source qe-an-ministere` |
+| `massive-fr` | `intention` | Hugging Face `AmazonScience/massive` @ `ed58ac423a2f4121720918bf5301577edce4ffd3` (conversion parquet officielle ; `main` ne porte que le script) | `fr-FR/test/0000.parquet`, sha256 `aacd57aa…1981` (228 Ko, 2 974 énoncés) | CC-BY-4.0 ; `contamination: likely` | `fetch-decision --source massive-fr` |
+| `oneruler-fr-decision` | `abstention` | conversion de `oneruler-fr-niah` et `oneruler-fr-none` de set-v3 | `$QUALITY_BENCH_DATA/sets/set-v3/questions.jsonl` | MIT | aucune (lue par `build-decision-set`) |
+| `abstention-fr-decision` | `abstention` | conversion de `abstention-fr` de set-v3 | idem | privée, `cloud_ok` faux | aucune |
+| `tools-fr-decision` | `tool_choice` | conversion de `tools-fr` de set-v3 | idem | privée, `cloud_ok` faux | aucune |
+
+**Attribution** (CC-BY-4.0) : FitzGerald et al., *MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages* (Amazon Alexa AI, 2022).
+
+- **Questions écrites, épinglage :** l'archive officielle est reconstruite chaque nuit (16 déc. 2026 : 54 Mo, `Last-Modified` du jour même) ; on épingle donc un instantané daté du Wayback Machine (`…/web/20260522123552id_/…`, `id_` = octets d'origine), dont l'empreinte est vérifiée avant toute lecture. Une mise à jour = nouvel instantané, nouvelle empreinte, nouveau jeu.
+- **Questions écrites, licence :** la fiche de la piste dit « Licence Ouverte 2.0 ». L'Assemblée nationale cite « Licence Ouverte / Open Licence » sans numéro de version, rattache son application à novembre 2011 et renvoie à la version PDF d'Etalab ; data.gouv.fr étiquette son jeu `fr-lo` (la 2.0 est `lov2`). L'item porte donc `Licence-Ouverte-Etalab`. Les deux versions exigent la même chose ici : citer la source et la date de mise à disposition.
+- **Questions écrites, tirage :** 25 ministères stables (`decision/labels/ministries.yaml`, FR et EN, 69 intitulés bruts) recouvrent les 83 intitulés de la législature ; un intitulé hors table (composite sans domaine principal) fait sauter la question (`ministere_hors_table`). Options : la bonne et neuf autres ministères de la table, tirés avec la graine ; ordre mélangé par la graine. `group` = `qe-an-ministere/l17-<ministère>`. Le chargeur rend exactement `count` items, à parts égales entre ministères.
+- **Questions écrites, destinataire :** `decision/labels/ministry_mention.yaml` (version 2) retire le destinataire (de la civilité, au singulier ou au pluriel, jusqu'à « sur », « quant à », « concernant »…) et garde le verbe : « M. X attire l'attention sur… ». L'item est sauté (`destinataire_restant`) si un titre de ministre, de ministère ou de secrétaire d'État reste n'importe où dans l'état, ou si le libellé ou une `mention` du ministère destinataire y figure (« la transition écologique » pour une question adressée à ce ministère) : mieux vaut sauter un item à tort que laisser la réponse dans l'état. Sur l'archive épinglée : 6 213 questions gardées sur 15 297 (27 au moins par ministère), 1 686 sautées pour ministère hors table et 7 398 pour destinataire resté.
+- **MASSIVE :** « test » est la partie du jeu d'origine ; le banc la répartit ensuite en `calib` et `test`. 18 scénarios, libellés FR et EN dans `decision/labels/massive_scenarios.yaml` (ordre de la classe contrôlé contre les métadonnées du parquet). `group` = `massive-fr/<id d'énoncé>`.
+- **Conversions de set-v3** (`decision/convert_set.py`, lecture seule, `origin_question_id` = l'identifiant `qb.question/1`) :
+  - `oneruler-fr-niah` → `noul` « La réponse à la question figure-t-elle dans le texte ? » (vrai) ; `oneruler-fr-none` → même question (faux) ;
+  - `abstention-fr` → `noul` « Le texte fourni permet-il de répondre ? » : le correcteur d'origine n'attend que le marqueur, donc **toutes les réponses sont « non »** (journalisé) ; l'état garde la consigne d'origine, qui cite le marqueur ;
+  - `tools-fr` → `choice` « Quel outil appeler en premier ? » : options = outils déclarés (nom, description), réponse = premier appel de la cible (le point d'un nom BFCL vaut `_`) ; sautés : moins de 2 ou plus de 20 outils, nom de plus de 64 caractères ou en double, outil illisible, réponse hors outils ;
+  - tout item de plus de 6 000 tokens estimés (`ceil(caractères / 4)`) est sauté ; le numéro d'item est le rang de la question d'origine, un saut ne décale rien. Sur set-v3, items gardés : 22 sur 66 (`oneruler`, 44 trop longs), 30 sur 30 (`abstention-fr`), 16 sur 30 (`tools-fr`, 14 avec un seul outil).
+- **Manifeste :** `items_skipped` = `{source: {raison: nombre}}` ; les fichiers d'entrée publics sont les archives épinglées (`kind: raw`) et le manifeste de set-v3 (`kind: set_manifest`) ; l'empreinte de `set-v3/questions.jsonl` (privé) va dans `build.log` seulement.
 - **Questions privées** : `$QUALITY_BENCH_DATA/private/decision-fr.yaml`, une liste d'entrées (jamais dans le dépôt, un test ou un journal) :
 
 ```yaml
@@ -512,6 +543,8 @@ Ces sources sont listées dans `REFUSED_SOURCES` de `questions/schema.py`. Une q
 | `musr` | ne discrimine pas (0,33 à 0,41 de 1B à 14B) |
 | `bfcl-non-live-ast` | au plafond (~88 % dès 4B) |
 | `bfcl-web-search` | exige SerpAPI, donc le réseau |
+
+Sources de décision refusées (`REFUSED` de `decision/sources.py`, refusées par `fetch-decision` et par le YAML de jeu) : aucune. `decisionbench-fr` (DecisionBench « core-fr ») : importeur prévu en story 4d (dépôt `TristanShz/decision-bench`, commit 6e3d94c, MIT).
 
 ## Mettre à jour une source
 

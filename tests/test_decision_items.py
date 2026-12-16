@@ -28,8 +28,18 @@ def refused(**changes):
     return str(error.value)
 
 
-def test_registry_has_decision_fr_only():
-    assert set(ds.SOURCES) == {"decision-fr"}
+def test_registry_content():
+    from slm_quality_bench.decision import importers  # noqa: F401  (enregistre la story 4b)
+
+    assert set(ds.SOURCES) == {
+        "decision-fr",
+        "qe-an-ministere",
+        "massive-fr",
+        "oneruler-fr-decision",
+        "abstention-fr-decision",
+        "tools-fr-decision",
+    }
+    assert "decision-fr" not in ds.LOADERS  # seule source privée lue dans un fichier
     source = ds.SOURCES["decision-fr"]
     assert (source.license, source.private, source.cloud_ok) == ("private", True, False)
     assert (source.producer, source.contamination) == ("house", "unknown")
@@ -80,7 +90,7 @@ def test_cloud_ok_follows_generated_for_private():
     public = ds.DecisionSource("pub-y", "MIT", False, True, "import", "likely")
     raw = {k: v for k, v in entry(3).items() if k != "generated"}
     raw["id"] = "decision/pub-y/0003"
-    raw["group"] = "grp-3"
+    raw["group"] = "pub-y/grp-3"
     row = di.normalize_entry(raw, public, 1)
     assert row["cloud_ok"] is True and row["license"] == "MIT" and row["private"] is False
 
