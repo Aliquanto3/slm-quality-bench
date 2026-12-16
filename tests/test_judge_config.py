@@ -54,6 +54,7 @@ def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
             "opus-replay",
             "mimo",
             "decider",
+            "gemini-decision",
         }
         | DECISION_JUDGES
         | DECISION_LLAMACPP_JUDGES
@@ -283,3 +284,82 @@ def test_cloud_judge_values_are_checked(tmp_path, old, new, field):
     attente nulle entre deux lectures de lot : refusés."""
     with pytest.raises(ConfigError, match=field):
         _load(tmp_path, HAIKU.replace(old, new))
+
+
+# Valeurs relevées avant l'ajout du dialecte Gemini : ne doivent pas bouger (reprises de campagne).
+FROZEN_CONFIG_HASHES = {
+    "winnow": "e0f39e2899d09bee65c3cd16d612e5220add3844b4c0596c1344e2b4f14a6e0f",
+    "laya-ml": "73f1d92546fcca5903cfe91a8c3a79378da5f06dd7a4982c9f8164f6fbc65d1a",
+    "d1-2b-q4": "0f1c0ad40c9e40df97df578141c192a0054e0633ea1ad68970050ccd4668a9b9",
+    "kev-4b-q8": "04aea44f21c90c3fb4378f94f1727c93df6a88ad6cbe8b390c1d583e4456fa1b",
+    "haiku": "bbe56670f7a124a66f919c910b203c22ea5b57efa5ea77acefd76f859f5a53d9",
+    "opus": "5c32f34b516aa8ad320ab03725aea22cfaa4102ec3c15b071cd82e988b1fcf0d",
+    "mimo": "4ff9cc80b84399b958c9703e4384c1cb44a051cecf79e5d6efbcc62cd9d499aa",
+    "decider": "b2ec8c2d663a0ed72252d03d8b52656ae2a9a1f670846a8995cb9a2e57a18b19",
+}
+FROZEN_PROMPT_HASHES = {
+    "systemone": "d2556991e2b4da22cdb38a37ff07bbf5f0344824f2d03a1ef11f45f0534df44d",
+    "anthropic_batch": "a54d1b89ead09710cd9ef599c610c29c43c59cb629bf1cd99dc86548138788f6",
+    "openai_chat": "7f24ccdb78bb2378f846c9006fcc5473cdf95caf59caa99498251e41d683df89",
+}
+
+
+def test_existing_judge_hashes_are_frozen():
+    judges = load_judges(paths.judges_config_path())
+    for judge_id, expected in FROZEN_CONFIG_HASHES.items():
+        assert judges[judge_id].config_hash == expected, judge_id
+    for kind, expected in FROZEN_PROMPT_HASHES.items():
+        assert prompt_template_hash(kind) == expected, kind
+        assert prompt_template_hash(kind, "typesafe") == expected, kind
+
+
+GEMINI = """
+judges:
+  g:
+    kind: systemone
+    api: gemini
+    local: false
+    endpoint: https://generativelanguage.googleapis.com
+    model: gemini-decision-2
+    api_key_env: GEMINI_API_KEY
+    prices: {input_per_mtok: 0.10, output_per_mtok: 0.0, source: test, checked: 2026-12-16}
+"""
+
+
+def test_versioned_gemini_decision_judge():
+    judge = load_judges(paths.judges_config_path())["gemini-decision"]
+    assert judge.api == "gemini" and judge.cloud and judge.kind == "systemone"
+    assert judge.endpoint == "https://generativelanguage.googleapis.com"
+    assert judge.model == "gemini-decision-2"
+    assert judge.options["api_key_env"] == "GEMINI_API_KEY"
+    assert judge.prices["input_per_mtok"] == 0.10 and judge.prices["output_per_mtok"] == 0.0
+    assert judge.settings["api"] == "gemini"
+    assert load_judges(paths.judges_config_path())["winnow"].api == "typesafe"
+
+
+def test_gemini_api_enters_config_hash_and_prompt_hash(tmp_path):
+    gemini = _load(tmp_path, GEMINI)["g"]
+    typesafe = _load(tmp_path, GEMINI.replace("    api: gemini\n", ""))["g"]
+    assert typesafe.api == "typesafe" and "api" not in typesafe.settings
+    assert gemini.config_hash != typesafe.config_hash
+    assert prompt_template_hash("systemone", "gemini") != prompt_template_hash("systemone")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "field"),
+    [
+        ("local: false", "local: true", "local: false"),
+        ("    api_key_env: GEMINI_API_KEY\n", "", "api_key_env"),
+        (
+            "    prices: {input_per_mtok: 0.10, output_per_mtok: 0.0, source: test, checked: 2026-12-16}\n",
+            "",
+            "prices",
+        ),
+        ("https://generativelanguage", "http://generativelanguage", "https"),
+        ("api: gemini", "api: openai", "api"),
+    ],
+)
+def test_gemini_api_requirements_are_refused(tmp_path, old, new, field):
+    assert old in GEMINI
+    with pytest.raises(ConfigError, match=field):
+        _load(tmp_path, GEMINI.replace(old, new))

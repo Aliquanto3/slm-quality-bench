@@ -111,6 +111,7 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
   - d1-2B, d1-3B et Kev-4B, en Q4_K_M et en Q8_0. Sur GPU : 1,2 à 5,1 Gio sur la carte et p50 de 40 à 262 ms à 4 questions. Le contrat est tenu.
   - **Toujours aucun juge admissible.** Accord de 85 à 89 % (d1-3B, Kev-4B), et 92 % au plus même avec un seuil choisi après coup. Le biais Qwen de d1-3B dépasse aussi la limite (−6 et −8 pts). L'AUC monte à 0,76 à 0,84 : il y a un vrai signal, mais au seuil de 0,5 ces modèles disent presque toujours « vrai ». Q8 n'apporte rien par rapport à Q4.
   - **d1-2B non noté** : son architecture exige toute l'entrée dans un seul lot, que `llama-server` limite par défaut à 512 tokens. Écarté par Anaël le 2026-12-15 (option C) ; `-b/-ub` ne sont pas ajoutés à la story F.
+- **Gemini Decision 2 (story G, 2026-12-16) :** détail dans [`docs/mesures/gemini-decision-20261216/`](../mesures/gemini-decision-20261216/README.md). Accord de 97 % (comme `mimo`), AUC 0,981, coût projeté 0,24 $ pour la campagne ; non admissible au sens strict, biais Qwen de +6 pts pour un maximum de 5 (3 désaccords, tous sur des réponses non Qwen).
 - **Suite décidée par Anaël le 2026-12-15** (décisions 5 et 6 ci-dessous) : juges cloud pour la campagne, stories 3 à 5 gardées pour la question de l'aiguillage.
 
 ## Décisions d'Anaël (2026-12-15)
@@ -121,6 +122,8 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 4. **Mesure sur processeur seul :** retenue. Elle est obligatoire pour les modèles de **moins de 1 B paramètres**, avec latence p50 et p95 et RAM de pointe, carte graphique masquée. Pour les plus gros, elle reste facultative.
 5. **Juge de campagne (après l'essai des 2 à 5 B) :** `opus`, avec `mimo` en repli : ce sont les seuls juges qui passent la calibration (100 % et 97 % d'accord). Aucun modèle de décision local n'est retenu comme juge.
 6. **Stories 3 à 5 :** gardées, recentrées sur la question 2 de la fiche (quand appeler un modèle de décision local plutôt qu'un SLM), et non plus sur le juge. Leur découpage se fait dans une session à part.
+7. **Gemini Decision 2 (2026-12-16) :** essayé comme juge (story G, juge `gemini-decision`, offre payante seulement : l'offre gratuite sert à améliorer les produits de Google) et ajouté aux stories 3 à 5 comme référence de pointe en ligne face aux modèles de décision locaux et aux SLM, en tenant compte de son nom de modèle non daté (préversion).
+8. **Gemini Decision 2 après calibration (2026-12-16) :** option A. La règle stricte est gardée (biais Qwen de +6 pts pour un maximum de 5) : `opus` reste le juge de campagne, avec `mimo` en repli, et Gemini Decision 2 sert seulement de référence de pointe dans les stories 3 à 5.
 
 ## Décisions posées (historique)
 

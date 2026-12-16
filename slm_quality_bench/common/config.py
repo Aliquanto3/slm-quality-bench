@@ -919,6 +919,7 @@ JUDGE_OPERATIONAL_KEYS = (
     "wait_s",
 )
 JUDGE_SERVERS = ("ollama", "llamacpp")
+JUDGE_APIS = ("typesafe", "gemini")  # dialecte d'un juge systemone (AD-16)
 JUDGE_LLAMACPP_KEYS = ("binary", "build", "gguf", "ngl", "ctx", "wait_s")
 JUDGE_LLAMACPP_DEFAULT_CTX = 8192
 OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434"
@@ -937,6 +938,7 @@ _JUDGE_KIND_DEFAULTS: dict[str, dict[str, Any]] = {
         "prices": None,
         "chars_per_token": 3.0,
         "server": "ollama",
+        "api": "typesafe",
         # Clés propres à ``server: llamacpp`` (refusées avec ollama) ; ``ctx`` vaut 8192 si absent.
         "binary": None,
         "build": None,
@@ -999,6 +1001,11 @@ class JudgeConfig:
     def server(self) -> str:
         """Serveur du juge local : ``ollama`` (défaut) ou ``llamacpp`` (lancé par le banc)."""
         return str(self.options.get("server", "ollama"))
+
+    @property
+    def api(self) -> str:
+        """Dialecte d'un juge ``systemone`` : ``typesafe`` (défaut) ou ``gemini``."""
+        return str(self.options.get("api", "typesafe"))
 
     @property
     def cloud(self) -> bool:
@@ -1143,6 +1150,8 @@ def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
     _reject_unknown(value, {*required, *defaults}, where)
     if kind == "systemone" and value.get("server", "ollama") not in JUDGE_SERVERS:
         raise ConfigError(f"{where}.server : une valeur de {list(JUDGE_SERVERS)} attendue")
+    if kind == "systemone" and value.get("api", "typesafe") not in JUDGE_APIS:
+        raise ConfigError(f"{where}.api : une valeur de {list(JUDGE_APIS)} attendue")
     llamacpp = kind == "systemone" and value.get("server") == "llamacpp"
     for key in required:
         if key == "endpoint" and llamacpp:
@@ -1188,6 +1197,16 @@ def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
                 raise ConfigError(f"{where}.prices : obligatoire pour un juge hébergé")
         settings: dict[str, Any] = {"local": resolved["local"], "threshold": 0.5}
         settings.update(server_settings)
+        if resolved["api"] == "gemini":
+            # Dialecte Google : hébergé, https, clé et prix (déjà exigés plus haut pour un juge
+            # non local) ; entre dans config_hash. Absent = typesafe : hachages inchangés.
+            if resolved["local"]:
+                raise ConfigError(f"{where}.api : gemini exige local: false")
+            if resolved["server"] != "ollama":
+                raise ConfigError(f"{where}.api : gemini est incompatible avec server: llamacpp")
+            if resolved["endpoint"] is None or not resolved["endpoint"].startswith("https://"):
+                raise ConfigError(f"{where}.endpoint : https attendu avec api: gemini")
+            settings["api"] = "gemini"
     else:
         # Juge cloud : clé d'API et prix obligatoires, null compris (sinon coût et plafond nuls).
         if resolved["api_key_env"] is None:

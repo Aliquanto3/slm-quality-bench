@@ -23,6 +23,11 @@
 # avant le lancement) ; endpoint, ollama_url et unload_after interdits (port libre choisi par le
 # banc). server, build, ngl et ctx entrent dans config_hash ; server_version = llamacpp-<build_info>.
 # Juges llamacpp réels : essai des modèles de décision de 2 à 5 B (docs/mesures/).
+#
+# systemone, api: gemini (défaut : typesafe) : API Decisions de Google (POST /v1beta/decisions,
+# en-tête x-goog-api-key, champ input, criteria en true_description / false_description). Exige
+# local: false, endpoint https, api_key_env et prices ; api entre dans config_hash et change le
+# prompt_template_hash. Juge hébergé : questions privées refusées, --max-cost-usd obligatoire.
 judges:
   # Winnow-E4B (EldanRing/Winnow-E4B, GGUF Q8_0, Apache-2.0) importé dans Ollama comme
   # modèle à capacité « decision » ; Ollama sert /v1/systemone (décision d'Anaël, story 7).
@@ -272,3 +277,24 @@ judges:
       output_per_mtok: 0.0
       source: "OpenRouter et llmreference.com (agrégateurs, relevés le 2026-10-07, non revérifiés depuis)"
       checked: 2026-10-07
+  # Gemini Decision 2 (API Decisions de Google, préversion du 2026-12-15) : même contrat noul que
+  # les juges systemone, dialecte api: gemini. Offre PAYANTE obligatoire (l'offre gratuite sert à
+  # améliorer les produits de Google, avec relecture humaine possible : elle contaminerait le
+  # banc). Préversion : nom de modèle non daté, Google peut le changer ; seuils à recaler d'une
+  # version à l'autre selon sa doc. Français non documenté. Clé : variable GEMINI_API_KEY.
+  gemini-decision:
+    kind: systemone
+    api: gemini
+    local: false
+    endpoint: https://generativelanguage.googleapis.com
+    model: gemini-decision-2
+    api_key_env: GEMINI_API_KEY
+    max_attempts: 3
+    retry_wait_s: 30
+    timeout_s: 300
+    chars_per_token: 3.0
+    prices:
+      input_per_mtok: 0.10
+      output_per_mtok: 0.0
+      source: "https://aistudio.google.com/docs/decisions-api (offre payante, relevé le 2026-12-16)"
+      checked: 2026-12-16
