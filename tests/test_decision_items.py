@@ -1,4 +1,4 @@
-﻿"""Schéma ``qb.decision_item/1``, variantes et tirage par groupe (items inventés)."""
+"""Schéma ``qb.decision_item/1``, variantes et tirage par groupe (items inventés)."""
 
 from __future__ import annotations
 

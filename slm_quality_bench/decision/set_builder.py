@@ -255,8 +255,8 @@ def assemble(
     split_of = assign_splits(selected, config.seed)
     version, phrases = load_injections()
     rows: list[dict[str, Any]] = []
-    # « injection » n'apparaît que si un type exclu (INJECTION_EXCLUDED_TYPES) l'a fait sauter.
-    skipped = {name: 0 for name in VARIANT_NAMES if name != "injection"}
+    # Chaque variante a sa clé, à 0 si rien n'a été sauté : forme stable du manifeste.
+    skipped = dict.fromkeys(VARIANT_NAMES, 0)
     for base in selected:
         row = finalize({**base, "split": split_of[base["group"]]})
         validate_item(row)
