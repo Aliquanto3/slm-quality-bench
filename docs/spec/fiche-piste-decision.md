@@ -125,6 +125,39 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 7. **Gemini Decision 2 (2026-12-16) :** essayé comme juge (story G, juge `gemini-decision`, offre payante seulement : l'offre gratuite sert à améliorer les produits de Google) et ajouté aux stories 3 à 5 comme référence de pointe en ligne face aux modèles de décision locaux et aux SLM, en tenant compte de son nom de modèle non daté (préversion).
 8. **Gemini Decision 2 après calibration (2026-12-16) :** option A. La règle stricte est gardée (biais Qwen de +6 pts pour un maximum de 5) : `opus` reste le juge de campagne, avec `mimo` en repli, et Gemini Decision 2 sert seulement de référence de pointe dans les stories 3 à 5.
 
+9. **Sources de `decision-fr` (2026-12-16) :** option B.
+   - Un cœur privé, la seule mesure non contaminée.
+   - Une tranche publique, publiée à part : questions écrites des députés (Licence Ouverte 2.0), MASSIVE fr-FR (CC-BY-4.0, marqué « probablement vu à l'entraînement ») et DecisionBench core-fr, si la licence de ses données est confirmée.
+10. **Rédaction des questions privées :** option B.
+    - Opus rédige ; `mimo` vérifie chaque réponse ; les désaccords vont à Anaël.
+    - Anaël relit un échantillon de 10 %.
+    - Quatre types : tri de courriels, routage vers un service, urgence (de 1 à 4), hameçonnage ou injection.
+11. **Questions fermées françaises du jeu actuel :** reprises (option A), pour comparer la réponse rédigée déjà notée et la décision sur la même question. Les sources anglaises restent dehors.
+12. **Taille :** M.
+    - 800 questions privées, soit 200 par type.
+    - Environ 300 questions publiques et environ 90 reprises en plus.
+    - 40 % pour régler les seuils, 60 % pour le test.
+13. **Modèles de décision locaux :** option A. Kev-4B Q4, d1-3B Q4, kev 0,8 B, laya-ml et d1-omni (processeur seul en plus sous 1 B), et Julia-1 s'il se charge (téléchargé avant la campagne).
+14. **SLM comparés (réflexion coupée) :** option A. Nemotron 3.5 Bolt E4B, gemma4 e4b, qwen3.5 4b, gemma4 e2b et LFM 2.5 2,6 B.
+15. **Gemini Decision 2 et questions privées :** option B.
+    - Gemini reçoit la tranche publique et les questions privées **générées** : contenu inventé, renouvelable par la graine, marqué `cloud_ok`.
+    - Les questions écrites à la main ou reprises du jeu actuel ne partent jamais chez lui.
+
+## Découpage révisé des stories 3 à 5 (2026-12-16)
+
+Contrats partagés : [`contrat-decision.md`](contrat-decision.md) (AD-20). Le découpage indicatif plus haut est remplacé par ces fiches :
+
+| Story | Fiche | Contenu |
+|---|---|---|
+| 4a | [`stories/decision-4a-jeu.md`](stories/decision-4a-jeu.md) | schéma `qb.decision_item/1`, tirage calibration/test, variantes, `build-decision-set` |
+| 3a | [`stories/decision-3a-moteur.md`](stories/decision-3a-moteur.md) | commande `decide`, moteur `systemone` (Ollama, llama-server, Gemini), mémoire et latence |
+| 4b | [`stories/decision-4b-sources.md`](stories/decision-4b-sources.md) | importeurs publics, conversion des questions fermées françaises de set-v3 |
+| 4c | [`stories/decision-4c-questions-privees.md`](stories/decision-4c-questions-privees.md) | 800 questions privées rédigées, vérifiées, relues par Anaël (humaine en partie) |
+| 3b | [`stories/decision-3b-slm-probs.md`](stories/decision-3b-slm-probs.md) | probabilités d'options des SLM (Ollama `logprobs`, llama.cpp `n_probs`) |
+| 5a | [`stories/decision-5a-scores-aiguillage.md`](stories/decision-5a-scores-aiguillage.md) | mesures, seuils, couverture/justesse, renvoi au hasard, aiguillage simulé |
+| 6 | [`stories/decision-6-campagne.md`](stories/decision-6-campagne.md) | campagne sur la tour (processus détaché) |
+| 5b | [`stories/decision-5b-rapport.md`](stories/decision-5b-rapport.md) | section « décider ou rédiger » du rapport et de la page des collègues |
+
 ## Décisions posées (historique)
 
 1. **Ordre.**

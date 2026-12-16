@@ -1,48 +1,64 @@
-# Run autonome : piste décision, stories 1 et 2
+# Run autonome : piste décision, stories 3 à 6 (« décider ou rédiger »)
 
-Stories : `docs/spec/fiche-piste-decision.md` (« Découpage indicatif », fiche validée le 2026-12-15). Contrat de référence : § 1 de `docs/spec/etat-de-l-art-modeles-decision.md`. Modèle de run : `modeles/run-autonome.md` d'agent-cost-kit. Run précédent (llama.cpp, nouveaux SLM) : `archive/run-autonome-2026-12-09-llamacpp.md`, avec ses PR #78 et #79 et le verdict `office_use` de Bonsai en attente d'Anaël, hors de ce run.
+Fiche : `docs/spec/fiche-piste-decision.md` (décisions 9 à 15 du 2026-12-16, « Découpage révisé »). Contrats partagés : `docs/spec/contrat-decision.md` (AD-20). Fiches des stories : `docs/spec/stories/decision-*.md`. Run précédent (stories 1 et 2, F et G) : `archive/run-autonome-2026-12-15-decision-1-2.md`.
 
 ## Périmètre
 
 | Périmètre | Epics | Note |
 |---|---|---|
-| Dans le run | Epics 1 à 2 | stories 1 (contrat du juge `systemone`) et 2 (essai des modèles de décision sur la tour) de la fiche |
-| Hors run | Epics 3 à 5 | moteur de génération `systemone`, jeu `decision-fr`, rapport : décidés par Anaël sur les résultats de 1 et 2 |
+| Dans le run | Epics 3 à 6 | stories 4a, 3a, 4b, 4c, 3b, 5a, 6 et 5b de la piste décision |
+| Hors run | Epics 1 à 2 | stories 1, 2, F et G, déjà fusionnées |
 
-Au plus 1 story en développement à la fois.
+Au plus 3 stories en développement à la fois.
 
 ## Règles du run
 
-- Chaîne par story : `dev-story` (Sonnet) → `second-avis` (Haiku) → `reviewer` (Opus, rebasé, avec l'état de la CI). Branches `fix/…` (story 1), `bench/…` ou `docs/…` (story 2). Fusion par merge commit, jamais de squash ni de push sur `main`.
-- Story 2 : générations et essais de chargement en processus détaché (`Start-Process`, journal sous `data/`), un seul à la fois, `status` vérifié avant (aucune campagne en cours). Aucune donnée de `data/`, question privée ni extrait de réponse dans un commit.
-- Fichier d'état hors des PR de story : branche `chore/etat-run`, PR à part en fin de run. Après `gh pr merge`, vérifier `MERGED` puis `git log -1` sur `main`.
-- Arrêt et notification d'Anaël : choix du juge de campagne, suite des stories 3 à 5, téléchargement, Ollama ou GPU en panne.
-- Heure du journal prise par `date`.
+- **Chaîne par story** : `dev-story` (Sonnet) → `second-avis` (Haiku) → `reviewer` (Opus, rebasé, avec l'état de la CI).
+  - 3a passe par `dev-story` avec `model: opus` : moteur multi-couches à trois API (formes relevées dans le contrat, § 3).
+  - 4c : la rédaction des questions est faite par Opus (décision 10), et non par un sous-agent Sonnet.
+  - Branches `feat/decision-<story>` ; `bench/decision-campagne` (6) ; `docs/…`. Fusion par merge commit, jamais de squash ni de push sur `main`.
+- **Worktrees** : un par story (`git worktree prune` avant chaque lancement ; suppression en fin de run seulement). Tests ciblés et ruff en local ; la CI de branche sert de suite complète.
+- **Contrats** : un écart à `contrat-decision.md` s'écrit d'abord dans ce fichier par l'orchestrateur, puis il est envoyé aux stories en cours.
+- **Fusion de 3a et de 3b** : `status` vérifié avant, aucune campagne de génération en cours (l'empreinte du harnais change, contrat § 1).
+- **Données** :
+  - aucune donnée de `data/`, question privée ni extrait de réponse dans un commit, une PR, un journal versionné ou ce fichier ;
+  - rien chez Google hors des items `cloud_ok` (décision 15) ;
+  - conditions de MiMo relues avant le premier envoi (4c).
+- **Story 6** : processus détaché (`Start-Process`, journal sous `data/`), `machine.lock`, `status` vérifié avant (aucune autre campagne). Aucun téléchargement pendant la campagne : tout se télécharge à l'étape 1 de la story 6.
+- **Fichier d'état** hors des PR de story : branche `chore/etat-run`, PR à part. Après `gh pr merge`, vérifier `MERGED`, puis `git log -1` sur `main`. `gh run watch <id> --interval 60`.
+- **Heure du journal** prise par `date`. `uv run python` ou `.venv\Scripts\python`, jamais `python` nu.
+- **Arrêt et notification d'Anaël** :
+  - désaccords de 4c et relecture de l'échantillon (environ 1 h) ;
+  - taux de rejet de l'échantillon au-dessus de 10 % ;
+  - conditions de MiMo qui permettraient l'entraînement ;
+  - licence des données de DecisionBench non couverte : la source est écartée et Anaël est prévenu, sans arrêt ;
+  - modèle hors du cadre bureautique ;
+  - coût Gemini au-dessus de 1 $ ;
+  - publication de la page des collègues et version publiée.
+  - Le run continue en attendant sur ce qui ne dépend pas de la réponse.
+- **Coût estimé** :
+  - rédaction des 800 questions par Opus : 10 à 15 $ ;
+  - vérification par `mimo` : moins de 2 $ ;
+  - Gemini : moins de 0,50 $ ;
+  - chaîne des 7 stories de code : environ 10 à 12 $, au tarif mesuré par story.
 
-## Sprint 1 — Piste décision
+## Sprint 1 — Décider ou rédiger
 
 | Vague | Stories en parallèle | Après |
 |---|---|---|
-| V0 | 1 | — |
-| V1 | 2 (mixte) | 2 ← 1 |
+| V0 | 4a ★ | — |
+| V1 | 3a ★ · 4b · 4c (mixte) | 3a ← 4a ; 4b ← 4a ; 4c ← 4a |
+| V2 | 3b · 5a | 3b ← 3a ; 5a ← 3a, 4a |
+| V3 | 6 (mixte) · 5b | 6 ← 3b, 4b, 4c, 5a ; 5b ← 5a |
+
+Les fichiers partagés se répartissent ainsi :
+- `ollama/client.py` et `llamacpp/client.py` : 3a puis 3b ;
+- `decision/commands.py` : 3a puis 3b, sans 5a ;
+- `decision/sources.py` : 4a puis 4b ;
+- `__main__.py` : 4a, puis 3a et 4b (même vague), puis 5a, une ligne chacun, à rebaser ;
+- `REVIEW.md` : 4a puis 3a.
 
 ## Journal
 
-- 2026-12-15 06:46 · run · décision · run lancé par la session de cadrage (stories 1 et 2 de la fiche) ; état du run précédent archivé · —
-- 2026-12-15 06:47 · 1 · dev · lancé (dev-story Sonnet, worktree slm-qb-d1, branche fix/juge-systemone-contrat) · —
-- 2026-12-15 06:52 · 1 · dev · fini, 407 tests ciblés verts · 1f2f949
-- 2026-12-15 06:57 · 1 · second-avis · 8 low, aucun medium ni high · 1f2f949
-- 2026-12-15 06:57 · 1 · PR · #81 ouverte · 1f2f949
-- 2026-12-15 07:48 · 1 · review · passe 1 Opus : 1 medium corrigé (id de critère en double refusé à la lecture), 4 low corrigés, 1 pre-existing reporté · 8aa37df
-- 2026-12-15 08:03 · 1 · CI · verte · 8aa37df
-- 2026-12-15 08:03 · 1 · review · passe 2 Opus : aucun Important ; revue consignée dans la fiche · e116e52
-- 2026-12-15 08:20 · 1 · CI · verte · e116e52
-- 2026-12-15 08:20 · 1 · fusion · PR #81 MERGED · f39b584
-- 2026-12-15 · 2 · décision · d1:2b et pplx-decider-flash : tags Ollama MLX seulement (Mac) ; remplacés par d1:3b-q8_0 et kev:4b-q4_K_M · —
-- 2026-12-15 08:39 · 2 · dev · fini : laya-ml, d1-omni, kev-08b mesurés (GPU et processeur seul) et calibrés, accord 62 à 79 %, aucun admissible · f9fe717
-- 2026-12-15 08:39 · 2 · report · d1-3B et kev 4 B non essayés : téléchargement à ~150 Ko/s (~4 h), arrêté ; décision à Anaël · —
-- 2026-12-15 08:43 · 2 · second-avis · 2 medium (conclusion « hasard » trop forte, généralisation dans deferred-work), 9 low · f9fe717
-- 2026-12-15 08:54 · 2 · review · passe 1 Opus : 2 medium corrigés (formulations), 8 low corrigés ; correctifs de rédaction vérifiés par l'orchestrateur, pas de passe 2 · 9a0834c
-- 2026-12-15 09:06 · 2 · CI · verte · 9a0834c
-- 2026-12-15 09:06 · 2 · fusion · PR #82 MERGED · e30e77e
-- 2026-12-15 09:06 · run · attente humaine · Anaël : juge de campagne (recommandation : opus, repli mimo), essai des modèles de 3 à 5 B (téléchargement lent), suite des stories 3 à 5 · —
+- 2026-12-16 16:39 · run · décision · décisions 9 à 15 d'Anaël (toutes les recommandations) ; contrats, AD-20 et fiches 3a à 6 écrits par la session de cadrage ; état du run précédent archivé · —
+- 2026-12-16 16:47 · run · second-avis · specs relues (Haiku) : 1 high, 12 medium et 2 low, tous corrigés dans le contrat, AD-20 et les fiches ; formes choice/score de TypeSafe, Ollama et Google relevées · —
