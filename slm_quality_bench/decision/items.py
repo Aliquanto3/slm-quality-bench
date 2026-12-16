@@ -245,6 +245,8 @@ def validate_item(item: Mapping[str, Any], *, check_hashes: bool = True) -> None
             raise _fail(where, "group", f"forme opaque « {source}/<numéro> » attendue")
     elif not _text(group):
         raise _fail(where, "group", "texte non vide attendu")
+    elif not group.startswith(f"{source}/") or len(group) == len(source) + 1:
+        raise _fail(where, "group", f"forme « {source}/<groupe> » attendue")
     oqid = item["origin_question_id"]
     if oqid is not None and not _text(oqid):
         raise _fail(where, "origin_question_id", "identifiant ou null attendu")

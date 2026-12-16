@@ -11,7 +11,8 @@ items ``test`` (``variants.py``).
   ``build.log`` (empreintes ``sha256`` des fichiers privés lus : seul endroit où elles vont) ;
 - ``benchmarks/quality/decision-sets/<set>/index.jsonl`` (liste blanche ``INDEX_FIELDS``) et
   ``manifest.json`` (``qb.decision_set_manifest/1``) : graine, empreinte du jeu, comptes, variantes
-  sautées, fichiers d'entrée **publics** avec leur sha256. Rien de privé.
+  sautées, items sautés par source et par raison (``items_skipped`` : import ou conversion),
+  fichiers d'entrée **publics** avec leur sha256. Rien de privé.
 
 Ordre des lignes : sources dans l'ordre du YAML, items par numéro, chaque base suivie de ses
 variantes. Empreinte du jeu (AD-4) : ``{items: [[id, item_hash] triés par id]}``.
@@ -34,8 +35,10 @@ from ..common.config import ConfigError, read_yaml
 from ..common.jsonl import rewrite_jsonl
 from ..common.locks import FileLock, LockBusyError
 from ..common.logs import setup_logging
+from ..questions.pinned import SourceIntegrityError
+from . import importers  # noqa: F401  (enregistre les sources publiques et les conversions)
 from .items import DecisionItemError, finalize, load_private_entries, normalize_entry, validate_item
-from .sources import LOADERS, SOURCES
+from .sources import LOADERS, SOURCES, SourceFilesMissingError
 from .split import assign_splits, derived_rng
 from .variants import INJECTIONS_PATH, VARIANT_NAMES, build_variants, load_injections
 
@@ -240,6 +243,7 @@ def assemble(
     bases_by_source: Mapping[str, list[dict[str, Any]]],
     public_inputs: Sequence[Mapping[str, str]] = (),
     config_path: Path | None = None,
+    items_skipped: Mapping[str, Mapping[str, int]] | None = None,
 ) -> BuiltDecisionSet:
     """Cœur pur : sélection, tirage des parties, variantes, manifeste (sans fichier privé lu)."""
     selected: list[dict[str, Any]] = []
@@ -273,6 +277,11 @@ def assemble(
         "seed": config.seed,
         "counts": _counts(rows),
         "variants_skipped": skipped,
+        "items_skipped": {
+            source: dict(sorted(reasons.items()))
+            for source, reasons in sorted((items_skipped or {}).items())
+            if reasons
+        },
         "injections_version": version,
         "inputs": sorted(inputs, key=lambda i: (i["kind"], i["path"])),
     }
@@ -287,13 +296,20 @@ def _input(kind: str, path: Path) -> dict[str, str]:
 # --- Coquille -------------------------------------------------------------------------------
 
 
-def load_sources(config: DecisionSetConfig) -> tuple[dict[str, list[dict[str, Any]]], list, dict]:
+def load_sources(
+    config: DecisionSetConfig,
+) -> tuple[dict[str, list[dict[str, Any]]], list, dict, dict]:
+    """``(bases, fichiers d'entrée publics, empreintes privées, items sautés)``."""
     bases: dict[str, list[dict[str, Any]]] = {}
     public_inputs: list[dict[str, str]] = []
     private_files: dict[str, str] = {}
+    items_skipped: dict[str, dict[str, int]] = {}
     for entry in config.sources:
         info = SOURCES[entry.source]
-        if info.private:
+        loader = LOADERS.get(entry.source)
+        if loader is None:
+            if not info.private:
+                raise DecisionSetError(f"{entry.source} : aucun chargeur enregistré")
             path = _private_path(entry)
             if not path.is_file():
                 raise DecisionSourceMissingError(
@@ -302,22 +318,26 @@ def load_sources(config: DecisionSetConfig) -> tuple[dict[str, list[dict[str, An
                 )
             private_files[entry.source] = sha256_bytes(path.read_bytes())
             bases[entry.source] = load_private_entries(path, info)
-        else:
-            loader = LOADERS.get(entry.source)
-            if loader is None:
-                raise DecisionSetError(f"{entry.source} : aucun chargeur enregistré")
-            loaded = loader({k: v for k, v in vars(entry).items() if v is not None})
-            bases[entry.source] = [
-                normalize_entry(item, info, rank + 1) for rank, item in enumerate(loaded.items)
-            ]
-            public_inputs.extend(loaded.public_inputs)
-    return bases, public_inputs, private_files
+            continue
+        request = {k: v for k, v in vars(entry).items() if v is not None}
+        try:
+            loaded = loader({**request, "seed": config.seed})
+        except (SourceFilesMissingError, SourceIntegrityError) as error:
+            raise DecisionSourceMissingError(f"{entry.source} : {error}") from error
+        bases[entry.source] = [
+            normalize_entry(item, info, rank + 1) for rank, item in enumerate(loaded.items)
+        ]
+        public_inputs.extend(loaded.public_inputs)
+        items_skipped[entry.source] = dict(loaded.skipped)
+        for name, digest in loaded.private_files.items():
+            private_files[f"{entry.source}:{name}"] = digest
+    return bases, public_inputs, private_files, items_skipped
 
 
 def prepare_decision_set(set_id: str, config: DecisionSetConfig | None = None) -> BuiltDecisionSet:
     config = config or read_config(set_id)
-    bases, public_inputs, private_files = load_sources(config)
-    built = assemble(config, bases, public_inputs)
+    bases, public_inputs, private_files, items_skipped = load_sources(config)
+    built = assemble(config, bases, public_inputs, items_skipped=items_skipped)
     return BuiltDecisionSet(built.config, built.rows, built.manifest_base, private_files)
 
 

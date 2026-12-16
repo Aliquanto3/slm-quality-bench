@@ -36,6 +36,11 @@ Une ligne correspond à un état : un texte, avec de 1 à 8 questions typées. L
 
 ### Règles
 
+- **Écarts actés le 2026-12-16** (stories 4a et 4b) :
+  - `decision_type` est un **identifiant** `[a-z][a-z0-9_]{0,31}` (`ministere`, `intention`, `abstention`, `tool_choice`, `email_triage`…), publié dans l'index : jamais un texte libre ;
+  - le `group` d'un item **public** garde le préfixe `<source>/` (`validate_item`) : `qe-an-ministere/l17-culture`, `massive-fr/1042`. Un item privé garde la forme opaque `<source>/<numéro>` ;
+  - une source peut sauter des items à l'import ou à la conversion : le manifeste du jeu les compte par source et par raison (`items_skipped`, champ facultatif de `qb.decision_set_manifest/1`) ;
+  - un chargeur de source reçoit la graine du jeu (`seed`) avec l'entrée du YAML ; une source privée peut avoir un chargeur quand elle convertit des questions privées de set-v3.
 - **`choice`** : de 2 à 20 options, clés `A` à `T`. La limite de 20 vient de `top_logprobs` d'Ollama. Libellés uniques dans une question, de 64 caractères au plus. Chaque option peut porter une `description` (facultative, avec `description_en`).
 - **`score`** : de 2 à 10 niveaux, rangés du plus bas au plus haut, clés `1` à `9`, puis `X` pour le dixième ; la réponse est la clé du niveau.
 - **`noul`** : la réponse est un booléen.

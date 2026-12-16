@@ -1,0 +1,186 @@
+# Table des ministères (source qe-an-ministere), version 1.
+#
+# Les intitulés de ministère de l'Assemblée nationale changent à chaque gouvernement (83 formes
+# sur la XVIIe législature). Chaque ministère stable ci-dessous (`key`) a un libellé français et
+# anglais (64 caractères au plus, uniques) et la liste des intitulés bruts (`minInt.abrege`)
+# qu'il recouvre. Comparaison après NFC, apostrophe droite et casse repliée.
+#
+# Un intitulé absent de la table (ministère composite dont le domaine principal n'est pas
+# évident, très rare) fait sauter la question, comptée sous « ministere_hors_table ». Le tirage
+# des dix options prend la bonne réponse et neuf autres clés de cette table.
+#
+# `mentions` : mots (minuscules, sans accents) par lesquels un texte désigne ce ministère ; ils
+# servent seulement à détecter un destinataire resté dans l'état (voir `ministry_mention.yaml`).
+version: 1
+ministries:
+  - key: interieur
+    fr: Intérieur
+    en: Interior
+    mentions: [interieur, securite du quotidien]
+    aliases: ["Intérieur", "Intérieur (M)", "Intérieur (MD)", "Sécurité du quotidien"]
+  - key: sante
+    fr: Santé
+    en: Health
+    mentions: [sante]
+    aliases:
+      - "Santé et accès aux soins"
+      - "Santé, familles, autonomie et personnes handicapées"
+  - key: travail
+    fr: Travail et emploi
+    en: Labour and employment
+    mentions: [travail, emploi]
+    aliases: ["Travail et solidarités", "Travail et emploi"]
+  - key: economie
+    fr: Économie et finances
+    en: Economy and finance
+    mentions: [economie, finances]
+    aliases:
+      - "Économie, finances, souveraineté industrielle et numérique"
+      - "Économie, finances, souveraineté industrielle, énergétique et numérique"
+      - "Économie, finances et industrie"
+      - "Économie, finances, souveraineté industrielle et énergétique"
+  - key: justice
+    fr: Justice
+    en: Justice
+    mentions: [justice, sceaux]
+    aliases: ["Justice"]
+  - key: agriculture
+    fr: Agriculture et souveraineté alimentaire
+    en: Agriculture and food sovereignty
+    mentions: [agriculture, souverainete alimentaire]
+    aliases:
+      - "Agriculture, souveraineté alimentaire"
+      - "Agriculture, agro-alimentaire et souveraineté alimentaire"
+      - "Agriculture, souveraineté alimentaire et forêt"
+  - key: transition_ecologique
+    fr: Transition écologique
+    en: Ecological transition
+    mentions: [transition ecologique, ecologie, environnement, biodiversite]
+    aliases:
+      - "Transition écologique, biodiversité, forêt, mer et pêche"
+      - "Transition écologique, énergie, climat et prévention des risques"
+      - "Transition écologique, biodiversité et négociations internationales"
+      - "Transition écologique"
+  - key: education_nationale
+    fr: Éducation nationale
+    en: National education
+    mentions: [education nationale, education, jeunesse]
+    aliases: ["Éducation nationale", "Réussite scolaire et enseignement professionnel"]
+  - key: enseignement_superieur
+    fr: Enseignement supérieur et recherche
+    en: Higher education and research
+    mentions: [enseignement superieur, recherche, espace]
+    aliases:
+      - "Enseignement supérieur, recherche et espace"
+      - "Enseignement supérieur et recherche (MD)"
+      - "Enseignement supérieur et recherche"
+  - key: affaires_etrangeres
+    fr: Europe et affaires étrangères
+    en: Europe and foreign affairs
+    mentions: [affaires etrangeres, europe, francophonie]
+    aliases:
+      - "Europe et affaires étrangères"
+      - "Europe"
+      - "Francophonie, partenariats internationaux et Français de l'étranger"
+      - "Francophonie et partenariats internationaux"
+  - key: culture
+    fr: Culture
+    en: Culture
+    mentions: [culture]
+    aliases: ["Culture"]
+  - key: transports
+    fr: Transports
+    en: Transport
+    mentions: [transports, transport]
+    aliases: ["Transports"]
+  - key: armees
+    fr: Armées et anciens combattants
+    en: Armed forces and veterans
+    mentions: [armees, anciens combattants, defense]
+    aliases:
+      - "Armées et anciens combattants"
+      - "Armées"
+      - "Armées et anciens combattants (MD)"
+      - "Mémoire et anciens combattants"
+  - key: sports
+    fr: Sports, jeunesse et vie associative
+    en: Sports, youth and community life
+    mentions: [sports, sport, vie associative]
+    aliases: ["Sports, jeunesse et vie associative"]
+  - key: logement
+    fr: Logement et ville
+    en: Housing and urban policy
+    mentions: [logement, ville, renovation urbaine]
+    aliases:
+      - "Logement"
+      - "Ville et Logement"
+      - "Logement et rénovation urbaine"
+      - "Ville"
+  - key: outre_mer
+    fr: Outre-mer
+    en: Overseas territories
+    mentions: [outre-mer, outremer]
+    aliases: ["Outre-mer"]
+  - key: amenagement_territoire
+    fr: Aménagement du territoire et décentralisation
+    en: Regional planning and decentralisation
+    mentions: [amenagement du territoire, decentralisation, ruralite, territoires]
+    aliases:
+      - "Aménagement du territoire et décentralisation"
+      - "Partenariat territoires et décentralisation"
+      - "Ruralité"
+  - key: fonction_publique
+    fr: Fonction publique et simplification
+    en: Civil service and simplification
+    mentions: [fonction publique, simplification, action publique]
+    aliases:
+      - "Action publique, fonction publique et simplification"
+      - "Fonction publique, simplification et transformation de l'action publique"
+      - "Fonction publique et réforme de l'État"
+  - key: industrie_energie
+    fr: Industrie et énergie
+    en: Industry and energy
+    mentions: [industrie, energie]
+    aliases: ["Industrie et énergie", "Industrie", "Énergie"]
+  - key: numerique
+    fr: Numérique et intelligence artificielle
+    en: Digital affairs and artificial intelligence
+    mentions: [numerique, intelligence artificielle]
+    aliases: ["Intelligence artificielle et numérique"]
+  - key: solidarites_autonomie
+    fr: Solidarités, autonomie et handicap
+    en: Solidarity, autonomy and disability
+    mentions: [solidarites, autonomie, handicap, famille]
+    aliases:
+      - "Autonomie et handicap"
+      - "Solidarités, autonomie et égalité entre femmes et hommes"
+      - "Personnes en situation de handicap"
+      - "Autonomie et personnes handicapées"
+      - "Famille et petite enfance"
+  - key: egalite
+    fr: Égalité femmes-hommes et lutte contre les discriminations
+    en: Gender equality and anti-discrimination
+    mentions: [egalite, discriminations, citoyennete]
+    aliases:
+      - "Égalité entre les femmes et les hommes et lutte contre les discriminations"
+      - "Égalité entre les femmes et les hommes"
+      - "Citoyenneté et lutte contre les discriminations"
+  - key: commerce_pme
+    fr: Commerce, artisanat et PME
+    en: Trade, crafts and small businesses
+    mentions: [commerce, artisanat, pme, tourisme, consommation]
+    aliases:
+      - "Commerce, artisanat, PME, économie sociale et solidaire"
+      - "PME, commerce, artisanat, tourisme et pouvoir d'achat"
+      - "Tourisme"
+      - "Consommation"
+  - key: comptes_publics
+    fr: Comptes publics et budget
+    en: Public accounts and budget
+    mentions: [comptes publics, budget]
+    aliases: ["Action et comptes publics", "Comptes publics", "Budget et comptes publics"]
+  - key: premier_ministre
+    fr: Premier ministre
+    en: Prime Minister
+    mentions: [premier ministre, relations avec le parlement, porte-parole]
+    aliases: ["Premier ministre", "Relations avec le Parlement", "Porte-parole du Gouvernement"]
