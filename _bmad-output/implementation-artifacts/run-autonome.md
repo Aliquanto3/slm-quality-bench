@@ -107,3 +107,19 @@ Les fichiers partagés se répartissent ainsi :
 - 2026-12-16 18:07 · 7.1 · second-avis · 0 high, 1 medium (binaire absent → FileNotFoundError hors ModelStoppedError), 5 low (plafond Gemini en >, rejeux non recontrôlés…) · 689856d
 - 2026-12-16 18:07 · 7.1 · review · lancée (Opus, passe 1), PR #91 · 689856d
 - 2026-12-16 18:09 · run · décision · renumérotation demandée par Anaël pour le panneau de suivi : 3a→7.1, 3b→7.2, 4a→8.1, 4b→8.2, 4c→8.3, 4d→8.4, 5a→9.1, 5b→9.2, 6→10.1 (epics 7 à 10) ; sprint-status.yaml réaligné ; état recopié à la racine de la session après chaque mise à jour, sans commit sur main · —
+- 2026-12-16 18:21 · 8.3 · dev · tri de courriels rédigé : 200 + 20 de réserve, 0 erreur validate_item, clés de q1 à 20 % chacune, q2 à 50 % ; q2 corrélée à la clé de q1 (sens de l'action), noté pour le README · —
+- 2026-12-16 18:21 · 8.3 · dev · rédaction du routage lancée (Opus) · —
+- 2026-12-16 18:27 · 7.1 · review · passe 1 : 1 medium corrigé (binaire absent → code 2), plafond Gemini en >=, Gemini seul sans Ollama, environnement enfant sans clé ; prête · 7c95681
+- 2026-12-16 18:27 · 7.1 · CI · verte · 7c95681
+- 2026-12-16 18:27 · 7.1 · fusion · PR #91 MERGED ; machine.lock libre avant fusion (aucune génération en cours) · 14c60e8
+- 2026-12-16 18:28 · 9.1 · dev · lancé (Sonnet, ..\slm-qb-d5a) · —
+- 2026-12-16 18:29 · 8.2 · review · passe 1 : 2 medium corrigés (fuite du destinataire : règle v2, item sauté si titre ou libellé du ministère destinataire reste ; 6 213 questions gardées sur 15 297), DecisionBench renvoyée à 8.4 ; prête · 4f5e321
+- 2026-12-16 18:29 · 8.2 · décision · main (7.1) fusionnée dans la branche, conflit d'une ligne dans __main__.py résolu, 240 tests ciblés verts · a09e336
+- 2026-12-16 18:39 · 9.1 · dev · fini ; 245 tests ciblés verts · 7aae257
+- 2026-12-16 18:39 · run · décision · écarts de 9.1 acceptés : verdict « le SLM seul » quand 30 cas sont atteignables mais qu'aucun seuil n'égale S ; p-values par paired_test (bootstrap pour l'IC) ; tranche « contaminated » ; contrat à tenir par 7.2 : manifest.blocking.models[].{id, engine, backend, tag} · —
+- 2026-12-16 18:39 · 9.1 · second-avis · lancé (Haiku) · 7aae257
+- 2026-12-16 18:41 · 8.2 · CI · verte · a09e336
+- 2026-12-16 18:41 · 8.2 · fusion · PR #92 MERGED · 8cc68c5
+- 2026-12-16 18:41 · 7.2 · dev · lancé (Sonnet, ..\slm-qb-d3b) · —
+- 2026-12-16 18:42 · 9.1 · second-avis · 0 high, 2 medium (décider ou rédiger mêle privé et public ; blocked ignoré par MAE et Brier), 3 low · 7aae257
+- 2026-12-16 18:42 · 9.1 · review · lancée (Opus, passe 1), PR #93 · 7aae257
