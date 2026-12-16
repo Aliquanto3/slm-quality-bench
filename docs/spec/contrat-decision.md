@@ -100,6 +100,8 @@ Sources : `docs.typesafe.ai/api/system-one.md`, `api.typesafe.ai/openapi.json`, 
 - La variante `en_labels` envoie les libellés anglais comme clés.
 - **Limites Gemini, niveau payant 1** : 4 500 requêtes par minute, 3 M tokens par minute, et une dépense plafonnée à 10 $ sur 10 minutes glissantes.
 - **`model_reported`** : le nom de modèle rendu par le serveur (Gemini : de quoi dater la préversion).
+- **`device: cloud`** pour les lignes Gemini (décision du 2026-12-16, story 3a) ; la clé porte alors `|cloud|`.
+- **`cost_usd`**, champ facultatif des lignes Gemini (sans incrément de `qb.decision/1`) : coût de la requête, lu dans `usage` ou estimé (décision du 2026-12-16, story 3a).
 
 ## 4. Campagne de décision
 
@@ -122,6 +124,7 @@ Le YAML est sous `slm_quality_bench/campaigns/decision-<date>.yaml`, avec `kind:
 - Il échantillonne la mémoire avec `MemorySampler` et écrit `memory.jsonl` : pic de la carte, RAM disponible la plus basse, RAM du serveur.
 - Un modèle `gemini` ne reçoit **que** les items `cloud_ok: true`. Le filtre est fait par le code, et son compte figure dans le manifeste. Il ne prend pas `machine.lock`, et `max_cost_usd` est obligatoire.
 - Un rejeu Gemini de 50 items `base` (graine fixe) se fait au début et à la fin de la campagne, en lignes à part (`model: <id>-replay`).
+- Rejeux nommés `model: <id>-replay-start` et `<id>-replay-end` (décision du 2026-12-16, story 3a : un seul `<id>-replay` ferait collision de clé) ; le rejeu de fin n'a lieu qu'une fois toutes les autres lignes écrites.
 
 ## 5. Résultats
 

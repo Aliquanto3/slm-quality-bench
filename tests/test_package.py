@@ -78,6 +78,7 @@ STATS_MODULES = {
         # Ollama : ollama/client.py seul (AD-9) ; contrat /v1/systemone du juge, local ou
         # hébergé (AD-16) : judge/systemone.py.
         # llamacpp/judge_server.py : /health et /props du llama-server du juge, aucune requête de modèle.
+        # decision/hosted.py : requête hébergée de décision (Gemini), exception d'AD-20.
         (
             "httpx2",
             {
@@ -85,13 +86,15 @@ STATS_MODULES = {
                 "llamacpp/client.py",
                 "llamacpp/judge_server.py",
                 "judge/systemone.py",
+                "decision/hosted.py",
             },
         ),
         # SDK des juges cloud (AD-15) : judge/ seulement.
         ("anthropic", {"judge/haiku.py"}),
         ("openai", {"judge/mimo.py"}),
         ("yaml", {"common/config.py"}),
-        ("jsonschema", {"common/schemas.py"}),
+        # decision/schema.py : qb.decision/1 et qb.decision_manifest/1 (exception d'AD-20).
+        ("jsonschema", {"common/schemas.py", "decision/schema.py"}),
         # Réseau des importeurs (AD-15) : un seul module télécharge les jeux publics.
         ("huggingface_hub", {"questions/importers/remote.py"}),
         ("datasets", {"questions/importers/remote.py"}),
