@@ -147,3 +147,21 @@ Les fichiers partagés se répartissent ainsi :
 - 2026-12-16 19:36 · 9.1 · CI · verte · 3f52d25
 - 2026-12-16 19:36 · 9.1 · fusion · PR #93 MERGED · 9c5f30b
 - 2026-12-16 19:36 · 9.2 · dev · lancé (Sonnet, ..\slm-qb-d5b) · —
+- 2026-12-16 19:39 · 8.3 · dev · script verifier_mimo.py et squelette du README écrits (client simulé, 12 tests verts, aucun envoi) ; coût estimé ~0,6 $ pour 800 items · 23db5e8
+- 2026-12-16 19:39 · 8.3 · attente humaine · MIMO_API_KEY absente de l'environnement de la session (et GEMINI_API_KEY pour 10.1) : le lancement réel de verifier_mimo.py reviendra à Anaël, après l'assemblage du fichier privé et un --dry-run · —
+- 2026-12-16 19:43 · 9.2 · dev · fini (points 1, 2 et 4 ; page des collègues non touchée) ; 161 tests ciblés verts, rapport de génération inchangé · 01ea5dd
+- 2026-12-16 19:43 · run · décision · courbe couverture/justesse : champ facultatif curve (points de la partie test, sans texte) ajouté au résumé de 9.1, plutôt qu'un SVG sans courbe ; à faire dans la revue de 9.2 · —
+- 2026-12-16 19:43 · 9.2 · second-avis · lancé (Haiku) · 01ea5dd
+- 2026-12-16 19:45 · 9.2 · second-avis · 2 high (massive-fr dans « En bref » ; « sans perte » pour une différence non significative), 3 medium (amélioration non établie, marge de 2 points omise, meilleure paire sans compte), 4 low · 01ea5dd
+- 2026-12-16 19:45 · 9.2 · review · lancée (Opus, passe 1), PR #96 · 01ea5dd
+- 2026-12-16 19:48 · 8.4 · review · passe 1 : 2 medium corrigés (fin d'instruction, vérité JS), base 0 des rangs prouvée sur l'amont (validate.ts:58-62, stats.ts:74-76), erreurs internes en TsError ; comptes inchangés (259 items) ; prête · 30d5f67
+- 2026-12-16 19:48 · 8.4 · décision · main (9.1) fusionnée dans la branche sans conflit, 343 tests ciblés verts · b904ca4
+- 2026-12-16 19:59 · 8.4 · CI · verte · b904ca4
+- 2026-12-16 19:59 · 8.4 · fusion · PR #95 MERGED · 3f1d6e9
+- 2026-12-16 19:59 · 10.1 · dev · préparation lancée (étapes 1 et 2 : téléchargements, contrôles, sondes ; ..\slm-qb-d6) · —
+- 2026-12-16 20:06 · 10.1 · dev · étape 1 faite : sources publiques épinglées et vérifiées, GGUF et 8 tags Ollama contrôlés ; Julia-1 retiré (français non déclaré, risque de contamination MASSIVE) · 4fbf8db
+- 2026-12-16 20:06 · 10.1 · attente humaine · sondes arrêtées après 2 sur 5 : RAM disponible ~4 Gio sur 32 au repos (mémoire noyau non paginée 14,3 Gio, fuite probable d'un pilote), creux sous 1 Gio pendant la sonde ; redémarrage de la tour demandé à Anaël avant les 3 sondes restantes ; carte dans le cadre (Nemotron et Gemma4 E4B rendent leurs logprobs) · —
+- 2026-12-16 20:10 · 8.3 · dev · hameçonnage rédigé (200 + 20, 0 erreur, moitié hameçonnage moitié injection, domaines rééquilibrés pour qu'ils ne trahissent pas la réponse) ; fichier privé assemblé : 800 items (200 par type) et 80 de réserve, validate_item sans erreur ; verifier_mimo --dry-run : 1 600 requêtes, coût estimé 0,54 $ · —
+- 2026-12-16 20:10 · run · décision · la variante injection est exclue pour le type phishing (sa phrase est elle-même une consigne à un assistant : un item faux deviendrait défendable en vrai) ; exclusion comptée au manifeste ; correctif fix/decision-injection-phishing · —
+- 2026-12-16 20:10 · 8.3 · dev · correctif de la variante injection lancé (Sonnet, ..\slm-qb-dfix) · —
+- 2026-12-16 20:10 · 8.3 · attente humaine · lancement réel de verifier_mimo.py demandé à Anaël (clé MIMO_API_KEY), commande transmise · —

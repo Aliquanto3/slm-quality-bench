@@ -1,5 +1,5 @@
 # Statuts du run « nouveaux petits modèles et moteur llama.cpp » (run-autonome.md).
-last_updated: 2026-12-16 19:36
+last_updated: 2026-12-16 19:59
 development_status:
   epic-1: done
   1-1-releve-aa-v5: done
@@ -30,9 +30,9 @@ development_status:
   8-1-jeu: done
   8-2-sources: done
   8-3-questions-privees: in-progress
-  8-4-decisionbench: in-progress
+  8-4-decisionbench: done
   epic-9: in-progress
   9-1-scores-aiguillage: done
   9-2-rapport: in-progress
-  epic-10: backlog
-  10-1-campagne: backlog
+  epic-10: in-progress
+  10-1-campagne: in-progress
