@@ -86,4 +86,5 @@ Branche fusionnée avec `origin/main` (story 4b, 8cc68c5) avant le jugement : co
 - **Nit**, low, second avis 3 — rejeté : la division `wall_s / len(qids)` est dans la boucle sur `qids`, donc jamais par 0.
 - **Nit**, low, second avis 4 — corrigé : un `manifest.json` qui n'est pas du JSON sortait en code 2 (« Lancement refusé ») ; il sort en code 1 (`ScoringError`). Test `test_unreadable_manifest_is_an_error_exit`.
 - **Nit**, low, second avis 5 — rejeté, déjà documenté (« Réalisation ») : le p (test z groupé, puis Holm) sert au verdict « aiguillage utile », l'IC bootstrap au verdict « suffit seule » et à l'affichage ; le bootstrap ne donne pas de p, et un IC non corrigé ne se compare de toute façon pas à un p corrigé par Holm.
+- **Important**, medium, CI de branche (hors second avis) — corrigé : `scoring.py` importait `stats.multiple` au chargement ; `statsmodels` y tire `pandas` puis `pyarrow`, si bien que la CLI entière les chargeait (`test_cli_loads_without_network_libraries` rouge). `holm` est importé dans `pairs_summary`.
 - Complexité : 0 constat (une seule passe par lot de sorties ; `tune_threshold` en O(n log n)).

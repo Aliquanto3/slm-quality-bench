@@ -52,7 +52,6 @@ from ..stats import selective as ss
 from ..stats.bootstrap import paired_bootstrap_ci
 from ..stats.clustered import clustered_mean_se, mean_interval
 from ..stats.mcnemar import discordant_counts, mcnemar_exact
-from ..stats.multiple import holm
 from . import campaign as dc
 from .schema import DecisionSchemaError, validate_decision, validate_manifest
 from .sources import SOURCES
@@ -540,6 +539,9 @@ def pairs_summary(data: Data) -> list[dict[str, Any]]:
                                 selected,
                             )
                         )
+    # Import local : statsmodels charge pandas et pyarrow, que la CLI ne doit pas charger.
+    from ..stats.multiple import holm
+
     reject_random, adjusted_random = holm([e.versus_random.p for e in evals])
     reject_slm, adjusted_slm = holm([e.versus_slm.p for e in evals])
     records = []
