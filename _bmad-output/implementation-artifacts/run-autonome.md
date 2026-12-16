@@ -171,3 +171,5 @@ Les fichiers partagés se répartissent ainsi :
 - 2026-12-16 20:15 · 9.2 · décision · robustesse : phrase de méthode ajoutée (injection mesurée sans l'hameçonnage, non comparable aux deux autres variantes ; nombre de questions par variante déjà dans la table), demande de la session parente · 4aeaa53
 - 2026-12-16 20:25 · 8.3 · fusion · PR #97 correctif injection fusionnée (CI verte sur b0e2f96), MERGED vérifié · b6b935a
 - 2026-12-16 20:26 · 9.2 · fusion · PR #96 rapport de décision fusionnée (CI verte sur 4aeaa53, fusion propre avec b6b935a, fichiers disjoints), MERGED vérifié · ab37d22
+- 2026-12-16 20:40 · 10.1 · décision · Anaël : « Garder Julia si c'est juste une heure. OK pour redémarrer quand nécessaire. » Julia-1 Q8_0 téléchargé (sha256 ff6cbbe8… conforme, révision 28ada03), chargé par llama-server b13097, /v1/systemone répond en 228 ms ; remis dans la campagne, réserve de méthode au rapport (français non déclaré, aucune conclusion sur massive-fr) · aca19e7 / 242517c
+- 2026-12-16 20:40 · 8.3 · attente humaine · vérification mimo lancée par Anaël à 20:40 (sa clé), en cours · —
