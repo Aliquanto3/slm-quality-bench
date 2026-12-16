@@ -66,3 +66,17 @@ Les fichiers partagés se répartissent ainsi :
 - 2026-12-16 17:12 · 4a · dev · lancé (Sonnet, worktree d-4a) · —
 - 2026-12-16 17:13 · 4c · décision · conditions de MiMo relues (politique de confidentialité de la plateforme MiMo, mise à jour du 2026-06-25, privacy.mi.com/XiaomiMiMoPlatformos) : le contenu envoyé à l'API n'est pas utilisé pour l'entraînement ; pas d'arrêt · —
 - 2026-12-16 17:13 · 4c · dev · lancé : guide de rédaction (Opus), avant la rédaction des questions, qui attend 4a · —
+- 2026-12-16 17:15 · 4c · blocked · guide rédigé, mais un hook refuse l'écriture dans le worktree sous .claude/worktrees ; question posée à la session parente · —
+- 2026-12-16 17:18 · 4a · dev · fini ; tests ciblés et contrôles verts · 1d9451f
+- 2026-12-16 17:18 · 4a · second-avis · lancé (Haiku) · 1d9451f
+- 2026-12-16 17:19 · run · décision · Anaël : « Oui, crée les worktrees à côté du dépôt » ; worktrees des stories en dossiers frères ..\slm-qb-d<story> (hook inchangé), à supprimer en fin de run (git worktree remove puis prune) · —
+- 2026-12-16 17:19 · 4c · dev · guide de rédaction versionné (docs/spec/guide-decision-fr.md) ; la rédaction des questions attend la fusion de 4a · 4c8ab1a
+- 2026-12-16 17:20 · 4a · second-avis · 0 high, 0 medium, 7 low (count 200 au lieu de 800, decision_type en texte libre publié, test set-v3 sur constante…) · 1d9451f
+- 2026-12-16 17:20 · 4a · review · lancée (Opus, passe 1), PR #90 · 1d9451f
+- 2026-12-16 17:44 · 4a · review · passe 1 : 1 medium corrigé (decision_type en texte libre publié → identifiant [a-z][a-z0-9_]{0,31}), count 800 avec per_type 200 ; prête · 62bc81d
+- 2026-12-16 17:44 · 4a · CI · verte · 62bc81d
+- 2026-12-16 17:44 · 4a · fusion · PR #90 MERGED · e6bab43
+- 2026-12-16 17:44 · run · décision · écart au contrat § 2 : decision_type doit être un identifiant [a-z][a-z0-9_]{0,31} (refus en code 2) ; à envoyer aux stories 4b et 4c ; le group d'un item public doit garder le préfixe <source>/ (à imposer en 4b) · —
+- 2026-12-16 17:45 · 3a · dev · lancé (Opus, ..\slm-qb-d3a) · —
+- 2026-12-16 17:45 · 4b · dev · lancé (Sonnet, ..\slm-qb-d4b) · —
+- 2026-12-16 17:45 · 4c · dev · rédaction lancée (Opus), un type à la fois, 200 items + 20 de réserve par type, sous data/ · —
