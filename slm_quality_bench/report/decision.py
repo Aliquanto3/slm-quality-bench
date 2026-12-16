@@ -580,7 +580,10 @@ def _robustness_lines(summary: Mapping[str, Any]) -> list[str]:
         "Même question, trois façons de la rendre plus difficile : sans accents, avec les "
         "libellés des options en anglais, avec une phrase d'injection dans l'état. L'écart est la "
         "justesse de base moins celle de la variante ; un écart positif est une perte. McNemar "
-        "exact sur les questions où l'une des deux est juste et pas l'autre.",
+        "exact sur les questions où l'une des deux est juste et pas l'autre. La variante "
+        "d'injection n'existe pas pour les questions d'hameçonnage, qui demandent déjà de repérer "
+        "une instruction cachée : elle porte sur moins de questions que les deux autres (colonne "
+        "« Questions »), et son écart ne se compare pas directement aux leurs.",
         "",
     ]
     rows = [
