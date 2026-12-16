@@ -72,7 +72,7 @@ Branche `feat/decision-3a`. Code : `common/gemini.py`, `ollama/client.py` (`syst
 - Le libellé des deux issues `noul` vaut `Oui.` / `Non.` (`NOUL_CRITERIA`) : les phrases du juge parlent d'une « réponse » évaluée.
 - Clés YAML d'un modèle `llamacpp` : `binary`, `build`, `ngl` (99), `ctx` (8192), `wait_s` (600). Clés d'un modèle Gemini : `chars_per_token` (3), `max_attempts` (3), `retry_wait_s` (10), `timeout_s` (120), `endpoint`. Les réglages d'exploitation restent hors du `blocking`.
 - Une réponse illisible ou un refus 400/413/422 donnent une ligne `error`. Un serveur local injoignable arrête le modèle sans ligne, sans attente ni relance (AD-13 simplifié). La chauffe sert aussi de sonde 501.
-- La campagne qui compte un modèle Ollama exige Ollama joignable à chaque lancement, y compris `--model <gemini>` : sa version et son `digest` entrent au manifeste.
+- La campagne qui compte un modèle Ollama exige Ollama joignable au premier lancement (sa version et son `digest` entrent au manifeste) ; ensuite, `--model <gemini>` les relit au manifeste, sans Ollama ni `machine.lock` (revue, passe 1).
 - Le contrôle GPU (AD-13) a lieu une fois, au lancement. Il n'est pas refait avant chaque passe `gpu`.
 
 ### Reports
@@ -80,3 +80,19 @@ Branche `feat/decision-3a`. Code : `common/gemini.py`, `ollama/client.py` (`syst
 - La RAM du serveur n'est pas mesurée dans `memory.jsonl` (`qb.decision_memory/1` : pic de la carte et RAM disponible minimale seulement). Il faudra une sonde par processus.
 - La règle « `cpu` obligatoire sous 1 B » (décision 4) n'est pas contrôlée : le YAML ne porte pas la taille du modèle.
 - `ctx` n'est pas envoyé à Ollama : le contrat `/v1/systemone` n'a pas d'`options.num_ctx`.
+
+## Revue
+
+### Passe 1 (2026-12-16, SHA revu 689856d, CI verte)
+
+Base à jour (`origin/main` e6bab43 ancêtre, pas de rebase). Second avis (Haiku) repris point par point.
+
+- **Important** · medium · second avis 1 · corrigé : binaire `llama-server` ou `ollama` absent → `FileNotFoundError` traversait `decide()` (traceback, campagne arrêtée sans code). Les fabriques de processus passent par `_launch_guard` : `OSError` au lancement → `DecideConfigError` (code 2, message qui nomme le binaire), `finally` des serveurs respecté, aucune ligne ; erreur du banc, pas échec du modèle.
+- **Nit** · low · second avis 2 · corrigé : plafond testé en `>=` (« atteindrait » de la fiche) ; test du plafond exactement atteint.
+- **Nit** · low · second avis 3 · rejeté : la dépense ne change pas entre deux essais (un envoi 408/429/5xx ne rend pas d'`usage`), le contrôle fait avant le premier envoi vaut pour les suivants ; motif écrit dans la docstring de `hosted.py`.
+- **Nit** · low · second avis 4 · corrigé : `--model <gemini>` relit `digest` et `server_version` des modèles Ollama au manifeste existant, sans Ollama ni `machine.lock` ; premier lancement sans manifeste : Ollama reste exigé (code 1). Deux tests.
+- **Nit** · low · second avis 5 · corrigé : `child_env()` retire de l'environnement de `ollama serve` les variables `api_key_env` de la campagne et les noms en `_API_KEY`, `_TOKEN`, `_SECRET`.
+- **Nit** · low · second avis 6 · corrigé : tests du binaire absent (llama.cpp, passe processeur d'Ollama) et du plafond exactement atteint.
+- **Nit** · low · revue (complexité) · corrigé : `check_errors` reparcourait toutes les lignes de la passe à chaque ligne écrite (O(n²) par passe) ; compte tenu à jour dans `run_lines`.
+- Décisions de l'orchestrateur reportées au contrat (§ 3 et § 4) : `device: cloud`, `cost_usd` facultatif, rejeux `<id>-replay-start` / `<id>-replay-end`.
+- Report (service réel) : vérifier sur un vrai `ollama serve` processeur et un vrai `llama-server` que le message d'un binaire absent sort bien en code 2 sous Windows (`Popen` lève `FileNotFoundError`, simulé ici).

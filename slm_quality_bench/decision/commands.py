@@ -95,6 +95,7 @@ OLLAMA_CPU_ENV = {
     "OLLAMA_VULKAN": "false",
     "GGML_VK_VISIBLE_DEVICES": "-1",
 }
+SECRET_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET")  # retirés de l'environnement des serveurs
 METADATA_HINT = (
     "statut 501 : le modèle n'a pas la métadonnée decision.type (GGUF sans "
     "{arch}.decision.type) ; choisir un modèle de décision"
@@ -123,6 +124,32 @@ def make_process_factory() -> llamacpp_client.ProcessFactory:
 def make_ollama_process_factory() -> Callable[..., llamacpp_client.ServerProcess]:
     """Fabrique de processus de ``ollama serve`` : ``(argv, log_path, env)``."""
     return llamacpp_client.popen_process_factory
+
+
+def _launch_guard(factory: Callable[..., llamacpp_client.ServerProcess]) -> Callable[..., Any]:
+    """Binaire absent ou non exécutable : erreur de configuration du banc (code 2), jamais un
+    échec du modèle ; ``JudgeLlamaServer`` et ``ollama_cpu_server`` gardent leur ``finally``."""
+
+    def launch(argv: Sequence[str], *args: Any) -> llamacpp_client.ServerProcess:
+        try:
+            return factory(argv, *args)
+        except OSError as exc:
+            raise DecideConfigError(
+                f"{argv[0]} introuvable ou non exécutable ({exc.strerror or exc}) : vérifier "
+                "le chemin du binaire dans le YAML de la campagne"
+            ) from None
+
+    return launch
+
+
+def child_env(campaign: dc.DecisionCampaign) -> dict[str, str]:
+    """Environnement d'un serveur local lancé par le banc, sans clé d'API ni jeton."""
+    names = {str(m.options["api_key_env"]).upper() for m in campaign.models if m.hosted}
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name.upper() not in names and not name.upper().endswith(SECRET_SUFFIXES)
+    }
 
 
 def make_port() -> int:
@@ -199,6 +226,24 @@ def resolve_models(
     return resolved
 
 
+def resolved_from_manifest(campaign: dc.DecisionCampaign, path: Path) -> dict[str, dict[str, Any]]:
+    """Valeurs lues au lancement d'origine (``digest``, ``server_version``) des modèles Ollama,
+    reprises du manifeste quand aucun modèle local n'est choisi ; le reste comme
+    ``resolve_models``."""
+    with open(path, encoding="utf-8") as handle:
+        existing = json.load(handle)
+    validate_manifest(existing)
+    recorded = {entry.get("id"): entry for entry in existing["blocking"]["models"]}
+    resolved = resolve_models(campaign, None)
+    for model in campaign.models:
+        if model.backend == "ollama":
+            entry = recorded.get(model.id, {})
+            resolved[model.id] = {
+                name: entry[name] for name in ("digest", "server_version") if name in entry
+            }
+    return resolved
+
+
 def check_gpu(campaign: dc.DecisionCampaign, client: OllamaClient | None) -> dict[str, Any]:
     """Contrôle du GPU avant tout chargement (AD-13) ; ``/api/ps`` lu au mieux."""
     settings = campaign.gpu_check
@@ -263,10 +308,11 @@ def ollama_cpu_server(
 ) -> Iterator[OllamaClient]:
     """``ollama serve`` du banc, masqué de la carte, sur un port libre ; arrêté à la sortie."""
     port = make_port()
-    env = {**os.environ, **OLLAMA_CPU_ENV, "OLLAMA_HOST": f"127.0.0.1:{port}"}
+    env = {**child_env(campaign), **OLLAMA_CPU_ENV, "OLLAMA_HOST": f"127.0.0.1:{port}"}
     folder = dc.decision_dir(campaign.id)
     log = _reserve_log(folder, "ollama-cpu")
-    proc = make_ollama_process_factory()([campaign.ollama["binary"], "serve"], log, env)
+    launch = _launch_guard(make_ollama_process_factory())
+    proc = launch([campaign.ollama["binary"], "serve"], log, env)
     client = ollama_client(campaign, f"http://127.0.0.1:{port}")
     try:
         started = CLOCK()
@@ -341,7 +387,7 @@ def local_engine(
         ngl=0 if device == "cpu" else int(options["ngl"]),
         ctx=int(options["ctx"]),
         wait_s=float(options["wait_s"]),
-        process_factory=make_process_factory(),
+        process_factory=_launch_guard(make_process_factory()),
         transport=make_transport(),
         port_factory=make_port,
         sleep=SLEEP,
@@ -511,8 +557,7 @@ class Runner:
         if "cost_usd" in record:
             self.costs[line.model] += record["cost_usd"]
 
-    def check_errors(self, p: dc.Pass) -> None:
-        errors = sum(1 for line in p.lines if self.statuses.get(line.key) == "error")
+    def check_errors(self, p: dc.Pass, errors: int) -> None:
         if errors > ERROR_RATE_MAX * len(p.lines):
             raise ModelStoppedError(
                 f"modèle {p.model.id} ({p.device}) : {errors} ligne(s) error sur "
@@ -525,12 +570,16 @@ class Runner:
         pending: Sequence[dc.PlannedLine],
         produce: Callable[[dc.PlannedLine], Mapping[str, Any]],
     ) -> bool:
-        """Écrit les lignes ; ``False`` sur arrêt demandé (lu entre deux lignes)."""
+        """Écrit les lignes ; ``False`` sur arrêt demandé (lu entre deux lignes). Les lignes
+        ``error`` de la passe sont comptées une fois puis tenues à jour (pas de parcours de la
+        passe à chaque ligne)."""
+        errors = sum(1 for line in p.lines if self.statuses.get(line.key) == "error")
         for line in pending:
             if self.stop.should_stop():
                 return False
             self.write(line, p.model, produce(line))
-            self.check_errors(p)
+            errors += self.statuses[line.key] == "error"
+            self.check_errors(p, errors)
         return True
 
     def run_local(self, p: dc.Pass, pending: Sequence[dc.PlannedLine], ctx: dict) -> bool:
@@ -635,10 +684,17 @@ def decide(campaign_id: str, model_id: str | None = None) -> int:
             len(items),
             ", ".join(model.id for model in selected),
         )
-        client = ollama_client(campaign) if has_ollama else None
-        if client is not None:
-            stack.callback(client.close)
-        resolved = resolve_models(campaign, client)
+        manifest_file = dc.manifest_path(campaign_id)
+        if has_ollama and not local and manifest_file.exists():
+            # Gemini seul : ni serveur local ni machine.lock ; version et digest d'Ollama relus
+            # au manifeste (le blocking reste comparé avant toute ligne).
+            client = None
+            resolved = resolved_from_manifest(campaign, manifest_file)
+        else:
+            client = ollama_client(campaign) if has_ollama else None
+            if client is not None:
+                stack.callback(client.close)
+            resolved = resolve_models(campaign, client)
         gpu_result = check_gpu(campaign, client) if local else None
         passes = dc.plan(campaign, items, selected)
         manifest = dc.build_manifest(
@@ -654,7 +710,7 @@ def decide(campaign_id: str, model_id: str | None = None) -> int:
                 "gpu_check": gpu_result,
             },
         )
-        existing_manifest = ensure_manifest(dc.manifest_path(campaign_id), manifest)
+        existing_manifest = ensure_manifest(manifest_file, manifest)
         manifest_hash = sha256_hex(existing_manifest["blocking"])
         stack.enter_context(keep_awake())
         stop = stack.enter_context(StopFlag(dc.stop_path(campaign_id)))

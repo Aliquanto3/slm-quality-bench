@@ -503,3 +503,80 @@ def test_status_of_a_decision_campaign_not_started(bench, capsys):
     assert main(["status", "--campaign", CAMPAIGN]) == 0
     assert "Campagne de décision decision-test : 0 / ? lignes" in capsys.readouterr().out
     assert not dc.decision_dir(CAMPAIGN).exists()  # lecture seule
+
+
+# --- Revue, passe 1 -------------------------------------------------------------------------
+
+
+def test_missing_llama_server_binary_is_code_2_without_line(bench, monkeypatch, tmp_path):
+    bench.write([llama_model(tmp_path)], items=[item(2, split="calib")])
+    server = FakeLlamaServer()
+    use_llama(monkeypatch, server)
+
+    def missing(argv, log_path):
+        raise FileNotFoundError(2, "Le fichier spécifié est introuvable", argv[0])
+
+    monkeypatch.setattr(commands, "make_process_factory", lambda: missing)
+    assert run() == 2
+    assert lines() == []
+    assert not (dc.decision_dir(CAMPAIGN) / "llamacpp.pid").exists()
+    log = dc.log_path(CAMPAIGN).read_text(encoding="utf-8")
+    assert "llama-server-fake introuvable ou non exécutable" in log
+
+
+def test_missing_ollama_binary_for_cpu_pass_is_code_2_after_gpu_lines(bench, monkeypatch):
+    bench.write([ollama_model(devices=["gpu", "cpu"])], items=[item(2, split="calib")])
+    use_ollama(monkeypatch, FakeOllama(models={TAG: FakeModel(capabilities=["completion"])}))
+
+    def missing(argv, log_path, env):
+        raise FileNotFoundError(2, "Le fichier spécifié est introuvable", argv[0])
+
+    monkeypatch.setattr(commands, "make_ollama_process_factory", lambda: missing)
+    monkeypatch.setattr(commands, "make_port", lambda: 8555)
+    assert run() == 2
+    assert [(line["device"], line["status"]) for line in lines()] == [("gpu", "ok")]
+    assert "ollama introuvable ou non exécutable" in dc.log_path(CAMPAIGN).read_text(
+        encoding="utf-8"
+    )
+
+
+def test_ollama_cpu_server_env_drops_api_keys_and_tokens(bench, monkeypatch):
+    bench.write([ollama_model(), gemini_model()])
+    monkeypatch.setenv("QB_TEST_GEMINI_KEY", "cle")
+    monkeypatch.setenv("HF_TOKEN", "jeton")
+    monkeypatch.setenv("OPENAI_API_KEY", "cle2")
+    monkeypatch.setenv("QB_ORDINAIRE", "garde")
+    env = commands.child_env(dc.load_decision_campaign(CAMPAIGN))
+    assert "QB_TEST_GEMINI_KEY" not in env and "HF_TOKEN" not in env
+    assert "OPENAI_API_KEY" not in env
+    assert env["QB_ORDINAIRE"] == "garde"
+
+
+def test_gemini_alone_resumes_without_ollama_once_manifest_exists(bench, monkeypatch):
+    bench.write(
+        [ollama_model(), gemini_model()], items=[item(2, split="calib")], replay={"count": 0}
+    )
+    use_ollama(monkeypatch, FakeOllama(models={TAG: FakeModel(capabilities=["completion"])}))
+    assert run("--model", "kev") == 0
+
+    def unreachable(request):
+        raise httpx2.ConnectError("Ollama arrêté", request=request)
+
+    monkeypatch.setattr(commands, "make_transport", lambda: httpx2.MockTransport(unreachable))
+    google = Google()
+    use_google(monkeypatch, google)
+    assert run("--model", "gem") == 0
+    assert len(google.bodies) == 1
+    assert [line["model"] for line in lines()] == ["kev", "gem"]
+
+
+def test_gemini_alone_first_launch_still_needs_ollama_for_the_manifest(bench, monkeypatch):
+    bench.write([ollama_model(), gemini_model()], items=[item(2, split="calib")])
+
+    def unreachable(request):
+        raise httpx2.ConnectError("Ollama arrêté", request=request)
+
+    monkeypatch.setattr(commands, "make_transport", lambda: httpx2.MockTransport(unreachable))
+    use_google(monkeypatch, Google())
+    assert run("--model", "gem") == 1
+    assert lines() == []

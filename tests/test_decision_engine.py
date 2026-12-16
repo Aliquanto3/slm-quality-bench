@@ -399,3 +399,21 @@ def test_decision_package_import_direction():
     for name in ("ollama", "llamacpp"):
         for path in (package / name).rglob("*.py"):
             assert imported(path) & inner <= {"common", name}, path.name
+
+
+def test_gemini_cost_cap_exactly_reached_does_not_send():
+    # Un token d'entrée estimé (1 000 000 caractères par token) à 1 $ le token, sortie gratuite :
+    # l'envoi est estimé à 1 $ ; 1 $ déjà dépensé, plafond 2 $ : il l'atteindrait, rien ne part.
+    google = Google(OK)
+    client = decider(
+        google,
+        prices={"input_per_mtok": 1_000_000, "output_per_mtok": 0},
+        chars_per_token=1_000_000.0,
+        max_cost_usd=2.0,
+    )
+    client.spent_usd = 1.0
+    with pytest.raises(CostCapReachedError, match="plafond de 2.0000 \\$ atteint"):
+        client.decide(gemini_body())
+    assert google.requests == []
+    client.spent_usd = 0.999
+    assert client.decide(gemini_body()).status == "ok"

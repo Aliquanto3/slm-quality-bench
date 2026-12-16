@@ -6,7 +6,9 @@ d'une requête hébergée de la piste décision (AD-20, REVIEW §1). L'appelant
   permis (``trust_env``), comme le juge hébergé.
 - Plafond : avant chaque envoi, dépense cumulée du modèle (lignes déjà écrites comprises) +
   estimation de l'envoi (caractères / ``chars_per_token`` en entrée, 16 tokens de sortie par
-  question) > ``max_cost_usd`` → ``CostCapReachedError``, rien n'est envoyé. Coût réel lu dans
+  question) >= ``max_cost_usd`` (plafond atteint ou dépassé) → ``CostCapReachedError``, rien
+  n'est envoyé. Un envoi en échec (408, 429, 5xx) ne rend pas d'``usage`` et n'est pas
+  compté ; la dépense ne change pas entre deux essais, le contrôle fait avant le premier vaut. Coût réel lu dans
   ``usage`` (``total_input_tokens``, ``total_output_tokens``), estimation à défaut.
 - Statut 400 de sécurité → résultat ``blocked`` (non-réponse du modèle) ; statut 400 de clé
   refusée, 401, 402, 403, 404 → ``HostedLaunchError`` (arrêt du modèle, aucune ligne) ; autre
@@ -121,7 +123,7 @@ class GeminiDecider:
 
     def decide(self, body: Mapping[str, Any]) -> HostedResult:
         estimate = self.estimate(body)
-        if self.spent_usd + estimate > self.max_cost_usd:
+        if self.spent_usd + estimate >= self.max_cost_usd:
             raise CostCapReachedError(
                 f"modèle {self.model} : plafond de {self.max_cost_usd:.4f} $ atteint (dépense "
                 f"{self.spent_usd:.4f} $ + estimation de l'envoi suivant {estimate:.4f} $) ; "
