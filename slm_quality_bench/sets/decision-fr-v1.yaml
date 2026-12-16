@@ -1,0 +1,11 @@
+# Jeu de décision decision-fr-v1 (piste décision, AD-20) : construit par
+# `python -m slm_quality_bench build-decision-set --set decision-fr-v1`.
+# Pour l'instant la seule source `decision-fr` (privée, hors dépôt) ; la story 4b ajoute les
+# sources publiques. `count` = nombre d'items ; `per_type` (facultatif) = effectifs par
+# `decision_type`, de somme `count` ; `file` (facultatif, sources privées) = chemin relatif à
+# $QUALITY_BENCH_DATA, par défaut `private/<source>.yaml`.
+# Tirage calibration/test (40/60 par groupe, stratifié par type) et variantes avec `seed`.
+set: decision-fr-v1
+seed: 20261216
+sources:
+  - {source: decision-fr, count: 200, file: private/decision-fr.yaml}

@@ -173,6 +173,43 @@ python -m slm_quality_bench review-sample --set set-v1 --per-source 5 --writing 
   - Le manifeste ne porte aucun texte de question ni cible ; le test des exports (`tests/test_exports.py`) rejette tout champ hors liste.
 - **`review-sample`** assemble le jeu en mémoire par le même `assemble` que `build-set` (il applique donc `exclude` et refuse un identifiant exclu inconnu), sans verrou et sans écrire de jeu (ni `sets/<s>/`, ni `benchmarks/`). Il n'écrit que les deux échantillons sous `$QUALITY_BENCH_DATA/review/` (id, groupe, messages, tours, outils, cible, critères) et son journal `sets/log-review-sample.log`. Ne jamais commiter ni copier les échantillons dans une PR.
 
+## Jeu de décision (`decision-fr`, AD-20)
+
+Piste « décider ou rédiger » : un jeu à part (`qb.decision_item/1`, contrat `docs/spec/contrat-decision.md` § 2), construit par `build-decision-set`. `qb.question/1`, `build-set` et set-v1 à set-v3 ne changent pas.
+
+```powershell
+# items.jsonl et build.log sous $QUALITY_BENCH_DATA/decision-sets/<s>/ ; index et manifeste versionnés
+# benchmarks/quality/decision-sets/<s>/ ; réécrit à l'identique, sans réseau, sous machine.lock
+python -m slm_quality_bench build-decision-set --set decision-fr-v1
+```
+
+- **YAML de jeu** (`slm_quality_bench/sets/<s>.yaml`) : `set`, `seed`, `sources: [{source, count, per_type?, file?}]`. `count` = nombre d'items ; `per_type` = effectifs par `decision_type` de somme `count` ; `file` (source privée) = chemin relatif à `$QUALITY_BENCH_DATA`, par défaut `private/<source>.yaml`. L'échantillon se tire par groupes entiers (graine `[seed, "select", source]`).
+- **Registre** (`decision/sources.py`) : slug, licence, privé, `cloud_ok` par défaut, producteur, `contamination` (`likely` | `unknown`). Seule `decision-fr` (privée, maison, `unknown`) existe en 4a ; la 4b y ajoute les sources publiques par `register_source`.
+- **Questions privées** : `$QUALITY_BENCH_DATA/private/decision-fr.yaml`, une liste d'entrées (jamais dans le dépôt, un test ou un journal) :
+
+```yaml
+- id: decision/decision-fr/0001     # decision/<source>/<numéro>, unique
+  group: decision-fr/0001           # opaque : <source>/<numéro>, jamais de texte rédigé
+  decision_type: triage             # texte court ; sert de strate au tirage
+  generated: false                  # vrai : questions rédigées par un modèle -> cloud_ok vrai
+  state: "…"                        # l'état à évaluer
+  questions:                        # de 1 à 8, clés q1, q2…
+    q1: {type: choice, instructions: "…", answer: B,
+         options: [{key: A, label: "…", label_en: "…", description: "…"}, {key: B, label: "…"}]}
+    q2: {type: noul, instructions: "…", answer: true}
+    q3: {type: score, instructions: "…", answer: "3",
+         levels: [{key: "1", label: "…"}, {key: "2", label: "…"}, {key: "3", label: "…"}]}
+```
+
+  - `choice` : 2 à 20 options, clés `A` à `T` dans l'ordre. `score` : 2 à 10 niveaux, clés `1` à `9` puis `X`, du plus bas au plus haut. Libellés uniques dans la question, 64 caractères au plus ; `label_en`, `description`, `description_en` facultatifs.
+  - Un refus (code 2) nomme l'item et le champ, jamais la valeur. Un `group` privé qui n'est pas `<source>/<numéro>` est refusé.
+  - `cloud_ok` d'un item privé = son champ `generated` ; un item public est toujours `cloud_ok`.
+- **Tirage** : par groupe entier, stratifié par `decision_type` (le plus petit type d'un groupe), 40 % `calib` et 60 % `test` à un groupe près par strate, graine du YAML de jeu.
+- **Variantes**, sur les items `test` seulement (`decision/variants.py`) : `no_accents`, `en_labels` (sautée et comptée si un `label_en` manque ou si l'item n'a aucun libellé), `injection` (phrase de `decision/injections.yaml`, mauvaise réponse tirée avec la graine, première question). Sautée aussi : `no_accents` si deux libellés deviennent identiques. `target_hash` ne couvre que les réponses : celui d'une injection égale celui de sa base.
+- **`est_tokens`** : `ceil(caractères / 4)` de l'état, des consignes, des libellés et des descriptions.
+- **Index** (liste blanche) : `id, source, license, private, cloud_ok, group, split, variant, decision_type, item_hash`. **Manifeste** (`qb.decision_set_manifest/1`) : graine, empreinte du jeu, comptes (source, type, partie, variante), variantes sautées, version des injections, fichiers d'entrée **publics** avec leur sha256 (jamais celui d'un fichier privé : il va dans `decision-sets/<s>/build.log`, hors dépôt).
+- Codes de sortie : 0 ; 1 si la machine est occupée ou si le fichier privé manque ; 2 si le YAML de jeu ou un item est invalide, ou si un effectif est inatteignable.
+
 ## Correction
 
 La correction est une phase séparée, sans réseau, sans GPU et sans verrou machine (AD-3, AD-10). Elle seule écrit un score.

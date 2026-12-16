@@ -6,7 +6,7 @@ Banc de qualité difficile pour petits modèles locaux (Ollama), en français. P
 
 - Jamais de push sur `main` : une branche préfixée (`fix/`, `feat/`, `docs/`, `chore/`, `bench/`, `audit/`, ou `claude/` en session cloud), une PR, fusion par merge commit, jamais de squash.
 - Dépôt public : jamais de `data/` (jeux téléchargés, campagnes, calibration, questions privées) dans un commit ou une PR, ni question privée, extrait de réponse de modèle, ni capture montrant du contenu de ces données.
-- Ne jamais éditer à la main `benchmarks/quality/` (index, manifestes et exports écrits par `build-set` et `report`) ; seules les références `references/aa-<date>.json` sont relevées à la main, datées.
+- Ne jamais éditer à la main `benchmarks/quality/` (index, manifestes et exports écrits par `build-set`, `build-decision-set` et `report`) ; seules les références `references/aa-<date>.json` sont relevées à la main, datées.
 - Ne jamais figer une version de dépendance de mémoire : la vérifier sur PyPI ou par une installation réelle. Les bornes sont dans `requirements.txt` (exécution) et `pyproject.toml` (extra `dev`).
 - Le code emprunté sous `grading/vendored/` et `envs/vendored/` reste tel que publié (modifications listées dans chaque `PROVENANCE.md`, hors ruff, black et isort).
 - Docs, messages de commit, PR et textes d'interface en français ; identifiants de code en anglais.
