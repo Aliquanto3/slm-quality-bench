@@ -86,3 +86,12 @@ Erreur de sécurité : statut 400, `{"error": {"code": "safety" | "prohibited_co
 - Écarts du développeur, acceptés : clés de position pour toute la requête dès qu'un identifiant est invalide (plus simple, sans collision avec un vrai identifiant `qN`) ; `api: gemini` avec `server: llamacpp` refusé (cohérent : hébergé) ; contrat Google simulé par un `MockTransport` (frontière HTTP externe, conforme à REVIEW.md §5).
 - Report : vérifier sur l'API réelle (clé payante) le format exact d'un blocage de sécurité et d'une clé refusée, et que `usage.total_input_tokens` est bien rendu.
 - Complexité : 0 constat.
+
+### Passe 2 (2026-12-16, SHA revu deb28f1, CI verte)
+
+Relu : `aee25b8` (correctifs de la passe 1) et `deb28f1` (doc). Base à jour de `main` (15c8a15).
+
+- Correctifs de la passe 1 tenus : 400 `API_KEY_INVALID` ou message de clé d'API → `JudgeLaunchError` avant la lecture du code de sécurité ; 400 ordinaire (`invalid_argument`, corps non JSON) reste un échec d'unité ; sécurité lue dans `error.code` en chaîne, `error.status` et `details[].reason`, sans casse ; dialecte TypeSafe ne lit jamais le code de Google (test). Coût estimé seulement si `not config.local` ; `llamacpp` exige `local: true` (config), donc toujours nul pour un juge local ; un juge hébergé a toujours `prices` et `chars_per_token`, `estimate()` ne peut pas échouer. L'avertissement ne porte que l'id du juge, le nom du champ et le coût : pas de clé. `config_hash` et hachages figés inchangés (aucune modification de config).
+- Nit · low · relecteur · non corrigé : l'avertissement « usage illisible » part à chaque requête ; si Google ne rend jamais `usage`, le journal en reçoit un par ligne de génération. Sans impact sur le résultat ; à revoir avec le report sur l'API réelle.
+- Nit · low · relecteur · non corrigé : la reconnaissance par « api key » dans le message est une heuristique de secours ; aucun message de 400 hors clé connu ne la déclenche.
+- Complexité : 0 constat.
