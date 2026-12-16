@@ -1,7 +1,7 @@
 """Client de l'API native d'Ollama (AD-9, AD-13) : seul constructeur de requêtes du banc.
 
-- Transport ``httpx2`` synchrone, ``POST /api/chat`` en streaming ; jamais ``/v1`` ni la
-  bibliothèque ``ollama``. URL de base limitée à ``localhost`` ou ``127.0.0.1``, sans proxy.
+- Transport ``httpx2`` synchrone, ``POST /api/chat`` en streaming ; jamais ``/v1`` (sauf
+  ``POST /v1/systemone`` de la piste décision, AD-20) ni la bibliothèque ``ollama``. URL de base limitée à ``localhost`` ou ``127.0.0.1``, sans proxy.
 - Chaque requête de chat fixe ``options.seed``, ``options.temperature = 0``,
   ``options.num_ctx``, ``options.num_predict`` et ``format`` (schéma, ``"json"`` ou ``null``
   explicite). ``think`` et ``tools`` ne partent que si la capacité est déclarée.
@@ -54,6 +54,7 @@ __all__ = [
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
 VERSION_TIMEOUT_S = 10.0
+SYSTEMONE_PATH = "/v1/systemone"  # décision (AD-20) : seule route /v1 du client
 DEFAULT_WAIT_S = 600.0  # ollama_wait_s par défaut (AD-8, common/config.py)
 
 
@@ -278,6 +279,31 @@ class OllamaClient:
         self._request_json(
             "POST", "/api/generate", {"model": model, "keep_alive": 0, "stream": False}
         )
+
+    # -- Décision (``/v1/systemone``, AD-20) --------------------------------------------------
+
+    def systemone(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """``POST /v1/systemone`` (contrat TypeSafe, Ollama ≥ 0.35) : corps construit par
+        ``decision/systemone.py``, réponse brute. Statut 501 (modèle sans décision) :
+        ``OllamaRequestError`` de statut 501, jamais une panne ; 5xx et connexion refusée :
+        ``OllamaUnavailableError`` ; autre 4xx : ``OllamaRequestError`` (refus de contexte
+        compris)."""
+        try:
+            response = self._http.post(SYSTEMONE_PATH, json=body)
+        except httpx2.TransportError as exc:
+            raise OllamaUnavailableError(f"{SYSTEMONE_PATH} : service injoignable ({exc})") from exc
+        if response.status_code == 501:
+            raise OllamaRequestError(
+                f"{SYSTEMONE_PATH} : statut 501 ({_error_message(response)})", 501
+            )
+        self._check_status(response, SYSTEMONE_PATH)
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise OllamaRequestError(f"{SYSTEMONE_PATH} : réponse illisible ({exc})") from exc
+        if not isinstance(payload, dict):
+            raise OllamaRequestError(f"{SYSTEMONE_PATH} : objet JSON attendu")
+        return payload
 
     # -- Chat --------------------------------------------------------------------------------
 
