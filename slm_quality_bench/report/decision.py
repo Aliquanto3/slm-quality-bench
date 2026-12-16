@@ -71,6 +71,8 @@ _SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
 # Familles à réserve (méthode) : d1 de LiquidAI (licence LFM) et Kev-4B (français non déclaré).
 D1_RE = re.compile(r"d1[-:]")
 KEV4B_RE = re.compile(r"kev-4b")
+# Julia-1 : français non déclaré, et MASSIVE probablement vu à l'entraînement (décision d'Anaël).
+JULIA_RE = re.compile(r"julia-1")
 GEMINI_NAME_NOTE = "préversion, nom non daté"
 SECONDARY_QUESTION = "Le message demande-t-il une action de ma part ?"
 
@@ -692,6 +694,12 @@ def family_reserves(models: Collection[str]) -> list[str]:
         lines.append(
             "- Kev-4B ne déclare pas le français parmi ses langues : ses résultats en français "
             "sont mesurés, non promis."
+        )
+    if any(JULIA_RE.match(model) for model in models):
+        lines.append(
+            "- Julia-1 ne déclare pas le français parmi ses langues : ses résultats en français "
+            "sont mesurés, non promis. Il a probablement vu MASSIVE à l'entraînement : aucune "
+            "conclusion n'est tirée de ses résultats sur la source massive-fr."
         )
     return lines
 

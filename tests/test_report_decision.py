@@ -302,6 +302,9 @@ def test_family_reserves_only_for_families_in_the_campaign():
     assert both[1].startswith("- Kev-4B ne déclare pas le français")
     assert rd.family_reserves({"d1-omni:600m"})[0].startswith("- La famille d1")
     assert rd.family_reserves({"kd1-x", "kev-08b"}) == []
+    julia = rd.family_reserves({"julia-1", "slm"})
+    assert len(julia) == 1 and "Julia-1 ne déclare pas le français" in julia[0]
+    assert "massive-fr" in julia[0]
 
 
 def test_secondary_question_sentence_absent_when_nothing_is_excluded(written):
