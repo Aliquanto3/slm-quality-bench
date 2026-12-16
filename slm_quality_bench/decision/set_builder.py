@@ -255,7 +255,8 @@ def assemble(
     split_of = assign_splits(selected, config.seed)
     version, phrases = load_injections()
     rows: list[dict[str, Any]] = []
-    skipped = {name: 0 for name in VARIANT_NAMES if name != "injection"}
+    # Chaque variante a sa clé, à 0 si rien n'a été sauté : forme stable du manifeste.
+    skipped = dict.fromkeys(VARIANT_NAMES, 0)
     for base in selected:
         row = finalize({**base, "split": split_of[base["group"]]})
         validate_item(row)
@@ -263,7 +264,7 @@ def assemble(
         for variant in variants:
             validate_item(variant)
         for name in missed:
-            skipped[name] += 1
+            skipped[name] = skipped.get(name, 0) + 1
         rows.append(row)
         rows.extend(variants)
     inputs = [dict(item) for item in public_inputs]
