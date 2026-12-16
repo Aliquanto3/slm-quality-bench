@@ -11,7 +11,8 @@ canonique, tri, graine de la campagne).
 Règles de lecture :
 
 - Unité = une question d'un item. Les lignes ``error`` et ``context_exceeded`` sont exclues et
-  comptées à part ; une ligne ``blocked`` (Gemini) compte fausse, la couverture (part non bloquée)
+  comptées à part ; une ligne ``blocked`` (Gemini) compte fausse dans toutes les mesures (Brier 2,
+  probabilité de la bonne option 0, pire rang), la couverture (part non bloquée)
   est publiée à côté. Les lignes ``<id>-replay-start`` et ``-replay-end`` ne servent qu'à l'écart
   de rejeu.
 - Les mesures de tête portent sur le mode ``all`` ; le mode ``single`` ne sert qu'à la latence.
@@ -182,6 +183,14 @@ def make_units(row: Mapping[str, Any], item: Mapping[str, Any]) -> list[Unit]:
                 unit.true_prob = sd.true_probability(probs, truth)
                 if question["type"] == "score":
                     unit.rank_error = sd.rank_abs_error(probs, keys, truth)
+        elif unit.status == "blocked":
+            # Non-réponse comptée fausse partout (contrat § 3) : toute la masse sur la pire option.
+            truth = _answer_key(question)
+            unit.brier = 2.0
+            unit.true_prob = 0.0
+            if question["type"] == "score":
+                index = keys.index(truth)
+                unit.rank_error = float(max(index, len(keys) - 1 - index))
         units.append(unit)
     return units
 
@@ -217,15 +226,15 @@ def read_campaign(campaign_id: str) -> CampaignInfo:
     path = dc.manifest_path(campaign_id)
     if not path.exists():
         raise ScoringError(f"manifeste absent : {path}")
-    manifest = json.loads(path.read_text(encoding="utf-8"))
     try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
         validate_manifest(manifest)
         blocking = manifest["blocking"]
         models = tuple(
             ModelInfo(m["id"], m["engine"], m["backend"], m.get("tag")) for m in blocking["models"]
         )
         return CampaignInfo(campaign_id, blocking["set"]["id"], int(blocking["seed"]), models)
-    except (KeyError, TypeError) as exc:
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
         raise ScoringError(f"manifeste illisible : {path} ({exc!r})") from None
 
 
@@ -339,10 +348,10 @@ def measures(units: Sequence[Unit]) -> dict[str, Any]:
         ),
         "n_noul": len(noul),
         "score_exact": sd.mean([u.credit for u in score]),
-        "score_mae_rank": sd.mean([u.rank_error for u in score if u.status == "ok"]),
+        "score_mae_rank": sd.mean([u.rank_error for u in score]),
         "n_score": len(score),
-        "brier": sd.mean([u.brier for u in answered]),
-        "true_probability": sd.mean([u.true_prob for u in answered]),
+        "brier": sd.mean([u.brier for u in scored]),
+        "true_probability": sd.mean([u.true_prob for u in scored]),
         "n_answered": len(answered),
     }
 
@@ -741,58 +750,73 @@ def read_writing_scores(campaign: str) -> dict[tuple[str, str], float]:
 
 
 def decide_or_write_summary(data: Data, compare: Sequence[str]) -> list[dict[str, Any]]:
+    """Par SLM, appareil et tranche de tête (``private`` et ``public`` jamais mêlés)."""
     scores = {c: read_writing_scores(c) for c in compare}
     records = []
     models = sorted(data.campaign.models, key=lambda m: m.id)
     for slm in (m for m in models if m.engine == "slm_probs"):
         tag = slm.tag or slm.id
         for device in DEVICES:
-            by_item: dict[str, dict[str, list[float]]] = {}
-            origin: dict[str, str] = {}
-            for (m, d, mode), units in data.units.items():
-                if mode != "all" or d != device:
-                    continue
-                for u in units:
-                    if (
-                        u.status == "ok"
-                        and u.variant == "base"
-                        and u.split == "test"
-                        and u.origin_question_id
-                        and u.slice != CONTAMINATED
-                    ):
-                        by_item.setdefault(m, {}).setdefault(u.item_id, []).append(u.credit)
-                        origin[u.item_id] = u.origin_question_id
-            if slm.id not in by_item:
-                continue
-            chosen = next(
-                (c for c in compare if any((tag, origin[i]) in scores[c] for i in by_item[slm.id])),
-                None,
-            )
-            record: dict[str, Any] = {"slm": slm.id, "device": device}
-            if chosen is None:
-                record["status"] = NOT_MEASURED
-                records.append(record)
-                continue
-            common = sorted(i for i in by_item[slm.id] if (tag, origin[i]) in scores[chosen])
-            decisions = {}
-            for m in sorted(by_item):
-                kept = [i for i in common if i in by_item[m]]
-                if kept:
-                    decisions[m] = {
-                        "n": len(kept),
-                        "accuracy": sd.mean([sd.mean(by_item[m][i]) for i in kept]),
-                    }
-            record.update(
-                {
-                    "status": "mesuré",
-                    "writing_campaign": chosen,
-                    "n": len(common),
-                    "writing_score": sd.mean([scores[chosen][(tag, origin[i])] for i in common]),
-                    "decision_accuracy": decisions,
-                }
-            )
-            records.append(record)
+            for slice_name in HEAD_SLICES:
+                record = _decide_or_write(data, scores, compare, slm.id, tag, device, slice_name)
+                if record is not None:
+                    records.append(record)
     return records
+
+
+def _decide_or_write(
+    data: Data,
+    scores: Mapping[str, Mapping[tuple[str, str], float]],
+    compare: Sequence[str],
+    slm_id: str,
+    tag: str,
+    device: str,
+    slice_name: str,
+) -> dict[str, Any] | None:
+    by_item: dict[str, dict[str, list[float]]] = {}
+    origin: dict[str, str] = {}
+    for (m, d, mode), units in data.units.items():
+        if mode != "all" or d != device:
+            continue
+        for u in units:
+            if (
+                u.status == "ok"
+                and u.variant == "base"
+                and u.split == "test"
+                and u.origin_question_id
+                and u.slice == slice_name
+            ):
+                by_item.setdefault(m, {}).setdefault(u.item_id, []).append(u.credit)
+                origin[u.item_id] = u.origin_question_id
+    if slm_id not in by_item:
+        return None
+    chosen = next(
+        (c for c in compare if any((tag, origin[i]) in scores[c] for i in by_item[slm_id])),
+        None,
+    )
+    record: dict[str, Any] = {"slm": slm_id, "device": device, "slice": slice_name}
+    if chosen is None:
+        record["status"] = NOT_MEASURED
+        return record
+    common = sorted(i for i in by_item[slm_id] if (tag, origin[i]) in scores[chosen])
+    decisions = {}
+    for m in sorted(by_item):
+        kept = [i for i in common if i in by_item[m]]
+        if kept:
+            decisions[m] = {
+                "n": len(kept),
+                "accuracy": sd.mean([sd.mean(by_item[m][i]) for i in kept]),
+            }
+    record.update(
+        {
+            "status": "mesuré",
+            "writing_campaign": chosen,
+            "n": len(common),
+            "writing_score": sd.mean([scores[chosen][(tag, origin[i])] for i in common]),
+            "decision_accuracy": decisions,
+        }
+    )
+    return record
 
 
 # --- Latence et comptes ---------------------------------------------------------------------

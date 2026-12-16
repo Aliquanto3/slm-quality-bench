@@ -17,12 +17,17 @@ from slm_quality_bench.decision.scoring import (
     NOT_MEASURED,
     SCORES_FILE,
     SUMMARY_FILE,
+    CampaignInfo,
+    Data,
+    ModelInfo,
+    decide_or_write_summary,
+    make_units,
     score_decisions,
     slice_of,
 )
 from slm_quality_bench.decision.sources import SOURCES, DecisionSource
 
-from .decision_factories import choice_question
+from .decision_factories import choice_question, score_question
 
 CAMPAIGN = "decision-score"
 SET = "decision-fr-v1"
@@ -466,7 +471,7 @@ def test_decide_or_write_reads_the_think_off_scores_of_the_comparison_campaign(r
 def test_slm_without_think_off_row_is_not_measured_without_error(results):
     _, summary = results
     record = find(summary["decide_or_write"], slm="slm2", device="gpu")
-    assert record == {"slm": "slm2", "device": "gpu", "status": NOT_MEASURED}
+    assert record == {"slm": "slm2", "device": "gpu", "slice": "private", "status": NOT_MEASURED}
     assert NOT_MEASURED == "non mesuré"
 
 
@@ -516,3 +521,66 @@ def test_function_returns_both_paths(written):
     scores, summary = score_decisions(CAMPAIGN)
     assert scores.name == SCORES_FILE and summary.name == SUMMARY_FILE
     assert scores.parent == dc.decision_dir(CAMPAIGN)
+
+
+# --- Revue (passe 1) ------------------------------------------------------------------------
+
+
+def test_blocked_units_are_scored_as_confidently_wrong(results):
+    lines, _ = results
+    it = item(500, split="test")
+    it["questions"] = {"q1": score_question()}  # niveaux 1 à 4, bonne réponse « 3 »
+    (unit,) = make_units(row("gem", "systemone", "cloud", it, {}, status="blocked"), it)
+    assert (unit.credit, unit.brier, unit.true_prob, unit.rank_error) == (0.0, 2.0, 0.0, 2.0)
+    # 30 réponses (Brier 0,005, probabilité 0,95) et 10 blocages (Brier 2, probabilité 0).
+    gem = find(lines, model="gem", slice="private", decision_type="*", split="test")
+    assert (gem["n"], gem["n_answered"], gem["coverage"]) == (40, 30, 0.75)
+    assert gem["brier"] == 0.50375
+    assert gem["true_probability"] == 0.7125
+
+
+def test_decide_or_write_never_mixes_private_and_public(monkeypatch):
+    monkeypatch.setitem(
+        SOURCES, "pub-src", DecisionSource("pub-src", "cc0", False, True, "test", "unknown")
+    )
+    private = [item(n, split="test", origin_qid=f"set-v3/q{n}") for n in (1, 2)]
+    public = [item(n, split="test", source="pub-src", origin_qid=f"set-v3/q{n}") for n in (3, 4)]
+    units = {}
+    for model in ("slm", "dec"):
+        units[(model, "gpu", "all")] = [
+            unit
+            for it in private + public
+            for unit in make_units(
+                row(
+                    model,
+                    "slm_probs",
+                    "gpu",
+                    it,
+                    {"A": 0.9, "B": 0.1} if it in private else {"A": 0.1, "B": 0.9},
+                ),
+                it,
+            )
+        ]
+    rewrite_jsonl(
+        paths.grading_path(GROUPS),
+        [
+            {"key": f"{GROUPS}|slm:1b|think_off|set-v3/q{n}|1", "status": "ok", "score": score}
+            for n, score in ((1, 0.8), (2, 0.8), (3, 0.2), (4, 0.2))
+        ],
+    )
+    models = (
+        ModelInfo("dec", "systemone", "ollama", None),
+        ModelInfo("slm", "slm_probs", "ollama", "slm:1b"),
+    )
+    data = Data(CampaignInfo(CAMPAIGN, SET, 1, models), {}, units, {}, {}, {})
+    records = {r["slice"]: r for r in decide_or_write_summary(data, [GROUPS])}
+    assert sorted(records) == ["private", "public"]
+    assert (records["private"]["n"], records["private"]["writing_score"]) == (2, 0.8)
+    assert records["private"]["decision_accuracy"]["slm"] == {"n": 2, "accuracy": 1.0}
+    assert (records["public"]["n"], records["public"]["writing_score"]) == (2, 0.2)
+    assert records["public"]["decision_accuracy"]["slm"] == {"n": 2, "accuracy": 0.0}
+
+
+def test_unreadable_manifest_is_an_error_exit(written):
+    dc.manifest_path(CAMPAIGN).write_text("{pas du JSON", encoding="utf-8")
+    assert run_scores() == 1
