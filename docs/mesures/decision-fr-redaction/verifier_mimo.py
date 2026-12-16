@@ -1,0 +1,390 @@
+"""Vérification des questions privées ``decision-fr`` par ``mimo`` (story 4c, point 3).
+
+Script hors paquet, exception du contrat § 1 : il importe ``judge/mimo.py`` (``make_client``) et
+les prix de ``judges.yaml``, sans nouveau code d'appel. Pour chaque item et chaque question,
+``mimo`` reçoit l'état et la question **sans la réponse** ; on compare à la réponse de l'auteur.
+
+Entrée : ``$QUALITY_BENCH_DATA/private/decision-fr.yaml`` (option ``--file``). Clé d'API par
+``MIMO_API_KEY``. Sorties sous ``<données>/review/decision-fr/`` (hors dépôt, privées) :
+``mimo_answers.jsonl`` (reprise), ``desaccords.md``, ``echantillon.md`` et ``stats.json``
+(comptes seuls, sans texte).
+
+Codes de sortie : 0 terminé ; 1 plafond de coût atteint ou panne du service (sorties partielles
+écrites, relance possible) ; 2 configuration ou fichier invalide.
+
+Le prompt est versionné ici (``PROMPT_VERSION``) ; comme le juge, aucune température n'est
+envoyée (le point d'accès de MiMo fixe la sienne) et ``thinking`` suit ``judges.yaml``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import random
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import openai
+
+from slm_quality_bench.common import paths
+from slm_quality_bench.common.config import load_judges
+from slm_quality_bench.decision.items import entries_of, load_private_entries
+from slm_quality_bench.decision.sources import SOURCES
+from slm_quality_bench.judge.mimo import make_client
+from slm_quality_bench.judge.pricing import estimate_cost, request_cost
+
+PROMPT_VERSION = "v1"
+JUDGE_ID = "mimo"
+SOURCE = "decision-fr"
+DEFAULT_SEED = 20261216
+DEFAULT_MAX_COST = 2.0
+PER_TYPE = 20
+EXPECTED_OUTPUT_TOKENS = 64  # estimation d'avant requête (sortie courte, sans raisonnement)
+UNREADABLE_WARNING = 0.05
+MAX_ATTEMPTS = 3
+
+SYSTEM = (
+    "Vous aidez à vérifier des questions de bureautique. Vous lisez un message reçu, puis une "
+    "question. Répondez uniquement par la réponse demandée, sans explication ni ponctuation."
+)
+CHOICE_ASK = "Répondez par la seule clé de l'option choisie ({keys})."
+NOUL_ASK = "Répondez par un seul mot : oui ou non."
+_STRIP = "`'\"*.,;:!()[]{} \t\r\n"
+
+
+def build_messages(state: str, question: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Messages envoyés pour une question : l'état et la question, jamais la réponse."""
+    lines = [f"Message reçu :\n{state}", "", f"Question : {question['instructions']}"]
+    if question["type"] == "noul":
+        lines += ["", NOUL_ASK]
+    else:
+        entries = entries_of(question)
+        lines.append("")
+        for entry in entries:
+            text = f"{entry['key']}. {entry['label']}"
+            if "description" in entry:
+                text += f" : {entry['description']}"
+            lines.append(text)
+        lines += ["", CHOICE_ASK.format(keys=", ".join(e["key"] for e in entries))]
+    return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "\n".join(lines)}]
+
+
+def parse_answer(text: str, question: Mapping[str, Any]) -> str | bool | None:
+    """Réponse lue (clé ou booléen) ; ``None`` si illisible."""
+    word = (text or "").strip().strip(_STRIP)
+    if question["type"] == "noul":
+        return {"oui": True, "non": False}.get(word.lower())
+    keys = {entry["key"] for entry in entries_of(question)}
+    return word.upper() if word.upper() in keys else None
+
+
+def show(question: Mapping[str, Any], answer: Any) -> str:
+    if answer is None:
+        return "illisible"
+    if question["type"] == "noul":
+        return "oui" if answer else "non"
+    for entry in entries_of(question):
+        if entry["key"] == answer:
+            return f"{answer} ({entry['label']})"
+    return str(answer)
+
+
+def read_done(path: Path) -> dict[str, dict[str, Any]]:
+    """Réponses déjà écrites (clé ``id|qid``) ; une dernière ligne coupée est ignorée."""
+    done: dict[str, dict[str, Any]] = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                done[row["key"]] = row
+            except ValueError, KeyError:
+                continue
+    return done
+
+
+def request_once(client: Any, judge: Any, messages: list[dict[str, str]]) -> Any:
+    kwargs: dict[str, Any] = {
+        "model": judge.model,
+        "messages": messages,
+        "max_completion_tokens": judge.options["max_tokens"],
+    }
+    thinking = judge.options.get("thinking")
+    if thinking is not None:
+        kwargs["extra_body"] = {"thinking": dict(thinking)}
+    return client.chat.completions.create(**kwargs)
+
+
+def ask(
+    client: Any, judge: Any, messages: list[dict[str, str]], sleep: Callable[[float], None]
+) -> Any:
+    """Requête avec relance sur panne passagère (connexion, 429, 5xx) ; autre erreur : levée."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return request_once(client, judge, messages)
+        except openai.APIConnectionError:
+            transient = True
+        except openai.APIStatusError as exc:
+            transient = exc.status_code == 429 or exc.status_code >= 500
+            if not transient:
+                raise
+        if attempt == MAX_ATTEMPTS:
+            raise RuntimeError("service injoignable ou saturé après plusieurs essais")
+        sleep(float(judge.options["retry_wait_s"]))
+    raise AssertionError("inatteignable")
+
+
+def draw_sample(
+    items: Sequence[Mapping[str, Any]], excluded: set[str], seed: int, per_type: int
+) -> list[Mapping[str, Any]]:
+    """``per_type`` items par type (tous s'il y en a moins), désaccords exclus, tirage fixé."""
+    by_type: dict[str, list[Mapping[str, Any]]] = {}
+    for item in sorted(items, key=lambda i: i["id"]):
+        if item["id"] not in excluded:
+            by_type.setdefault(item["decision_type"], []).append(item)
+    chosen: list[Mapping[str, Any]] = []
+    for kind in sorted(by_type):
+        pool = by_type[kind]
+        picked = random.Random(f"{seed}|{kind}").sample(pool, min(per_type, len(pool)))
+        chosen += sorted(picked, key=lambda i: i["id"])
+    return chosen
+
+
+def render_disagreements(
+    items: Sequence[Mapping[str, Any]], answers: Mapping[str, Mapping[str, Any]]
+) -> str:
+    blocks = ["# Désaccords entre l'auteur et mimo (fichier privé, hors dépôt)\n"]
+    for item in items:
+        diffs = []
+        for qid, question in item["questions"].items():
+            row = answers.get(f"{item['id']}|{qid}")
+            if (
+                row is not None
+                and row["answer"] is not None
+                and row["answer"] != question["answer"]
+            ):
+                diffs.append((qid, question, row["answer"]))
+        if not diffs:
+            continue
+        blocks.append(f"## {item['id']} ({item['decision_type']})\n")
+        for qid, question, other in diffs:
+            blocks.append(f"- {qid} : {question['instructions']}")
+            blocks.append(f"  - Réponse de l'auteur : {show(question, question['answer'])}")
+            blocks.append(f"  - Réponse de mimo : {show(question, other)}")
+        blocks += [
+            "",
+            "État :",
+            "",
+            str(item["state"]),
+            "",
+            "Proposition (Opus) :",
+            "Motif :",
+            "Décision d'Anaël : [ ] garder  [ ] corriger en …  [ ] retirer",
+            "",
+        ]
+    return "\n".join(blocks) + "\n"
+
+
+def render_sample(sample: Sequence[Mapping[str, Any]]) -> str:
+    blocks = ["# Échantillon de relecture (fichier privé, hors dépôt)\n"]
+    for item in sample:
+        blocks += [
+            f"## {item['id']} ({item['decision_type']})",
+            "",
+            "État :",
+            "",
+            item["state"],
+            "",
+        ]
+        for qid, question in item["questions"].items():
+            blocks.append(
+                f"- {qid} : {question['instructions']} — auteur : "
+                f"{show(question, question['answer'])}"
+            )
+        blocks += ["", "[ ] juste  [ ] réponse fausse  [ ] ambigu", ""]
+    return "\n".join(blocks) + "\n"
+
+
+def build_stats(
+    items: Sequence[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+    *,
+    cost: float,
+    cap: float,
+    sample_size: int,
+    complete: bool,
+) -> dict[str, Any]:
+    disagreements_by_type: Counter[str] = Counter()
+    disagreements_by_question: Counter[str] = Counter()
+    items_by_type: Counter[str] = Counter(i["decision_type"] for i in items)
+    items_disagreeing: set[str] = set()
+    agreements = unreadable = 0
+    for item in items:
+        for qid, question in item["questions"].items():
+            row = answers.get(f"{item['id']}|{qid}")
+            if row is None:
+                continue
+            if row["answer"] is None:
+                unreadable += 1
+            elif row["answer"] == question["answer"]:
+                agreements += 1
+            else:
+                disagreements_by_question[qid] += 1
+                items_disagreeing.add(item["id"])
+    by_id = {i["id"]: i["decision_type"] for i in items}
+    for item_id in items_disagreeing:
+        disagreements_by_type[by_id[item_id]] += 1
+    return {
+        "date": date.today().isoformat(),
+        "prompt_version": PROMPT_VERSION,
+        "complete": complete,
+        "items": len(items),
+        "items_by_type": dict(sorted(items_by_type.items())),
+        "requests_answered": agreements + unreadable + sum(disagreements_by_question.values()),
+        "agreements": agreements,
+        "unreadable": unreadable,
+        "items_in_disagreement": len(items_disagreeing),
+        "disagreements_by_type": dict(sorted(disagreements_by_type.items())),
+        "disagreements_by_question": dict(sorted(disagreements_by_question.items())),
+        "sample_size": sample_size,
+        "cost_usd": round(cost, 6),
+        "max_cost_usd": cap,
+    }
+
+
+def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--file", type=Path, help="YAML privé (défaut : private/decision-fr.yaml)")
+    parser.add_argument("--out-dir", type=Path, help="dossier de sortie (défaut : review/…)")
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument("--max-cost-usd", type=float, default=DEFAULT_MAX_COST)
+    parser.add_argument("--dry-run", action="store_true", help="aucun envoi : compte et coût")
+    parser.add_argument("--limit", type=int, help="seulement les N premiers items (essai)")
+    parser.add_argument("--per-type", type=int, default=PER_TYPE, help="items relus par type")
+    return parser.parse_args(argv)
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    client: Any = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    args = parse_args(argv)
+    try:
+        judge = load_judges(paths.judges_config_path())[JUDGE_ID]
+        source = args.file or paths.private_source_path(SOURCE)
+        items = load_private_entries(source, SOURCES[SOURCE])
+    except (OSError, ValueError, KeyError) as exc:
+        print(
+            f"Erreur de configuration ou de fichier : {type(exc).__name__}: {exc}", file=sys.stderr
+        )
+        return 2
+    if args.limit is not None:
+        items = items[: args.limit]
+    out = args.out_dir or paths.data_root() / "review" / SOURCE
+    answers_path = out / "mimo_answers.jsonl"
+    done = read_done(answers_path)
+    keys = {f"{i['id']}|{q}" for i in items for q in i["questions"]}
+    done = {k: v for k, v in done.items() if k in keys}
+
+    def estimate(messages: list[dict[str, str]]) -> float:
+        chars = sum(len(m["content"]) for m in messages)
+        return estimate_cost(
+            judge.prices, chars, EXPECTED_OUTPUT_TOKENS, judge.options["chars_per_token"]
+        )
+
+    pending = [
+        (item, qid)
+        for item in items
+        for qid in item["questions"]
+        if f"{item['id']}|{qid}" not in done
+    ]
+    projected = sum(estimate(build_messages(i["state"], i["questions"][q])) for i, q in pending)
+    spent = sum(float(row.get("cost_usd", 0.0)) for row in done.values())
+    if args.dry_run:
+        print(
+            f"{len(items)} items, {len(keys)} requêtes dont {len(pending)} à envoyer ; coût estimé "
+            f"{projected:.4f} $ (déjà dépensé {spent:.4f} $, plafond {args.max_cost_usd} $). "
+            "Aucun envoi."
+        )
+        return 0
+
+    code = 0
+    if pending:
+        if client is None:
+            name = judge.options["api_key_env"]
+            key = os.environ.get(name, "").strip()
+            if not key:
+                print(f"Variable d'environnement {name} absente ou vide.", file=sys.stderr)
+                return 2
+            client = make_client(judge, key)
+        out.mkdir(parents=True, exist_ok=True)
+        with answers_path.open("a", encoding="utf-8") as handle:
+            for item, qid in pending:
+                question = item["questions"][qid]
+                messages = build_messages(item["state"], question)
+                if spent + estimate(messages) > args.max_cost_usd:
+                    print(
+                        f"Plafond de coût : arrêt avant l'envoi suivant (coût cumulé "
+                        f"{spent:.4f} $, plafond {args.max_cost_usd} $). Relancer reprend ici.",
+                        file=sys.stderr,
+                    )
+                    code = 1
+                    break
+                try:
+                    completion = ask(client, judge, messages, sleep)
+                except (openai.APIError, RuntimeError) as exc:
+                    print(f"Arrêt sur panne du service ({type(exc).__name__}).", file=sys.stderr)
+                    code = 1
+                    break
+                usage = getattr(completion, "usage", None)
+                tokens_in = int(getattr(usage, "prompt_tokens", 0) or 0)
+                tokens_out = int(getattr(usage, "completion_tokens", 0) or 0)
+                cost = request_cost(judge.prices, tokens_in, tokens_out)
+                spent += cost
+                choices = getattr(completion, "choices", None) or []
+                answer = None
+                if choices and choices[0].finish_reason not in ("length", "content_filter"):
+                    answer = parse_answer(choices[0].message.content or "", question)
+                row = {"key": f"{item['id']}|{qid}", "answer": answer, "cost_usd": cost}
+                handle.write(json.dumps(row) + "\n")
+                handle.flush()
+                done[row["key"]] = row
+    out.mkdir(parents=True, exist_ok=True)
+    complete = len(done) == len(keys)
+    disagreeing = {
+        item["id"]
+        for item in items
+        for qid, q in item["questions"].items()
+        if (row := done.get(f"{item['id']}|{qid}")) and row["answer"] not in (None, q["answer"])
+    }
+    sample = draw_sample(items, disagreeing, args.seed, args.per_type)
+    (out / "desaccords.md").write_text(render_disagreements(items, done), encoding="utf-8")
+    (out / "echantillon.md").write_text(render_sample(sample), encoding="utf-8")
+    stats = build_stats(
+        items, done, cost=spent, cap=args.max_cost_usd, sample_size=len(sample), complete=complete
+    )
+    (out / "stats.json").write_text(
+        json.dumps(stats, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+    answered = stats["requests_answered"]
+    if answered and stats["unreadable"] / answered > UNREADABLE_WARNING:
+        print(
+            f"Avertissement : {stats['unreadable']} réponses illisibles sur {answered} "
+            f"(plus de {UNREADABLE_WARNING:.0%}).",
+            file=sys.stderr,
+        )
+    if not complete:
+        print("Vérification incomplète : l'échantillon n'est pas définitif.", file=sys.stderr)
+    print(f"Coût cumulé : {spent:.4f} $ (plafond {args.max_cost_usd} $). Sorties : {out}")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
