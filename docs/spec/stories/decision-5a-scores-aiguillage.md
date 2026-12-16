@@ -77,7 +77,7 @@ Décisions hors fiche, à relire :
 
 ## Revue
 
-### Passe 1 (2026-12-16, SHA revu 72b207f, CI absente au moment du jugement : run de 7aae257 en cours, celle du correctif à suivre)
+### Passe 1 (2026-12-16, SHA revu 72b207f, CI verte sur le SHA final f31f28d (run 49867644050))
 
 Branche fusionnée avec `origin/main` (story 4b, 8cc68c5) avant le jugement : conflit d'une ligne dans `__main__.py`, les deux commandes gardées (`FETCH_DECISION`, `SCORE_DECISIONS`).
 
