@@ -124,6 +124,8 @@ Le YAML est sous `slm_quality_bench/campaigns/decision-<date>.yaml`, avec `kind:
 - Il échantillonne la mémoire avec `MemorySampler` et écrit `memory.jsonl` : pic de la carte, RAM disponible la plus basse, RAM du serveur.
 - Un modèle `gemini` ne reçoit **que** les items `cloud_ok: true`. Le filtre est fait par le code, et son compte figure dans le manifeste. Il ne prend pas `machine.lock`, et `max_cost_usd` est obligatoire.
 - Un rejeu Gemini de 50 items `base` (graine fixe) se fait au début et à la fin de la campagne, en lignes à part (`model: <id>-replay`).
+- Modèle `slm_probs` sous llama.cpp : clé `tag` (`llamacpp/<nom>:<quantification>`, clé du registre `models.yaml`), obligatoire pour `slm_probs`, facultative pour `systemone` ; elle entre au `blocking` (décision du 2026-12-16, story 3b). Contrat lu par 9.1 : `blocking.models[].{id, engine, backend, tag}`.
+- `blocking.slm_prompt_hash` (empreinte de `decision/prompts/slm_fr.txt`) n'est écrit au manifeste que si la campagne a un modèle `slm_probs` (décision du 2026-12-16, story 3b) : les manifestes sans `slm_probs` restent comparables.
 - Rejeux nommés `model: <id>-replay-start` et `<id>-replay-end` (décision du 2026-12-16, story 3a : un seul `<id>-replay` ferait collision de clé) ; le rejeu de fin n'a lieu qu'une fois toutes les autres lignes écrites.
 
 ## 5. Résultats

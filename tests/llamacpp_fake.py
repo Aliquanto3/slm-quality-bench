@@ -1,5 +1,6 @@
 """``llama-server`` simulé : transport ``httpx2.MockTransport`` (``/health``, ``/props``,
-``/v1/models``, ``/v1/chat/completions`` en SSE scénarisé, ``/v1/systemone`` de la piste décision)
+``/v1/models``, ``/v1/chat/completions`` en SSE scénarisé, ``/v1/systemone`` de la piste décision,
+``/apply-template`` et ``/completion`` des probabilités d'options de la story 3b)
 et fabrique de processus factices.
 Aucun réseau, aucun processus réel, aucun GPU."""
 
@@ -14,7 +15,7 @@ import httpx2
 
 from slm_quality_bench.llamacpp.client import LlamaServerBackend
 
-from .systemone_fake import decision_answers, decision_rejection
+from .systemone_fake import DEFAULT_TOP_LOGPROBS, decision_answers, decision_rejection
 
 BUILD_INFO = "b13097-99cb21352"
 LLAMACPP_CFG: dict[str, Any] = {
@@ -137,6 +138,12 @@ class FakeLlamaServer:
         # /v1/systemone : réponses successives (dict, httpx2.Response ou scénario appelable) ;
         # liste vide : ``decision_answers``.
         self.systemone: list[Any] = []
+        # /completion (probabilités d'options) : ``completion_probs`` faux omet le champ
+        # ``completion_probabilities`` ; ``top_logprobs`` : jetons rendus (défaut de la fabrique
+        # partagée), ou ``completions`` : réponses successives (dict ou httpx2.Response).
+        self.completion_probs = True
+        self.top_logprobs: list[tuple[str, float]] = list(DEFAULT_TOP_LOGPROBS)
+        self.completions: list[Any] = []
         self._served: tuple[str, int] = ("", 0)
         self._health_calls = 0
 
@@ -208,10 +215,42 @@ class FakeLlamaServer:
             if isinstance(reply, httpx2.Response):
                 return reply
             return httpx2.Response(200, json=reply)
+        if path == "/apply-template":
+            messages = body.get("messages") if isinstance(body, dict) else None
+            if not isinstance(messages, list) or not messages:
+                return httpx2.Response(400, json={"error": {"message": "messages", "code": 400}})
+            prompt = "".join(f"<|{m['role']}|>{m['content']}" for m in messages) + "<|assistant|>"
+            return httpx2.Response(200, json={"prompt": prompt})
+        if path == "/completion":
+            if self.completions:
+                reply = self.completions.pop(0)
+                return (
+                    reply
+                    if isinstance(reply, httpx2.Response)
+                    else httpx2.Response(200, json=reply)
+                )
+            payload: dict[str, Any] = {
+                "content": "A",
+                "tokens_evaluated": 40,
+                "tokens_predicted": 1,
+            }
+            if self.completion_probs:
+                entries = [
+                    {"id": 1 + rank, "token": token, "logprob": logprob, "bytes": []}
+                    for rank, (token, logprob) in enumerate(self.top_logprobs)
+                ]
+                payload["completion_probabilities"] = [{**entries[0], "top_logprobs": entries}]
+            return httpx2.Response(200, json=payload)
         return httpx2.Response(404, json={"error": {"message": "inconnu", "code": 404}})
 
     def systemone_bodies(self) -> list[dict[str, Any]]:
         return [body for _, path, body in self.requests if path == "/v1/systemone"]
+
+    def apply_template_bodies(self) -> list[dict[str, Any]]:
+        return [body for _, path, body in self.requests if path == "/apply-template"]
+
+    def completion_bodies(self) -> list[dict[str, Any]]:
+        return [body for _, path, body in self.requests if path == "/completion"]
 
     def die_after(self, reply: bytes) -> Any:
         """Réponse de chat complète, puis mort du serveur (pour l'appel suivant)."""
