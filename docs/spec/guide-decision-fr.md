@@ -46,7 +46,9 @@ L'état est un message arrivé à l'adresse générale de l'accueil d'une organi
 
 ### 2.3 Urgence — `decision_type: urgency`, `q1` de type `score`
 
-`instructions` : « Ce message vous est adressé. Quel est son degré d'urgence ? Choisissez un seul niveau. »
+`instructions` : « Ce message vous est adressé. Quel est le degré d'urgence de la situation qu'il décrit, même s'il ne vous demande rien ? Choisissez un seul niveau. »
+
+Le niveau est celui de la **situation décrite**, que le lecteur ait ou non à agir (copie d'une demande faite à un autre, incident en cours traité par d'autres). La règle est dans les `instructions`, pour que les modèles jugés la connaissent (révision du 2026-12-16).
 
 Niveaux du plus bas au plus haut :
 
@@ -76,6 +78,7 @@ q2:
   answer: true
 ```
 
+- **Routage** (`routing`) : le lecteur est l'adresse générale, donc l'organisation. Pour ce type seulement, `instructions` vaut « Le message demande-t-il une action de la part de l'organisation qui le reçoit ? » ; transmettre le message au service ne compte pas comme une action (révision du 2026-12-16).
 - Lecture littérale : `true` si le message attend du destinataire un geste (répondre, valider, payer, cliquer, venir, envoyer), même illégitime ; un hameçonnage qui demande de cliquer donne donc `true`.
 - `false` pour une simple information, une copie pour information, une confirmation sans suite, ou une demande adressée à un autre destinataire.
 - Attention aux corrélations : `D` et `E` du tri, et les messages légitimes du type `phishing`, tirent vers `false`. Il faut rédiger exprès des contre-exemples pour tenir l'équilibre du § 5.
