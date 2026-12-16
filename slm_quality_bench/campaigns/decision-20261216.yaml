@@ -1,0 +1,52 @@
+# BROUILLON (story 6, n° 10.1, étape 2 : sondes). Campagne de décision decision-fr sur la tour
+# (contrat-decision.md § 4, fiche docs/spec/stories/decision-6-campagne.md). Il peut changer avant
+# le lancement : jeu pas encore construit, sondes en cours, Julia-1 retiré (français non déclaré).
+kind: decision
+set: decision-fr-v1
+seed: 20261216
+# Overwolf (overlay de la tour) reste listé par nvidia-smi : toléré par son nom (décision du
+# 2026-10-17, docs/LANCER-LE-PILOTE.md) ; la règle de mémoire de la carte reste appliquée.
+gpu_check:
+  enabled: true
+  allowed_processes: [Overwolf.exe]
+replay: {count: 50}
+models:
+  # --- modèles de décision (systemone) : llama.cpp b13097, GPU puis processeur ---
+  - id: kev-4b-q4
+    engine: systemone
+    backend: llamacpp
+    gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\decision\\kev-4b\\Kev-4B-Q4_K_M.gguf"
+    weights_sha256: 33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9
+    binary: "C:\\tools\\llama-b13097\\llama-server.exe"
+    build: b13097
+    ctx: 8192
+    devices: [gpu, cpu]
+  - id: d1-3b-q4
+    engine: systemone
+    backend: llamacpp
+    gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\decision\\d1-3b\\d1-3B-Q4_K_M.gguf"
+    weights_sha256: 16aff27ea2eefdc32b9897f43854a5d3170c1dc8dccb9c756905af30a4e22402
+    binary: "C:\\tools\\llama-b13097\\llama-server.exe"
+    build: b13097
+    ctx: 8192
+    devices: [gpu, cpu]
+  # --- modèles de décision sous 1 B (Ollama 0.40.21), GPU et processeur (décision 4) ---
+  - {id: kev-08b, engine: systemone, backend: ollama, tag: "kev:0.8b-q8_0", devices: [gpu, cpu]}
+  - {id: laya-ml, engine: systemone, backend: ollama, tag: "laya:322m-multilingual-bf16", devices: [gpu, cpu]}
+  - {id: d1-omni, engine: systemone, backend: ollama, tag: "d1-omni:600m", devices: [gpu, cpu]}
+  # julia-1 : retiré le 2026-12-16 (français non déclaré sur la fiche ni sur celle du modèle de
+  # base, décision 13 de la fiche) ; non téléchargé.
+  # --- SLM (slm_probs), GPU ---
+  - {id: nemotron-bolt-e4b, engine: slm_probs, backend: ollama, tag: "hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL", devices: [gpu]}
+  - {id: gemma4-e4b, engine: slm_probs, backend: ollama, tag: "gemma4:e4b-it-qat", devices: [gpu]}
+  - {id: qwen35-4b, engine: slm_probs, backend: ollama, tag: "qwen3.5:4b", devices: [gpu]}
+  - {id: gemma4-e2b, engine: slm_probs, backend: ollama, tag: "gemma4:e2b-it-qat", devices: [gpu]}
+  - {id: lfm25-26b, engine: slm_probs, backend: ollama, tag: "LiquidAI/lfm2.5-2.6b", devices: [gpu]}
+  # --- Gemini Decision 2 (offre payante, items cloud_ok seulement, sans machine.lock) ---
+  - id: gemini-decision-2
+    engine: systemone
+    backend: gemini
+    model: gemini-decision-2
+    api_key_env: GEMINI_API_KEY
+    prices: {input_per_mtok: 0.10, output_per_mtok: 0.0}
+    max_cost_usd: 1
