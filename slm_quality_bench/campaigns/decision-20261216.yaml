@@ -1,6 +1,6 @@
 # BROUILLON (story 6, n° 10.1, étape 2 : sondes). Campagne de décision decision-fr sur la tour
 # (contrat-decision.md § 4, fiche docs/spec/stories/decision-6-campagne.md). Il peut changer avant
-# le lancement : jeu pas encore construit, sondes en cours, Julia-1 retiré (français non déclaré).
+# le lancement : jeu pas encore construit, sondes en cours, Julia-1 gardé (français non déclaré, décision d'Anaël).
 kind: decision
 set: decision-fr-v1
 seed: 20261216
@@ -34,8 +34,17 @@ models:
   - {id: kev-08b, engine: systemone, backend: ollama, tag: "kev:0.8b-q8_0", devices: [gpu, cpu]}
   - {id: laya-ml, engine: systemone, backend: ollama, tag: "laya:322m-multilingual-bf16", devices: [gpu, cpu]}
   - {id: d1-omni, engine: systemone, backend: ollama, tag: "d1-omni:600m", devices: [gpu, cpu]}
-  # julia-1 : retiré le 2026-12-16 (français non déclaré sur la fiche ni sur celle du modèle de
-  # base, décision 13 de la fiche) ; non téléchargé.
+  # julia-1 : gardé par Anaël le 2026-12-16 (« si c'est juste une heure ») malgré le français non
+  # déclaré ; seul Q8_0 est publié (pas de Q4). Rapport : aucune conclusion sur MASSIVE (vu probable).
+  - id: julia-1
+    engine: systemone
+    backend: llamacpp
+    gguf: "C:\\Users\\Utilisateur\\Documents\\GitHub\\slm-quality-bench\\data\\quality_bench\\sources\\gguf\\decision\\julia-1\\Julia-1-Q8_0.gguf"
+    weights_sha256: ff6cbbe856f1810a8b171528ea908d3b43b5742e73f0698689467559078f347d
+    binary: "C:\\tools\\llama-b13097\\llama-server.exe"
+    build: b13097
+    ctx: 8192
+    devices: [gpu, cpu]
   # --- SLM (slm_probs), GPU ---
   - {id: nemotron-bolt-e4b, engine: slm_probs, backend: ollama, tag: "hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL", devices: [gpu]}
   - {id: gemma4-e4b, engine: slm_probs, backend: ollama, tag: "gemma4:e4b-it-qat", devices: [gpu]}
