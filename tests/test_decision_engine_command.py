@@ -476,7 +476,7 @@ def test_gemini_missing_api_key_is_code_2(bench, monkeypatch):
 @pytest.mark.parametrize(
     ("model", "message"),
     [
-        ({"engine": "slm_probs"}, "engine"),
+        ({"engine": "vllm"}, "engine"),
         ({"backend": "vllm"}, "backend"),
         ({"devices": ["npu"]}, "devices"),
         ({"id": "kev-replay-end"}, "suffixe réservé"),

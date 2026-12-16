@@ -12,6 +12,11 @@ CHOICE_TOP = 0.6  # premier libellé reçu ; le reste se partage 0,4
 SCORE_TOP = 0.7  # dernier niveau ; le reste se partage 0,3
 
 
+# ``top_logprobs`` du premier jeton rendu par défaut aux requêtes de probabilités d'options
+# (story 3b) : masse 0,995 sur A et B, le reste sur un jeton qui n'est pas une option.
+DEFAULT_TOP_LOGPROBS = [(" A", -0.1), (" B", -2.4), ("Le", -3.0)]
+
+
 def decision_rejection(body: Any, *, max_questions: int | None = None) -> str | None:
     """Motif de refus (422) d'une requête hors du contrat ``/v1/systemone``, sinon ``None``."""
     if not isinstance(body, dict):

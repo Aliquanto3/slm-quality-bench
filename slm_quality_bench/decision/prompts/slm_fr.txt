@@ -1,0 +1,10 @@
+Tu aides à prendre une décision. Lis l'état ci-dessous, puis réponds à la question posée à la fin.
+
+État :
+{state}
+=== QUESTION ===
+{instructions}
+
+{options}
+
+Réponds par la seule lettre de l'option.
