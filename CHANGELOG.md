@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## Non publiée
+
+### Contenu
+
+- `report --campaign <c>` reconnaît une campagne de décision (manifeste sous `decision-campaigns/<c>/`) et écrit `benchmarks/quality/<c>/` : `report.md` (« décider ou rédiger » : en bref par type, paires, plafond Gemini, robustesse, méthode et réserves), copie validée de `decision_summary.json` et un graphique SVG par tranche et par type. Les rapports et exports des campagnes de génération sont inchangés.
+- Aucun chiffre de campagne : le rendu final vient après la campagne de la story 6.
+
 ## 0.5.0 - 2026-12-09
 
 ### Contenu

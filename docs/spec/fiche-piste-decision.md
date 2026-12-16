@@ -114,6 +114,30 @@ Elle est simulée hors ligne, comme la cascade des juges : le modèle de décisi
 - **Gemini Decision 2 (story G, 2026-12-16) :** détail dans [`docs/mesures/gemini-decision-20261216/`](../mesures/gemini-decision-20261216/README.md). Accord de 97 % (comme `mimo`), AUC 0,981, coût projeté 0,24 $ pour la campagne ; non admissible au sens strict, biais Qwen de +6 pts pour un maximum de 5 (3 désaccords, tous sur des réponses non Qwen).
 - **Suite décidée par Anaël le 2026-12-15** (décisions 5 et 6 ci-dessous) : juges cloud pour la campagne, stories 3 à 5 gardées pour la question de l'aiguillage.
 
+## Résultats des stories 3 à 5
+
+Les stories 3a, 3b, 4a, 4b, 5a et 5b sont écrites et testées sur des lignes inventées. **Les chiffres ci-dessous viendront de la campagne de la story 6** (`score-decisions`, puis `report --campaign <c>`, qui écrit `benchmarks/quality/<c>/report.md`). Aucune valeur n'est donnée avant elle.
+
+Ce que fait `report` sur une campagne de décision :
+
+- il lit seulement `decision_summary.json` et `decision_scores.jsonl` (aucun texte de question ni de réponse) ;
+- il écrit `report.md`, une copie validée du résumé et un graphique par tranche et par type ;
+- la question secondaire du tri de courriels (« Le message demande-t-il une action de ma part ? ») est exclue des mesures de justesse, parce que sa réponse découle de l'action choisie ; elle reste dans la latence (décision d'Anaël du 2026-12-16).
+
+À remplir après la campagne :
+
+| Question | Résultat |
+|---|---|
+| Un modèle de décision local suffit-il seul ? Pour quel type, de quelle taille ? | _à remplir_ |
+| L'aiguillage fait-il gagner du temps sans perte ? Combien, pour quel type ? | _à remplir_ |
+| Pour quels types le SLM seul reste-t-il préférable ? | _à remplir_ |
+| Plafond en ligne (Gemini Decision 2) : écart avec le meilleur local, sur les items `cloud_ok` | _à remplir_ |
+| Décider ou rédiger : décision contre rédaction, par SLM (LFM 2,6 B : non mesuré en `think_off`) | _à remplir_ |
+| Robustesse : sans accents, libellés anglais, injection | _à remplir_ |
+| Limites : tranche `massive-fr` (probablement vue à l'entraînement), licence LFM (usage personnel), français non déclaré pour Kev-4B | _à remplir_ |
+
+La page des collègues et l'artifact public ne sont pas touchés : leur mise à jour attend l'accord d'Anaël.
+
 ## Décisions d'Anaël (2026-12-15)
 
 1. **Ordre :** option A. Les stories 1 (contrat du juge) et 2 (essai sur la tour) passent d'abord, et la suite se décide sur leurs résultats.
