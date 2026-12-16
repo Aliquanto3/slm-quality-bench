@@ -2,14 +2,22 @@
 
 Une source : slug, licence, privée ou non, ``cloud_ok`` par défaut, producteur et
 ``contamination`` (``likely`` pour une source publique sans doute vue à l'entraînement,
-``unknown`` sinon). La story 4a n'enregistre que ``decision-fr`` ; la 4b ajoute les sources
-publiques par ``register_source`` et leur chargeur (``decision/importers/``).
+``unknown`` sinon). Ce module n'enregistre que ``decision-fr`` ; les sources publiques et les
+conversions de set-v3 (story 4b) s'enregistrent par ``register_source`` dans
+``decision/importers/__init__.py``, que ``set_builder`` et ``fetch-decision`` importent.
 
 Un **chargeur** est une fonction ``loader(entry) -> LoadedSource`` : ``entry`` est l'entrée du
-YAML de jeu (``{source, count, per_type?, file?}``), le résultat porte les items bruts (forme
-d'une entrée du YAML privé, voir ``items.normalize_entry``) et les fichiers d'entrée publics
-(``{source, kind, path, sha256}``) du manifeste. Une source privée n'a pas de chargeur : son
-fichier est lu par ``set_builder`` sous ``$QUALITY_BENCH_DATA/private/``.
+YAML de jeu (``{source, count, per_type?, file?}``) plus la graine du jeu (``seed``) ; le
+résultat porte les items bruts (forme d'une entrée du YAML privé, voir
+``items.normalize_entry``), les fichiers d'entrée publics (``{source, kind, path, sha256}``) du
+manifeste, les items sautés par raison (comptés au manifeste) et, pour une source privée
+convertie, l'empreinte des fichiers privés lus (journal ``build.log`` seulement). Une source
+privée **sans** chargeur (``decision-fr``) est lue par ``set_builder`` dans son fichier sous
+``$QUALITY_BENCH_DATA/private/`` ; une source privée **avec** chargeur est une conversion de
+questions privées de set-v3 (``decision/convert_set.py``).
+
+``REFUSED`` : sources écartées (slug → motif), avec la même règle que ``REFUSED_SOURCES`` de
+``questions/schema.py`` ; ``fetch-decision`` les refuse et le YAML de jeu aussi.
 """
 
 from __future__ import annotations
@@ -19,6 +27,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 CONTAMINATION = ("likely", "unknown")
+
+
+class SourceFilesMissingError(RuntimeError):
+    """Entrée d'une source absente (jeu de questions, fichier brut) : code de sortie 1."""
 
 
 @dataclass(frozen=True)
@@ -43,20 +55,26 @@ class DecisionSource:
 class LoadedSource:
     items: list[dict[str, Any]]
     public_inputs: list[dict[str, str]] = field(default_factory=list)
+    skipped: dict[str, int] = field(default_factory=dict)  # raison → nombre d'items sautés
+    private_files: dict[str, str] = field(default_factory=dict)  # nom → sha256 (build.log)
 
 
 Loader = Callable[[Mapping[str, Any]], LoadedSource]
 
 SOURCES: dict[str, DecisionSource] = {}
 LOADERS: dict[str, Loader] = {}
+# ``decisionbench-fr`` n'y est pas : son importeur est prévu en story 4d (dépôt
+# TristanShz/decision-bench, commit 6e3d94c, MIT).
+REFUSED: dict[str, str] = {}
 
 
 def register_source(source: DecisionSource, loader: Loader | None = None) -> None:
-    """Ajoute une source (et son chargeur, absent pour une source privée). Refuse un doublon."""
+    """Ajoute une source et son chargeur (absent pour ``decision-fr``). Refuse un doublon ou
+    une source refusée."""
+    if source.slug in REFUSED:
+        raise ValueError(f"source de décision refusée : {source.slug} ({REFUSED[source.slug]})")
     if source.slug in SOURCES:
         raise ValueError(f"source de décision déjà enregistrée : {source.slug}")
-    if loader is not None and source.private:
-        raise ValueError(f"{source.slug} : une source privée n'a pas de chargeur")
     SOURCES[source.slug] = source
     if loader is not None:
         LOADERS[source.slug] = loader
