@@ -245,8 +245,7 @@ def assemble(
     selected: list[dict[str, Any]] = []
     for entry in config.sources:
         selected.extend(select_rows(bases_by_source[entry.source], entry, config.seed))
-    ids = [row["id"] for row in selected]
-    duplicate = next((i for i in ids if ids.count(i) > 1), None)
+    duplicate = next((i for i, n in Counter(r["id"] for r in selected).items() if n > 1), None)
     if duplicate is not None:
         raise DecisionItemError(f"{duplicate} : id : identifiant en double dans le jeu")
     split_of = assign_splits(selected, config.seed)

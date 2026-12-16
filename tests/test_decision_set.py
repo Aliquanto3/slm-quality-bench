@@ -51,9 +51,15 @@ def read_lines(path):
 def test_shipped_set_config_is_valid():
     config = sb.read_config("decision-fr-v1")
     assert config.set_id == "decision-fr-v1" and config.seed == 20261216
-    assert [(s.source, s.file) for s in config.sources] == [
-        ("decision-fr", "private/decision-fr.yaml")
+    assert [(s.source, s.count, s.file) for s in config.sources] == [
+        ("decision-fr", 800, "private/decision-fr.yaml")
     ]
+    assert config.sources[0].per_type == {
+        "email_triage": 200,
+        "phishing": 200,
+        "routing": 200,
+        "urgency": 200,
+    }
 
 
 def test_build_twice_is_byte_identical(private_set):
@@ -183,6 +189,17 @@ def test_non_opaque_group_exit_code_2(private_set, capsys):
     err = capsys.readouterr().err
     assert "decision/decision-fr/0002 : group : forme opaque" in err
     assert "Martin" not in err
+
+
+def test_free_text_decision_type_exit_code_2(private_set, capsys):
+    entries = make_entries(10)
+    entries[4]["decision_type"] = "Dossier Martin urgent"
+    write_private(private_set, entries)
+    assert main(["build-decision-set", "--set", "decision-fr-v1"]) == 2
+    err = capsys.readouterr().err
+    assert "decision/decision-fr/0005 : decision_type : identifiant" in err
+    assert "Martin" not in err
+    assert not (sb.index_dir("decision-fr-v1") / "index.jsonl").exists()
 
 
 def test_missing_private_file_exit_code_1(private_set):

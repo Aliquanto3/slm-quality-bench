@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
@@ -67,6 +68,8 @@ ITEM_FIELDS = (
 ENTRY_FIELDS = ("id", "group", "decision_type", "generated", "state", "questions")
 _HASH_FIELDS = ("item_hash", "target_hash")
 _QUESTION_KEY = re.compile(r"q([1-9][0-9]*)")
+# ``decision_type`` est publié dans l'index : un identifiant court, jamais un texte rédigé.
+DECISION_TYPE = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _ENTRY_KEYS = {
     "choice": {"type", "instructions", "options", "answer"},
     "score": {"type", "instructions", "levels", "answer"},
@@ -231,8 +234,9 @@ def validate_item(item: Mapping[str, Any], *, check_hashes: bool = True) -> None
         raise _fail(where, "cloud_ok", "vrai pour une source publique")
     if (item["license"] == "private") != item["private"]:
         raise _fail(where, "license", "« private » si et seulement si l'item est privé")
-    if not _text(item["decision_type"]) or len(item["decision_type"]) > 64:
-        raise _fail(where, "decision_type", "texte de 1 à 64 caractères attendu")
+    decision_type = item["decision_type"]
+    if not isinstance(decision_type, str) or not DECISION_TYPE.fullmatch(decision_type):
+        raise _fail(where, "decision_type", "identifiant [a-z][a-z0-9_]{0,31} attendu")
     if not _text(item["state"]):
         raise _fail(where, "state", "texte non vide attendu")
     group = item["group"]
@@ -304,8 +308,8 @@ def load_private_entries(path: Any, info: DecisionSource) -> list[dict[str, Any]
     if not isinstance(data, list) or not data:
         raise DecisionItemError(f"{info.slug} : le fichier doit être une liste d'items non vide")
     rows = [normalize_entry(entry, info, rank + 1) for rank, entry in enumerate(data)]
-    ids = [row["id"] for row in rows]
-    duplicate = next((i for i in ids if ids.count(i) > 1), None)
+    counts = Counter(row["id"] for row in rows)
+    duplicate = next((i for i, n in counts.items() if n > 1), None)
     if duplicate is not None:
         raise _fail(duplicate, "id", "identifiant en double")
     return rows

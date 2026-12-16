@@ -190,7 +190,7 @@ python -m slm_quality_bench build-decision-set --set decision-fr-v1
 ```yaml
 - id: decision/decision-fr/0001     # decision/<source>/<numéro>, unique
   group: decision-fr/0001           # opaque : <source>/<numéro>, jamais de texte rédigé
-  decision_type: triage             # texte court ; sert de strate au tirage
+  decision_type: routing            # identifiant [a-z][a-z0-9_]{0,31}, publié ; strate du tirage
   generated: false                  # vrai : questions rédigées par un modèle -> cloud_ok vrai
   state: "…"                        # l'état à évaluer
   questions:                        # de 1 à 8, clés q1, q2…
