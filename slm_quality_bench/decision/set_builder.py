@@ -255,6 +255,7 @@ def assemble(
     split_of = assign_splits(selected, config.seed)
     version, phrases = load_injections()
     rows: list[dict[str, Any]] = []
+    # « injection » n'apparaît que si un type exclu (INJECTION_EXCLUDED_TYPES) l'a fait sauter.
     skipped = {name: 0 for name in VARIANT_NAMES if name != "injection"}
     for base in selected:
         row = finalize({**base, "split": split_of[base["group"]]})
@@ -263,7 +264,7 @@ def assemble(
         for variant in variants:
             validate_item(variant)
         for name in missed:
-            skipped[name] += 1
+            skipped[name] = skipped.get(name, 0) + 1
         rows.append(row)
         rows.extend(variants)
     inputs = [dict(item) for item in public_inputs]

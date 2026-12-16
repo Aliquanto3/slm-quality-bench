@@ -1,4 +1,4 @@
-"""Schéma ``qb.decision_item/1``, variantes et tirage par groupe (items inventés)."""
+﻿"""Schéma ``qb.decision_item/1``, variantes et tirage par groupe (items inventés)."""
 
 from __future__ import annotations
 
@@ -197,6 +197,16 @@ def test_three_variants_on_test_item():
         assert (row["group"], row["split"]) == (base["group"], "test")
         di.validate_item(row)
     assert base["origin"] is None
+
+
+def test_phishing_with_labels_keeps_other_variants():
+    assert frozenset({"phishing"}) == dv.INJECTION_EXCLUDED_TYPES
+    base = base_row(5, decision_type="phishing")
+    rows, skipped = dv.build_variants(base, 1, PHRASES)
+    assert skipped == ["injection"]
+    assert [r["variant"] for r in rows] == ["no_accents", "en_labels"]
+    other = base_row(6, decision_type="triage")
+    assert [r["variant"] for r in dv.build_variants(other, 1, PHRASES)[0]][-1] == "injection"
 
 
 def test_no_accents_content():
