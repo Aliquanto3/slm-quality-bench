@@ -14,7 +14,9 @@ Une valeur indéfinie (effectif nul, variance nulle) est rendue en ``nan`` : c'e
 - ``groups`` : IC simultanés, rang approché, groupes indiscernables ;
 - ``spearman`` : validation externe contre l'indice AA ;
 - ``power`` : taille d'échantillon indicative de McNemar (Connor), pour le pilote ;
-- ``describe`` : effectif, moyenne et centiles d'une distribution (pilote).
+- ``describe`` : effectif, moyenne et centiles d'une distribution (pilote) ;
+- ``decision`` : mesures par question de la piste décision (justesse, hasard, Brier) ;
+- ``selective`` : seuil, cascade, témoin, oracle et verdicts de l'aiguillage décision -> SLM.
 """
 
 ALPHA = 0.05
