@@ -1,5 +1,5 @@
 # Statuts du run « nouveaux petits modèles et moteur llama.cpp » (run-autonome.md).
-last_updated: 2026-12-16 16:39
+last_updated: 2026-12-16 18:09
 development_status:
   epic-1: done
   1-1-releve-aa-v5: done
@@ -23,12 +23,16 @@ development_status:
   epic-6: backlog
   6-1-release-v0-6-0: backlog
   # Piste décision, stories 3 à 6 (run-autonome.md du 2026-12-16)
-  epic-decision: backlog
-  decision-4a-jeu: backlog
-  decision-3a-moteur: backlog
-  decision-4b-sources: backlog
-  decision-4c-questions-privees: backlog
-  decision-3b-slm-probs: backlog
-  decision-5a-scores-aiguillage: backlog
-  decision-6-campagne: backlog
-  decision-5b-rapport: backlog
+  epic-7: in-progress
+  7-1-moteur: review
+  7-2-slm-probs: backlog
+  epic-8: in-progress
+  8-1-jeu: done
+  8-2-sources: review
+  8-3-questions-privees: in-progress
+  8-4-decisionbench: backlog
+  epic-9: backlog
+  9-1-scores-aiguillage: backlog
+  9-2-rapport: backlog
+  epic-10: backlog
+  10-1-campagne: backlog
