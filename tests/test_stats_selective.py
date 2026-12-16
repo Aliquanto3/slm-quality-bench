@@ -159,3 +159,32 @@ def test_verdicts(threshold, accepted, coverage, low, beats, worse, expected):
         worse_than_slm=worse,
     )
     assert result == expected
+
+
+# --- Courbe publiée (champ facultatif ``test.curve``) ----------------------------------------
+
+
+def test_cascade_curve_gives_the_test_points_at_each_candidate_threshold():
+    # Seuil 0,9 : seul le 1er cas va à D (juste) ; 0,7 : les deux premiers ; 0,5 : trois, dont
+    # le 3e où D se trompe et S avait raison.
+    curve = ss.cascade_curve([0.9, 0.7, 0.5], [0.95, 0.8, 0.6, 0.4], [1, 1, 0, 0], [0, 1, 1, 1])
+    assert curve == [(0.25, 1.0), (0.5, 1.0), (0.75, 0.75)]
+
+
+def test_cascade_curve_samples_at_most_the_given_number_of_thresholds():
+    assert ss.cascade_curve([1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [1] * 5, [0] * 5, points=3) == [
+        (0.2, 0.2),
+        (0.6, 0.6),
+        (1.0, 1.0),
+    ]
+    assert len(ss.cascade_curve([i / 100 for i in range(100)], [0.5], [1], [0])) == 50
+    assert ss.CURVE_POINTS == 50
+
+
+def test_cascade_curve_without_candidates_or_units_is_empty_and_checks_lengths():
+    assert ss.cascade_curve([], [0.5], [1], [0]) == []
+    assert ss.cascade_curve([0.5], [], [], []) == []
+    with pytest.raises(ValueError, match="longueurs différentes"):
+        ss.cascade_curve([0.5], [0.5], [1], [])
+    with pytest.raises(ValueError, match="au moins 2"):
+        ss.cascade_curve([0.5], [0.5], [1], [0], points=1)

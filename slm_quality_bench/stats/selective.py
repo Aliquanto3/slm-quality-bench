@@ -18,6 +18,7 @@ mesure sur ``test`` (les appelants le garantissent) ; ici, des listes alignées 
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 
@@ -29,6 +30,7 @@ NO_THRESHOLD = 1.0
 MIN_ACCEPTED = 30
 COVERAGE_ENOUGH = 0.95  # « la décision suffit seule »
 MARGIN = 0.02  # borne basse de D − S au-dessus de −2 points
+CURVE_POINTS = 50  # points au plus de la courbe publiée (``cascade_curve``)
 Z95 = 1.959963984540054
 _GAIN_TOL = 1e-9  # bruit flottant sur la somme des écarts D − S
 
@@ -76,6 +78,43 @@ def coverage_curve(
     for threshold in sorted(set(confidences)):
         accepted = [c for conf, c in zip(confidences, credits, strict=True) if conf >= threshold]
         curve.append((threshold, len(accepted) / n, mean(accepted)))
+    return curve
+
+
+def cascade_curve(
+    candidates: Sequence[float],
+    confidences: Sequence[float],
+    decider: Sequence[float],
+    slm: Sequence[float],
+    *,
+    points: int = CURVE_POINTS,
+) -> list[tuple[float, float]]:
+    """(couverture, justesse de la cascade) sur ces unités (``test``) pour les seuils candidats
+    (confiances distinctes de ``calib``), par couverture croissante. Au-delà de ``points`` seuils,
+    échantillonnage déterministe à pas régulier dans l'ordre des seuils (extrêmes gardés).
+    O(n log n) : sommes cumulées de D − S par confiance croissante, puis une recherche par seuil."""
+    if not len(confidences) == len(decider) == len(slm):
+        raise ValueError("confidences, decider et slm de longueurs différentes")
+    if points < 2:
+        raise ValueError("points doit valoir au moins 2")
+    levels = sorted(set(candidates))
+    n = len(confidences)
+    if not n or not levels:
+        return []
+    if len(levels) > points:
+        last = len(levels) - 1
+        levels = [levels[round(i * last / (points - 1))] for i in range(points)]
+    order = sorted(range(n), key=lambda i: confidences[i])
+    ascending = [confidences[i] for i in order]
+    suffix = [0.0] * (n + 1)  # somme de D − S des unités de rang ≥ position
+    for position in range(n - 1, -1, -1):
+        index = order[position]
+        suffix[position] = suffix[position + 1] + decider[index] - slm[index]
+    base = math.fsum(slm)
+    curve = []
+    for level in reversed(levels):
+        start = bisect_left(ascending, level)
+        curve.append(((n - start) / n, (base + suffix[start]) / n))
     return curve
 
 
