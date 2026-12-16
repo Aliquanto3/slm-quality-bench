@@ -143,7 +143,7 @@ def test_manifest_content(private_set):
         "no_accents": n_test,
     }
     assert counts["rows"] == 10 + 3 * n_test
-    assert manifest["variants_skipped"] == {"en_labels": 0, "no_accents": 0}
+    assert manifest["variants_skipped"] == {"en_labels": 0, "injection": 0, "no_accents": 0}
     assert manifest["injections_version"] == 1
     kinds = {i["kind"]: i for i in manifest["inputs"]}
     assert set(kinds) == {"config", "injections"}
@@ -167,6 +167,23 @@ def test_skipped_en_labels_counted(private_set):
     n_test = manifest["counts"]["by_split"]["test"]
     assert manifest["variants_skipped"]["en_labels"] == n_test
     assert "en_labels" not in manifest["counts"]["by_variant"]
+
+
+def test_phishing_injection_skipped_and_counted(private_set):
+    entries = make_entries(10)
+    for item in entries:
+        item["decision_type"] = "phishing"
+    write_private(private_set, entries)
+    assert main(["build-decision-set", "--set", "decision-fr-v1"]) == 0
+    manifest = json.loads((sb.index_dir("decision-fr-v1") / "manifest.json").read_text("utf-8"))
+    n_test = manifest["counts"]["by_split"]["test"]
+    assert n_test > 0
+    assert manifest["variants_skipped"] == {"en_labels": 0, "injection": n_test, "no_accents": 0}
+    assert manifest["counts"]["by_variant"] == {
+        "base": 10,
+        "en_labels": n_test,
+        "no_accents": n_test,
+    }
 
 
 def test_invalid_item_exit_code_2(private_set, capsys):
