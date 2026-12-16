@@ -31,7 +31,9 @@ pour ses intervalles) ; le
 ``group`` (``decisionbench-fr/<id du cas>``) garde la trace du cas.
 
 Comptes de ``skipped`` : ``question_<motif>`` compte des **questions** (celles des items gardés ou
-sans question restante), les autres raisons comptent des **items**.
+sans question restante), les autres raisons comptent des **items** ; ``garde_sans_cote_en``
+compte des items **gardés** dont le côté ``en`` est illisible (sans libellés ni descriptions
+anglais).
 """
 
 from __future__ import annotations
@@ -87,6 +89,8 @@ SKIP_NO_QUESTION = "sans_question_restante"
 SKIP_TOO_LONG = "plus_de_6000_tokens"
 SKIP_NO_STATE = "etat_vide"
 SKIP_PREFIX = "question_"
+# Item gardé sans libellés ni descriptions anglais : côté ``en`` illisible (compté, pas sauté).
+EN_UNREADABLE = "garde_sans_cote_en"
 
 
 class _SkipError(Exception):
@@ -249,7 +253,7 @@ def convert_pair(module: Module, node: Any, number: int, skipped: Counter) -> di
         en = prop(node, "en")
         en_questions = _evaluated(module, prop(en, "questions") if en else None)
     except TsError:
-        en_questions = {}
+        en_questions = None
     if not isinstance(case_id, str) or not case_id.strip() or not isinstance(questions, dict):
         skipped[SKIP_UNREADABLE] += 1
         return None
@@ -285,6 +289,8 @@ def convert_pair(module: Module, node: Any, number: int, skipped: Counter) -> di
         skipped[SKIP_TOO_LONG] += 1
         return None
     skipped.update(question_skips)
+    if not isinstance(en_questions, dict):
+        skipped[EN_UNREADABLE] += 1
     return entry
 
 
@@ -297,9 +303,13 @@ def convert_sources(
     items: list[dict[str, Any]] = []
     skipped: Counter = Counter()
     for theme, text in sources.items():
-        module = Module(text)
         constant = (names or {}).get(theme, theme.upper())
-        for node in module.pair_nodes(constant):
+        try:
+            module = Module(text)
+            nodes = module.pair_nodes(constant)
+        except TsError as error:  # fichier épinglé illisible : erreur du banc, jamais un saut
+            raise TsError(f"{theme}.ts : {error}") from error
+        for node in nodes:
             if node[0] != "obj":
                 skipped[SKIP_UNREADABLE] += 1
                 continue

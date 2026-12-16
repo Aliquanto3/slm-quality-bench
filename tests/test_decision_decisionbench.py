@@ -332,7 +332,7 @@ def test_broken_element_only_breaks_what_uses_it():
     node = module.consts["D"]
     assert module.evaluate(tslite.prop(node, "good")) == "oui"
     assert module.evaluate(tslite.prop(node, "tail")) == "fin"
-    with pytest.raises(tslite.TsUnsupportedError, match="broken"):
+    with pytest.raises(tslite.TsError, match="élément illisible"):
         module.evaluate(node)
     assert module.evaluate(module.consts["K"]) == "k"
 
@@ -496,6 +496,7 @@ export const BASE: Pair[] = [{
         {"key": "2", "label": "Haut"},
     ]
     assert questions["q2"]["answer"] == "2"
+    assert loaded.skipped == {"garde_sans_cote_en": 1}
 
 
 @pytest.mark.parametrize(
@@ -578,7 +579,7 @@ def test_more_than_eight_questions_keeps_the_first_eight():
     )
     loaded = db.convert_sources({"base": source})
     assert list(loaded.items[0]["questions"]) == [f"q{n}" for n in range(1, 9)]
-    assert loaded.skipped == {"question_plus_de_8_questions": 2}
+    assert loaded.skipped == {"garde_sans_cote_en": 1, "question_plus_de_8_questions": 2}
 
 
 def test_question_without_expected_answer_is_skipped():
@@ -590,7 +591,7 @@ def test_question_without_expected_answer_is_skipped():
     )
     loaded = db.convert_sources({"base": source})
     assert list(loaded.items[0]["questions"]) == ["q1"]
-    assert loaded.skipped == {"question_sans_attendu": 1}
+    assert loaded.skipped == {"garde_sans_cote_en": 1, "question_sans_attendu": 1}
 
 
 def test_unreadable_cases_are_counted():
@@ -698,3 +699,89 @@ def test_loader_rejects_a_tampered_file(fake_db_pins):
 def test_skip_reasons_are_stable_identifiers():
     reasons = Counter(load_sample().skipped)
     assert all(re.fullmatch(r"[a-z0-9_]+", reason) for reason in reasons)
+
+
+# --- Revue, passe 1 : rien n'est lu à moitié ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "literal",
+    ["0x10", "1n", "2 ** 3", "1 2", "'a' 'b'", "'a', b = 2", "{ a: 1 } { b: 2 }"],
+)
+def test_trailing_tokens_break_the_constant(literal):
+    module = tslite.Module(f"const value = {literal}\nconst after = 'fin'\n")
+    with pytest.raises(tslite.TsError, match="élément illisible"):
+        module.evaluate(module.consts["value"])
+    assert module.evaluate(module.consts["after"]) == "fin"
+
+
+def test_statement_ends_at_semicolon_or_new_line():
+    module = tslite.Module("const a = 1; const b = 'x'\nconst c = [2]\n")
+    assert [module.evaluate(module.consts[n]) for n in "abc"] == [1, "x", [2]]
+
+
+@pytest.mark.parametrize(
+    "cond, expected",
+    [
+        ("[]", "vrai"),
+        ("{}", "vrai"),
+        ("''", "faux"),
+        ("0", "faux"),
+        ("null", "faux"),
+        ("'0'", "vrai"),
+    ],
+)
+def test_ternary_uses_javascript_truthiness(cond, expected):
+    source = f"const c = {cond}\nconst value = c ? 'vrai' : 'faux'\n"
+    assert evaluate(source, "value") == expected
+
+
+@pytest.mark.parametrize("literal", ["`${1e21}`", "`${0.00001}`", "[1, 2][true]"])
+def test_values_javascript_writes_differently_are_refused(literal):
+    module = tslite.Module(f"const value = {literal}\n")
+    with pytest.raises(tslite.TsUnsupportedError):
+        module.evaluate(module.consts["value"])
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["const a = '\\u{zz}'", "const a = '\\u{110000}'", "const a = '\\u{41", "const a = '\\"],
+)
+def test_malformed_escapes_are_ts_errors(source):
+    with pytest.raises(tslite.TsError):
+        tslite.Module(source)
+
+
+def test_deep_nesting_breaks_only_its_case():
+    deep = "[" * 5000 + "]" * 5000
+    source = (
+        f"export const BASE: Pair[] = [{{ id: 'deep', fr: {{ state: {deep}, questions: {{}} }} }},"
+        "{ id: 'ok', category: 'x', complexity: 'simple', length: 'court', expected: { q: true },"
+        " fr: { name: 'n', description: 'd', state: 'Etat.',"
+        " questions: { q: { type: 'noul', instructions: 'Oui ?' } } } }]\n"
+    )
+    loaded = db.convert_sources({"base": source})
+    assert [item["group"] for item in loaded.items] == ["decisionbench-fr/ok"]
+    assert loaded.skipped == {"cas_illisible": 1, "garde_sans_cote_en": 1}
+
+
+def test_unreadable_pinned_file_names_the_theme():
+    with pytest.raises(tslite.TsError, match=r"^base\.ts : .*BASE"):
+        db.convert_sources({"base": "export const OTHER = []\n"})
+
+
+def test_score_expected_is_a_zero_based_level_index():
+    # Amont : src/bench/suites/validate.ts (« score expects a level index … within 0..n-1 ») ;
+    # robustness.ts, rob-review-five-stars : stars: 0 = « 1 étoile », recommends: false.
+    question = {"type": "score", "instructions": "Note ?", "criteria": ["1 étoile", "5 étoiles"]}
+    assert db.convert_question(question, 0, None)["answer"] == "1"
+    assert db.convert_question(question, 1, None)["answer"] == "2"
+
+
+def test_tagged_template_is_code_and_broken_element_is_unreadable():
+    module = tslite.Module("const raw = String.raw`a\\d`\nconst bad = { a: @@@ }\n")
+    with pytest.raises(tslite.TsUnsupportedError, match="appel"):
+        module.evaluate(module.consts["raw"])
+    with pytest.raises(tslite.TsError, match="élément illisible") as caught:
+        module.evaluate(module.consts["bad"])
+    assert not isinstance(caught.value, tslite.TsUnsupportedError)

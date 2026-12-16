@@ -51,3 +51,20 @@ Les 19 cas à exécuter (états produits par des fonctions à graine) pèsent su
   - le `count` 259 est écrit en dur : à rouvrir si le commit épinglé change ;
   - un score dont l'attendu est un intervalle `[min, max]` (17 questions) pourrait se noter avec une plage de réponses acceptées : demande une extension du contrat `qb.decision/1`, hors périmètre ;
   - `contamination: unknown` est une hypothèse : à rouvrir si un modèle de la campagne a vu DecisionBench.
+
+## Revue
+
+### Passe 1 (2026-12-16, SHA revu 8bcaea5, CI verte)
+
+Base à jour (`origin/main` = e8a2930, ancêtre de la branche). Conversion relancée sur les onze fichiers réels au commit épinglé (empreintes vérifiées) après correctifs : **mêmes 259 items, octet pour octet** (empreinte des items identique avant et après), 890 questions, mêmes sauts ; aucun item `garde_sans_cote_en` ; `count: 259` inchangé.
+
+- **Important, medium, second avis 1, corrigé** : `_declaration` ne vérifiait pas la fin d'instruction (`const A = 0x10` lu 0, `2 ** 3` lu 2, `'a' 'b'` lu `'a'`). Une constante doit finir par `;`, la fin du fichier ou un retour à la ligne, sinon elle est cassée. Dans un objet ou un tableau, la fermante attendue rejetait déjà ces jetons.
+- **Important, medium, second avis 2, corrigé** : le ternaire suivait la vérité de Python. Il suit désormais celle de JavaScript (`_truthy` : `[]` et `{}` vrais, `NaN` faux).
+- **Rejeté, second avis 3 (base des rangs `score`)** : l'attendu est bien un indice compté à partir de 0 dans `criteria`. Preuves amont au commit épinglé : `src/bench/suites/validate.ts:58-62` (« score expects a level index or [min, max] range within 0..n-1 ») ; `src/bench/stats.ts:74-76` (`span = size - 1`, ± 0,5 autour de l'indice) ; `src/bench/core/robustness.ts:344` (`rob-review-five-stars` : `stars: 0` avec `recommends: false`, soit « 1 étoile – très négatif ») ; `src/bench/core/base.ts:606` (`supported: false, support_level: 0`). Test `test_score_expected_is_a_zero_based_level_index`.
+- **Nit, low, second avis 4, 5 et 6, corrigés** : `\u{…}` mal formé, `\` en fin de source et imbrication trop profonde levaient `ValueError`, `IndexError` ou `RecursionError`. Ils lèvent maintenant une `TsError`. Un élément trop profond devient un nœud cassé (`_PARSE_ERRORS`), et l'évaluation ainsi que la lecture du fichier convertissent toute erreur interne (`_INTERNAL_ERRORS`).
+- **Rejeté, low, second avis 7** : un fichier épinglé illisible (constante `THEME.upper()` absente) doit faire échouer le chargement bruyamment, car c'est une erreur du banc et non un saut. Le message nomme désormais le fichier (`base.ts : …`).
+- **Nit, low, second avis 8, corrigé** : quand le côté `en` est illisible ou absent, l'item est gardé sans libellés anglais et compté (`garde_sans_cote_en`, documenté dans la docstring du module).
+- **Rejeté, low, second avis 9** : `count: 259` vaut pour des entrées épinglées par sha256 et a été recalculé dans cette passe. Un écart lève `DecisionSetError` au plus bas (« demandés > disponibles »). Au-delà, c'est le rôle de `select_rows`.
+- **Nit, low, relecteur, corrigé** : un nœud cassé (erreur d'analyse) était compté `cas_a_executer`. Il est désormais `cas_illisible`. Un gabarit étiqueté (`String.raw\`…\``) est lu comme un appel, donc `cas_a_executer`, au lieu d'être tronqué. Le cas réel `tech-js-regex-pitfalls` reste dans `cas_a_executer`.
+- **Nit, low, relecteur, corrigé** : nombres de gabarit qu'une écriture JS rendrait autrement (exponentielle, ≥ 1e21) et indice booléen (`arr[true]`) : refusés au lieu d'être approchés.
+- Complexité : 0 constat. Le lecteur fait des passes linéaires, et le cache des constantes est par module.

@@ -36,6 +36,10 @@ class TsUnsupportedError(TsError):
     """Expression qui demande d'exécuter du code (appel, flèche, méthode…)."""
 
 
+# Erreurs d'analyse qui rendent un élément « cassé » (imbrication trop profonde comprise).
+_PARSE_ERRORS = (TsError, RecursionError)
+
+
 @dataclass(frozen=True)
 class Tok:
     kind: str  # id, str, num, tpl, regex, p, eof
@@ -48,6 +52,8 @@ class Tok:
 
 def _escape(src: str, i: int) -> tuple[str, int]:
     """Séquence d'échappement après ``\\`` à ``src[i]`` ; rend (texte, position suivante)."""
+    if i >= len(src):
+        raise TsError("échappement en fin de source")
     char = src[i]
     if char in _SIMPLE_ESCAPES and not (char == "0" and src[i + 1 : i + 2].isdigit()):
         return _SIMPLE_ESCAPES[char], i + 1
@@ -55,8 +61,11 @@ def _escape(src: str, i: int) -> tuple[str, int]:
         return chr(int(src[i + 1 : i + 3], 16)), i + 3
     if char == "u":
         if src[i + 1 : i + 2] == "{":
-            end = src.index("}", i)
-            return chr(int(src[i + 2 : end], 16)), end + 1
+            end = src.find("}", i)
+            digits = src[i + 2 : end] if end > 0 else ""
+            if not re.fullmatch(r"[0-9a-fA-F]{1,6}", digits) or int(digits, 16) > 0x10FFFF:
+                raise TsError("échappement \\u{…} invalide")
+            return chr(int(digits, 16)), end + 1
         if re.fullmatch(r"[0-9a-fA-F]{4}", src[i + 1 : i + 5]):
             return chr(int(src[i + 1 : i + 5], 16)), i + 5
         raise TsError("échappement \\u invalide")
@@ -345,6 +354,9 @@ class Parser:
                         break
                 self.need(")")
                 node = ("call", node, count)
+            elif tok.kind == "tpl":  # gabarit étiqueté (String.raw`…`) : un appel de fonction
+                self.pos += 1
+                node = ("call", node, 1)
             elif tok.kind == "id" and tok.value in ("as", "satisfies"):
                 self.pos += 1
                 self.skip_type()
@@ -470,7 +482,7 @@ class Parser:
         start = self.pos
         try:
             return parse()
-        except TsError as error:
+        except _PARSE_ERRORS as error:
             self.pos = start
             self.skip_element()
             return ("broken", str(error))
@@ -505,7 +517,7 @@ class Parser:
             if isinstance(key, str) and (self.at(",") or self.at("}")):
                 return (key, ("id", key))  # raccourci { nom }
             raise TsError(f"méthode ou forme inconnue à la ligne {tok.line}")
-        except TsError as error:
+        except _PARSE_ERRORS as error:
             self.pos = start
             self.skip_element()
             return (f"?{start}", ("broken", str(error)))
@@ -522,7 +534,7 @@ def _sub_expression(tokens: list[Tok]) -> Node:
         if parser.tok.kind != "eof":
             raise TsError("expression de gabarit trop longue")
         return node
-    except TsError as error:
+    except _PARSE_ERRORS as error:
         return ("broken", str(error))
 
 
@@ -536,8 +548,11 @@ class Module:
         self.consts: dict[str, Node] = {}
         self._cache: dict[str, Any] = {}
         self._active: set[str] = set()
-        parser = Parser(tokenize(source))
-        self._read(parser)
+        try:
+            parser = Parser(tokenize(source))
+            self._read(parser)
+        except _INTERNAL_ERRORS as error:
+            raise _as_ts_error(error) from error
 
     def _read(self, parser: Parser) -> None:
         depth = 0
@@ -573,8 +588,17 @@ class Module:
                         depth -= 1
                     parser.pos += 1
             parser.need("=")
-            self.consts[name] = parser.expression()
-        except TsError as error:
+            value = parser.expression()
+            # Fin d'instruction obligatoire : « 0x10 », « 2 ** 3 » ou « 1 2 » ne sont pas lus à moitié.
+            end = parser.tok
+            if not (
+                parser.at(";") or end.kind == "eof" or end.line > parser.tokens[parser.pos - 1].line
+            ):
+                raise TsError(
+                    f"fin d'instruction attendue à la ligne {end.line}, trouvé {end.value!r}"
+                )
+            self.consts[name] = value
+        except _PARSE_ERRORS as error:
             self.consts[name] = ("broken", str(error))
             parser.pos = start + 1
             self._resync(parser)
@@ -606,12 +630,20 @@ class Module:
         return list(node[1])
 
     def evaluate(self, node: Node) -> Any:
+        """Valeur du nœud ; toute erreur interne (imbrication trop profonde…) devient ``TsError``."""
+        try:
+            return self._evaluate(node)
+        except _INTERNAL_ERRORS as error:
+            raise _as_ts_error(error) from error
+
+    def _evaluate(self, node: Node) -> Any:
         kind = node[0]
         if kind in ("str", "num", "lit"):
             return node[1]
         if kind == "tpl":
             return "".join(
-                part if isinstance(part, str) else _to_text(self.evaluate(part)) for part in node[1]
+                part if isinstance(part, str) else _to_text(self._evaluate(part))
+                for part in node[1]
             )
         if kind == "id":
             return self._constant(node[1])
@@ -619,29 +651,31 @@ class Module:
             out: list[Any] = []
             for item in node[1]:
                 if item[0] == "spread":
-                    spread = self.evaluate(item[1])
+                    spread = self._evaluate(item[1])
                     if not isinstance(spread, list):
                         raise TsUnsupportedError(
                             "décomposition d'une valeur qui n'est pas un tableau"
                         )
                     out.extend(spread)
                 else:
-                    out.append(self.evaluate(item))
+                    out.append(self._evaluate(item))
             return out
         if kind == "obj":
             return self._object(node[1])
         if kind == "member":
-            return self._member(self.evaluate(node[1]), node[2])
+            return self._member(self._evaluate(node[1]), node[2])
         if kind == "index":
-            return self._member(self.evaluate(node[1]), self.evaluate(node[2]))
+            return self._member(self._evaluate(node[1]), self._evaluate(node[2]))
         if kind == "bin":
-            return self._binary(node[1], self.evaluate(node[2]), self.evaluate(node[3]))
+            return self._binary(node[1], self._evaluate(node[2]), self._evaluate(node[3]))
         if kind == "neg":
-            return self._unary(node[1], self.evaluate(node[2]))
+            return self._unary(node[1], self._evaluate(node[2]))
         if kind == "cond":
-            return self.evaluate(node[2] if self.evaluate(node[1]) else node[3])
+            return self._evaluate(node[2] if _truthy(self._evaluate(node[1])) else node[3])
         if kind == "call":
             raise TsUnsupportedError("appel de fonction (code à exécuter)")
+        if kind == "broken":
+            raise TsError(f"élément illisible : {node[1]}")
         raise TsUnsupportedError(f"{kind} : {node[1] if len(node) > 1 else ''}")
 
     def _constant(self, name: str) -> Any:
@@ -653,7 +687,7 @@ class Module:
             raise TsUnsupportedError(f"constante « {name} » circulaire")
         self._active.add(name)
         try:
-            value = self.evaluate(self.consts[name])
+            value = self._evaluate(self.consts[name])
         finally:
             self._active.discard(name)
         self._cache[name] = value
@@ -663,22 +697,24 @@ class Module:
         out: dict[str, Any] = {}
         for key, value in props:
             if key == "...":
-                spread = self.evaluate(value[1])
+                spread = self._evaluate(value[1])
                 if not isinstance(spread, dict):
                     raise TsUnsupportedError("décomposition d'une valeur qui n'est pas un objet")
                 out.update(spread)
                 continue
-            name = key if isinstance(key, str) else self.evaluate(key)
+            name = key if isinstance(key, str) else self._evaluate(key)
             if not isinstance(name, str):
                 raise TsUnsupportedError("clé calculée qui n'est pas un texte")
-            out[name] = self.evaluate(value)
+            out[name] = self._evaluate(value)
         return out
 
     @staticmethod
     def _member(target: Any, key: Any) -> Any:
         if isinstance(target, dict) and isinstance(key, str) and key in target:
             return target[key]
-        integer = isinstance(key, (int, float)) and float(key).is_integer()
+        integer = (
+            isinstance(key, (int, float)) and not isinstance(key, bool) and float(key).is_integer()
+        )
         if isinstance(target, list) and integer and 0 <= key < len(target):
             return target[int(key)]
         if isinstance(target, list) and key == "length":
@@ -706,12 +742,36 @@ class Module:
         raise TsUnsupportedError(f"opérateur « {op} » sur cette valeur")
 
 
+def _truthy(value: Any) -> bool:
+    """Vérité de JavaScript : ``[]`` et ``{}`` sont vrais, ``""``, ``0``, ``NaN``, ``null`` faux."""
+    if isinstance(value, (list, dict)):
+        return True
+    if isinstance(value, float) and value != value:
+        return False
+    return bool(value)
+
+
+def _as_ts_error(error: Exception) -> TsError:
+    if isinstance(error, TsError):
+        return error
+    return TsError(f"lecture impossible ({type(error).__name__})")
+
+
+# Erreurs internes possibles sur une source inattendue : converties en ``TsError``.
+_INTERNAL_ERRORS = (ValueError, IndexError, KeyError, TypeError, RecursionError)
+
+
 def _to_text(value: Any) -> str:
     if isinstance(value, str):
         return value
     if isinstance(value, bool) or value is None or not isinstance(value, (int, float)):
         raise TsUnsupportedError("valeur de gabarit qui n'est pas un texte ou un nombre")
-    return str(int(value)) if float(value).is_integer() else str(value)
+    if value != value or abs(value) >= 1e21:
+        raise TsUnsupportedError("nombre hors de l'écriture décimale simple")
+    text = str(int(value)) if float(value).is_integer() else repr(float(value))
+    if "e" in text:
+        raise TsUnsupportedError("nombre en écriture exponentielle")
+    return text
 
 
 def prop(node: Node, name: str) -> Node | None:
