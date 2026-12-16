@@ -68,6 +68,8 @@ STATS_MODULES = {
         "groups",
         "spearman",
         "describe",
+        "decision",
+        "selective",
     )
 }
 

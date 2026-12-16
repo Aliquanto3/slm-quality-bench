@@ -62,3 +62,15 @@ Piste décision, question 2 de la fiche : quand appeler un modèle de décision 
 ## Tests à réaligner
 
 Le test du sens des imports de `stats/`.
+
+## Réalisation (revue)
+
+Décisions hors fiche, à relire :
+
+- **Source des scores de rédaction** : `grading.jsonl` des campagnes de `--compare-campaigns` (lecture seule, sans importer `grading/`) : lignes `ok` de piste `think_off`, clé `campagne|tag|piste|question|graine`, moyenne sur les graines ; le SLM est reconnu par son `tag` de manifeste (sinon son identifiant). Premier campagne qui a une ligne pour au moins un item converti du SLM.
+- **Lecture du manifeste** : modèles, jeu et graine viennent de `manifest.json` de la campagne, pas du YAML (`load_decision_campaign` refuse encore `slm_probs`, story 3b).
+- **Test et p-values** : la p-value d'un écart vient du test apparié groupé de `stats/mcnemar.py` (`paired_difference`, `paired_test`) ; l'IC vient de `paired_bootstrap_ci`. Holm est appliqué séparément à (cascade − témoin) et à (cascade − S seul), sur toutes les paires, tranches et types.
+- **Verdict** : un seuil qui n'a pas ≥ 30 cas acceptés à aucun niveau (ou un type sans `calib`) est « non concluant » ; si ≥ 30 cas sont atteignables mais qu'aucun seuil n'égale S seul sur `calib`, c'est « le SLM seul » (et non « non concluant »).
+- **Tranches** : `private`, `public`, `contaminated` (source `likely`, ou source publique absente du registre) ; les paires, la robustesse et le plafond ne portent que sur `private` et `public`. Type `*` = tous les types d'une tranche. Paires par appareil (D et S sur le même appareil).
+- Latence par unité = latence de la ligne `all` / nombre de questions ; mémoire : somme des pics et des pics moins la base. Lignes `context_exceeded` exclues et comptées comme les `error`.
+- Schémas nouveaux `qb.decision_scores/1` et `qb.decision_summary/1` (étiquette seulement, pas de JSON Schema publié).
