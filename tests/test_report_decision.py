@@ -14,7 +14,7 @@ from slm_quality_bench.__main__ import main
 from slm_quality_bench.common import paths
 from slm_quality_bench.common.jsonl import rewrite_jsonl
 from slm_quality_bench.decision import campaign as dc
-from slm_quality_bench.decision import scoring
+from slm_quality_bench.decision import scoring, variants
 from slm_quality_bench.decision.items import finalize
 from slm_quality_bench.report import decision as rd
 from slm_quality_bench.report.markdown import NBSP, NNBSP
@@ -54,7 +54,9 @@ def written(monkeypatch):
         for n in range(201, 401)
     ]
     accents = [typed(n, type_of(n), split="test", variant="no_accents") for n in range(201, 231)]
-    rewrite_jsonl(dc.items_path(SET), calib + test + accents)
+    # Sonde de la tranche contaminée : massive-fr, absente du registre, donc « contaminated ».
+    massive = [typed(n, type_of(n), split="test", source="massive-fr") for n in range(401, 406)]
+    rewrite_jsonl(dc.items_path(SET), calib + test + accents + massive)
     models = [
         model_entry("dec", "systemone", tag="dec:4b"),
         model_entry("dec2", "systemone", tag="dec2:4b"),
@@ -65,7 +67,7 @@ def written(monkeypatch):
         "schema": "qb.decision_manifest/1",
         "campaign": CAMPAIGN,
         "blocking": {
-            "set": {"id": SET, "set_hash": HASH, "items": len(calib + test + accents)},
+            "set": {"id": SET, "set_hash": HASH, "items": len(calib + test + accents + massive)},
             "seed": 20261216,
             "models": models,
             "harness_hash": HASH,
@@ -81,6 +83,9 @@ def written(monkeypatch):
         rows.append(row("dec", "systemone", "gpu", it, d_probs(index), wall=0.2))
         rows.append(row("slm", "slm_probs", "gpu", it, s_probs(index), wall=0.5))
         rows.append(row("dec2", "systemone", "gpu", it, s_probs(index)))
+    for it in massive:
+        rows.append(row("dec", "systemone", "gpu", it, {"A": 0.99, "B": 0.01}, wall=0.2))
+        rows.append(row("slm", "slm_probs", "gpu", it, {"A": 0.1, "B": 0.9}, wall=0.5))
     for number, it in enumerate(accents):
         probs = {"A": 0.1, "B": 0.9} if number < 5 else d_probs(number)
         rows.append(row("dec", "systemone", "gpu", it, probs))
@@ -191,7 +196,9 @@ def test_shared_constants_follow_the_decision_package():
     assert rd.SCORES_SCHEMA_ID == scoring.SCORES_SCHEMA_ID
     assert (rd.SUMMARY_FILE, rd.SCORES_FILE) == (scoring.SUMMARY_FILE, scoring.SCORES_FILE)
     assert rd.ALL_TYPES == scoring.ALL_TYPES and rd.NOT_MEASURED == scoring.NOT_MEASURED
-    assert rd.HEAD_SLICES == scoring.HEAD_SLICES
+    assert rd.HEAD_SLICES == scoring.HEAD_SLICES and rd.CONTAMINATED == scoring.CONTAMINATED
+    assert set(rd.SLICE_LABELS) == {*scoring.HEAD_SLICES, scoring.CONTAMINATED}
+    assert tuple(rd.VARIANT_LABELS) == variants.VARIANT_NAMES
     assert rd.decision_folder(CAMPAIGN) == dc.decision_dir(CAMPAIGN)
 
 
@@ -202,12 +209,29 @@ def test_brief_gives_one_verdict_per_type(report):
     brief = section(report, "En bref")
     assert brief.count("\n- ") == 3
     for label in ("`scheduling`", "`triage`", "Tous types réunis"):
-        assert f"- **{label} (questions privées)** : " in brief
-    # dec2 répond comme le SLM partout : la décision suffit seule, avec sa taille mesurée.
+        assert f"- **{label} (questions privées)**, meilleure de 2 paires comparées : " in brief
+    # dec2 répond comme le SLM partout : la décision suffit seule, avec sa taille mesurée, et la
+    # phrase dit la marge de 2 points du verdict (borne basse de D − S), pas « sans perte ».
     assert (
         f"un modèle de décision local de 1{NNBSP}000{NBSP}Mio suffit : dec2 répond seul sur "
-        f"100,0{NBSP}% des questions, sans perte face à slm." in brief
+        f"100,0{NBSP}% des questions, et sa justesse reste à 2{NBSP}points au plus sous celle de "
+        f"slm (écart 0,0{NBSP}pts, IC à 95{NBSP}% [0,0{NBSP}pts ; 0,0{NBSP}pts])." in brief
     )
+    assert "sans perte" not in brief and "massive" not in brief and "améliore" not in brief
+
+
+def test_contaminated_slice_is_published_apart_and_never_in_the_head(report):
+    # Sonde massive-fr : dec y a toujours raison (100 %), slm toujours tort (0 %).
+    apart = section(report, "À part : sources probablement vues à l'entraînement")
+    rows = [ln for ln in apart.splitlines() if ln.startswith("| ") and "| gpu |" in ln]
+    assert [ln.split("|")[1:5] for ln in rows] == [
+        [" dec ", " gpu ", " sources probablement vues à l'entraînement ", " 5 "],
+        [" slm ", " gpu ", " sources probablement vues à l'entraînement ", " 5 "],
+    ]
+    assert f"| 100,0{NBSP}% [" in rows[0] and f"| 0,0{NBSP}% [" in rows[1]
+    head = report[: report.index("## À part")]
+    assert "vues à l'entraînement |" not in head  # ni En bref, ni paires, ni modèles seuls
+    assert all("contaminated" not in name for name in rd.charts(summary_of()))
 
 
 def test_pairs_table_has_every_pair(report):
@@ -264,9 +288,20 @@ def test_method_section_carries_the_decided_sentence_and_the_reserves(report):
         "`email_triage` (`q2`)." in method
     )
     assert "calibration" in method and "témoin au hasard" in method
-    assert "`massive-fr`" in method and "probablement vue à l'entraînement" in method
-    assert "LFM" in method and "usage personnel" in method
-    assert "Kev-4B ne déclare pas le français" in method
+    assert "`massive-fr`" in method and "n'est publiée que dans sa section" in method
+    # Ni d1 ni Kev-4B dans cette campagne : pas de réserve de famille.
+    assert "LFM" not in method and "Kev-4B" not in method
+    assert "## Lexique" in report and "**Brier**" in report and "**McNemar**" in report
+
+
+def test_family_reserves_only_for_families_in_the_campaign():
+    assert rd.family_reserves({"dec", "slm"}) == []
+    both = rd.family_reserves({"d1-2b-q4", "kev-4b-q8", "slm"})
+    assert len(both) == 2
+    assert "licence LFM v1.0" in both[0] and "usage personnel" in both[0]
+    assert both[1].startswith("- Kev-4B ne déclare pas le français")
+    assert rd.family_reserves({"d1-omni:600m"})[0].startswith("- La famille d1")
+    assert rd.family_reserves({"kd1-x", "kev-08b"}) == []
 
 
 def test_secondary_question_sentence_absent_when_nothing_is_excluded(written):
@@ -339,6 +374,10 @@ def make_pair(verdict, *, cascade=0.4, slm=0.5, coverage=0.62, mem=3000.0):
             "latency_s": {"cascade": cascade, "decider": 0.1, "slm": slm},
             "memory_mib": {"decider": {"vram_delta_mib": mem, "vram_peak_mib": mem + 500}},
         },
+        "gaps": {
+            "decider_minus_slm": {"diff": -0.005, "low": -0.015, "high": 0.004},
+            "cascade_minus_slm": {"diff": 0.012, "low": -0.004, "high": 0.03, "p_holm": 0.31},
+        },
     }
 
 
@@ -346,14 +385,18 @@ def test_sentence_for_each_verdict():
     nb = NBSP
     assert rd.verdict_sentence(make_pair(ss.VERDICT_ALONE)) == (
         f"un modèle de décision local de 3{NNBSP}000{nb}Mio suffit : d répond seul sur "
-        f"62,0{nb}% des questions, sans perte face à s."
+        f"62,0{nb}% des questions, et sa justesse reste à 2{nb}points au plus sous celle de s "
+        f"(écart −0,5{nb}pts, IC à 95{nb}% [−1,5{nb}pts ; +0,4{nb}pts])."
     )
+    # Sonde ROUTING : témoin battu, écart avec S non significatif après Holm (p = 0,31).
     assert rd.verdict_sentence(make_pair(ss.VERDICT_ROUTING)) == (
-        f"l'aiguillage fait gagner 20{nb}% du temps sans perte : d traite seul 62,0{nb}% des "
-        "questions et renvoie le reste à s."
+        f"l'aiguillage fait gagner en moyenne 20{nb}% du temps : d traite seul 62,0{nb}% des "
+        "questions et renvoie le reste à s ; significativement mieux que le témoin au hasard, "
+        f"sans écart de justesse significatif avec le SLM seul au seuil de 5{nb}% après "
+        f"correction de Holm (écart +1,2{nb}pts, IC à 95{nb}% [−0,4{nb}pts ; +3,0{nb}pts])."
     )
     assert rd.verdict_sentence(make_pair(ss.VERDICT_SLM)) == (
-        "le SLM seul reste préférable (s) : l'aiguillage avec d n'apporte rien."
+        "le SLM seul reste préférable (s) : l'aiguillage avec d n'apporte pas de gain établi."
     )
     assert rd.verdict_sentence(make_pair(ss.VERDICT_INCONCLUSIVE)) == (
         "non concluant (d avec s) : trop peu de cas pour trancher."
@@ -362,8 +405,13 @@ def test_sentence_for_each_verdict():
 
 def test_routing_without_time_gain_does_not_claim_one():
     pair = make_pair(ss.VERDICT_ROUTING, cascade=0.6, slm=0.5)
-    assert rd.verdict_sentence(pair).startswith(
-        "l'aiguillage améliore la justesse mais ne fait pas gagner de temps : "
+    assert rd.verdict_sentence(pair).startswith("l'aiguillage ne fait pas gagner de temps : ")
+    assert "améliore" not in rd.verdict_sentence(pair)
+    better = make_pair(ss.VERDICT_ROUTING)
+    better["gaps"]["cascade_minus_slm"].update(diff=0.05, low=0.02, high=0.08, p_holm=0.001)
+    assert rd.verdict_sentence(better).endswith(
+        f"justesse supérieure à celle du SLM seul, de façon significative (écart +5,0{NBSP}pts, "
+        f"IC à 95{NBSP}% [+2,0{NBSP}pts ; +8,0{NBSP}pts])."
     )
     zero = make_pair(ss.VERDICT_ROUTING, slm=0.0)
     assert rd.time_gain(zero) is None
@@ -424,3 +472,27 @@ def test_generation_campaign_report_is_untouched(generation_campaign):
     assert "decision_summary.json" not in files
     digest = hashlib.sha256(files["report.md"]).hexdigest()
     assert digest == "6bbe8e89173ab9257bac5b2b042365f33ebf65993960f0004ea1f170db814ea4"
+
+
+# --- Graphique ------------------------------------------------------------------------------
+
+
+def test_chart_draws_the_curve_when_the_summary_carries_it():
+    pair = make_pair(ss.VERDICT_ROUTING)
+    pair["test"].update(
+        slm_accuracy=0.5,
+        decider_accuracy=0.4,
+        random_accuracy=0.45,
+        oracle_accuracy=0.9,
+        oracle_coverage=0.7,
+    )
+    plain = rd.coverage_chart("Triage", pair)
+    assert "<polyline" not in plain and "Courbe aux autres seuils" not in plain
+    pair["test"]["curve"] = [[1.0, 0.4], [0.0, 0.5], [0.5, None], [0.5, 0.75]]
+    drawn = rd.coverage_chart("Triage", pair)
+    # Abscisse 60 + c × 500, ordonnée 64 + (1 − a) × 240 ; le point incomplet est écarté.
+    assert '<polyline points="60.0,184.0 310.0,124.0 560.0,208.0" fill="none"' in drawn
+    assert "Courbe aux autres seuils" in drawn and "3 points" in drawn
+    # Sans le champ, le tracé reste celui d'avant (rétrocompatible).
+    pair["test"].pop("curve")
+    assert rd.coverage_chart("Triage", pair) == plain

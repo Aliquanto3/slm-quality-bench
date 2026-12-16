@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 from xml.sax.saxutils import escape, quoteattr
 
-from .markdown import chart_name, engine_mark, fr_percent, mark_suffix, scope_title
+from .markdown import chart_name, engine_mark, fr_int, fr_percent, mark_suffix, scope_title
 
 # Jetons v2.1 du thème clair (dépôt charte-generique, skills/charte/dist/charte.css), choisis
 # par usage.
@@ -155,8 +155,9 @@ def _cy(accuracy: float) -> float:
 def coverage_chart(title: str, pair: Mapping[str, Any]) -> str:
     """SVG couverture/justesse d'une paire (modèle de décision, SLM) d'après le résumé seul :
     la droite du témoin au hasard (du SLM seul à gauche au modèle de décision seul à droite), la
-    justesse du SLM seul, le point de la cascade au seuil retenu et la borne de l'oracle. Le
-    résumé ne porte que ce point de la courbe : aucune courbe complète n'est inventée."""
+    justesse du SLM seul, le point de la cascade au seuil retenu et la borne de l'oracle ; la
+    courbe aux autres seuils candidats si le résumé la porte (``test.curve``, facultatif), jamais
+    inventée sinon."""
     test = pair["test"]
     slm, decider = test["slm_accuracy"], test["decider_accuracy"]
     cascade, coverage = test["cascade_accuracy"], test["coverage"]
@@ -214,6 +215,18 @@ def coverage_chart(title: str, pair: Mapping[str, Any]) -> str:
                 f'y2="{_num(_cy(decider))}" stroke="{MUTED}" stroke-width="2" '
                 'stroke-dasharray="6 4"/>'
             )
+    curve = [
+        (point[0], point[1])
+        for point in test.get("curve") or ()
+        if point[0] is not None and point[1] is not None
+    ]
+    if curve:
+        # Courbe mesurée sur test aux seuils candidats (champ facultatif ``test.curve``).
+        coords = " ".join(f"{_num(_cx(c))},{_num(_cy(a))}" for c, a in sorted(curve))
+        parts.append(
+            f'<polyline points="{coords}" fill="none" stroke="{PRIMARY}" stroke-width="2" '
+            'stroke-opacity="0.6"/>'
+        )
     if oracle is not None and oracle_coverage is not None:
         parts.append(
             f'<circle cx="{_num(_cx(oracle_coverage))}" cy="{_num(_cy(oracle))}" r="6" '
@@ -231,6 +244,8 @@ def coverage_chart(title: str, pair: Mapping[str, Any]) -> str:
         ("SLM seul", f"{fr_percent(slm)}", INTERVAL),
         ("Borne de l'oracle", f"{fr_percent(oracle)}", PRIMARY),
     )
+    if curve:
+        entries += (("Courbe aux autres seuils", f"{fr_int(len(curve))} points", PRIMARY),)
     for index, (name, value, color) in enumerate(entries):
         y = CURVE_TOP + 20 + 40 * index
         parts.append(

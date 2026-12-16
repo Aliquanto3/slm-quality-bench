@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +44,14 @@ SCORES_FILE = "decision_scores.jsonl"
 ALL_TYPES = "*"
 NOT_MEASURED = "non mesuré"
 HEAD_SLICES = ("private", "public")
+CONTAMINATED = "contaminated"
+ALPHA = 0.05  # seuil des tests corrigés par Holm (`stats/multiple.py`, `holm`)
 
-SLICE_LABELS = {"private": "questions privées", "public": "questions publiques"}
+SLICE_LABELS = {
+    "private": "questions privées",
+    "public": "questions publiques",
+    CONTAMINATED: "sources probablement vues à l'entraînement",
+}
 VARIANT_LABELS = {
     "no_accents": "sans accents",
     "en_labels": "libellés anglais",
@@ -62,6 +68,9 @@ _SUMMARY_LISTS = (
     "memory",
 )
 _SAFE_RE = re.compile(r"[^A-Za-z0-9._-]")
+# Familles à réserve (méthode) : d1 de LiquidAI (licence LFM) et Kev-4B (français non déclaré).
+D1_RE = re.compile(r"d1[-:]")
+KEV4B_RE = re.compile(r"kev-4b")
 GEMINI_NAME_NOTE = "préversion, nom non daté"
 SECONDARY_QUESTION = "Le message demande-t-il une action de ma part ?"
 
@@ -210,29 +219,61 @@ def time_gain(pair: Mapping[str, Any]) -> float | None:
     return 1.0 - cascade / slm
 
 
+def _gap_text(gap: Mapping[str, Any] | None) -> str:
+    """« écart +1,0 pts, IC à 95 % [−0,5 pts ; +2,5 pts] » ; vide si l'écart manque."""
+    if not gap or gap.get("diff") is None:
+        return ""
+    return (
+        f"écart {fr_points(gap['diff'])}, IC à 95{NBSP}% "
+        f"{fr_interval(gap.get('low'), gap.get('high'), points=True)}"
+    )
+
+
+def _versus_slm(pair: Mapping[str, Any]) -> str:
+    """Comparaison de la cascade au SLM seul, telle que le test corrigé l'établit (5 %, Holm)."""
+    gap = pair.get("gaps", {}).get("cascade_minus_slm") or {}
+    detail = _gap_text(gap)
+    detail = f" ({detail})" if detail else ""
+    p_holm, diff = gap.get("p_holm"), gap.get("diff")
+    if p_holm is not None and diff is not None and p_holm < ALPHA and diff > 0:
+        return f"justesse supérieure à celle du SLM seul, de façon significative{detail}"
+    return (
+        f"sans écart de justesse significatif avec le SLM seul au seuil de 5{NBSP}% après correction "
+        f"de Holm{detail}"
+    )
+
+
 def verdict_sentence(pair: Mapping[str, Any]) -> str:
-    """Le verdict d'une paire, en une phrase pour un lecteur non spécialiste."""
+    """Le verdict d'une paire, en une phrase pour un lecteur non spécialiste. Elle ne dit que ce
+    que le verdict établit (``stats/selective.py``, ``verdict``)."""
     verdict = pair["verdict"]
     decider, slm, test = pair["decider"], pair["slm"], pair["test"]
     if verdict == ss.VERDICT_ALONE:
         size = _memory_mib(pair, "decider", delta=True)
         weight = f"de {_mib(size)} " if size is not None else ""
+        detail = _gap_text(pair.get("gaps", {}).get("decider_minus_slm"))
+        detail = f" ({detail})" if detail else ""
         return (
             f"un modèle de décision local {weight}suffit : {decider} répond seul sur "
-            f"{fr_percent(test['coverage'])} des questions, sans perte face à {slm}."
+            f"{fr_percent(test['coverage'])} des questions, et sa justesse reste à "
+            f"{fr_int(round(ss.MARGIN * 100))}{NBSP}points au plus sous celle de {slm}{detail}."
         )
     if verdict == ss.VERDICT_ROUTING:
         gain = time_gain(pair)
         if gain is not None and gain > 0:
-            speed = f"l'aiguillage fait gagner {fr_percent(gain, 0)} du temps sans perte"
+            speed = f"l'aiguillage fait gagner en moyenne {fr_percent(gain, 0)} du temps"
         else:
-            speed = "l'aiguillage améliore la justesse mais ne fait pas gagner de temps"
+            speed = "l'aiguillage ne fait pas gagner de temps"
         return (
-            f"{speed} : {decider} traite seul {fr_percent(test['coverage'])} des questions "
-            f"et renvoie le reste à {slm}."
+            f"{speed} : {decider} traite seul {fr_percent(test['coverage'])} des questions et "
+            f"renvoie le reste à {slm} ; significativement mieux que le témoin au hasard, "
+            f"{_versus_slm(pair)}."
         )
     if verdict == ss.VERDICT_SLM:
-        return f"le SLM seul reste préférable ({slm}) : l'aiguillage avec {decider} n'apporte rien."
+        return (
+            f"le SLM seul reste préférable ({slm}) : l'aiguillage avec {decider} n'apporte pas de "
+            "gain établi."
+        )
     return f"non concluant ({decider} avec {slm}) : trop peu de cas pour trancher."
 
 
@@ -247,11 +288,19 @@ def _brief_lines(summary: Mapping[str, Any]) -> list[str]:
     for slice_name, dtype, pairs in groups:
         pair = best_pair(pairs)
         label = "Tous types réunis" if dtype == ALL_TYPES else _type_label(dtype)
-        lines.append(f"- **{label} ({_slice_label(slice_name)})** : {verdict_sentence(pair)}")
+        among = (
+            "seule paire comparée"
+            if len(pairs) == 1
+            else f"meilleure de {fr_int(len(pairs))} paires comparées"
+        )
+        lines.append(
+            f"- **{label} ({_slice_label(slice_name)})**, {among} : {verdict_sentence(pair)}"
+        )
     lines += [
         "",
-        "Chaque ligne retient la meilleure paire du type et de la tranche ; le tableau suivant "
-        "donne toutes les paires.",
+        "Chaque ligne retient la paire au meilleur verdict parmi celles du type et de la tranche "
+        "(les tests de chaque paire sont corrigés du nombre total de paires, méthode de Holm) ; "
+        "le tableau suivant donne toutes les paires.",
         "",
     ]
     return lines
@@ -316,19 +365,25 @@ def _pairs_lines(summary: Mapping[str, Any]) -> list[str]:
     return lines + _table(headers, rows) + [""]
 
 
-def _models_lines(scores: Sequence[Mapping[str, Any]]) -> list[str]:
-    selected = sorted(
+def _model_rows(
+    scores: Sequence[Mapping[str, Any]], slices: Sequence[str]
+) -> list[Mapping[str, Any]]:
+    return sorted(
         (
             s
             for s in scores
             if s["split"] == "test"
             and s["variant"] == "base"
             and s["decision_type"] == ALL_TYPES
-            and s["slice"] in HEAD_SLICES
+            and s["slice"] in slices
             and s["mode"] == "all"
         ),
-        key=lambda s: (HEAD_SLICES.index(s["slice"]), s["model"], s["device"]),
+        key=lambda s: (slices.index(s["slice"]), s["model"], s["device"]),
     )
+
+
+def _models_lines(scores: Sequence[Mapping[str, Any]]) -> list[str]:
+    selected = _model_rows(scores, HEAD_SLICES)
     lines = ["## Chaque modèle seul", ""]
     if not selected:
         return lines + ["Aucune mesure sur la partie de test : non mesuré.", ""]
@@ -337,6 +392,30 @@ def _models_lines(scores: Sequence[Mapping[str, Any]]) -> list[str]:
         "pour un modèle qui répond au hasard et 1 pour un modèle parfait.",
         "",
     ]
+    return lines + _models_table(selected) + [""]
+
+
+def _contaminated_lines(scores: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Tranche ``contaminated``, publiée à part : jamais dans un chiffre de tête."""
+    selected = _model_rows(scores, (CONTAMINATED,))
+    lines = ["## À part : sources probablement vues à l'entraînement", ""]
+    if not selected:
+        return lines + [
+            "Aucune question de sources publiques probablement vues à l'entraînement (comme "
+            "`massive-fr`) dans la partie de test : non mesuré.",
+            "",
+        ]
+    lines += [
+        "Questions de sources publiques que les modèles ont probablement vues à l'entraînement "
+        "(comme `massive-fr`) : leurs chiffres peuvent surestimer les modèles. Ils sont donnés à "
+        "part, modèle par modèle, et n'entrent ni dans « En bref », ni dans les paires, ni dans "
+        "les graphiques. Partie de test, items de base, tous types réunis.",
+        "",
+    ]
+    return lines + _models_table(selected) + [""]
+
+
+def _models_table(selected: Sequence[Mapping[str, Any]]) -> list[str]:
     rows = [
         [
             s["model"],
@@ -360,7 +439,7 @@ def _models_lines(scores: Sequence[Mapping[str, Any]]) -> list[str]:
         "Corrigée du hasard",
         "Brier",
     ]
-    return lines + _table(headers, rows) + [""]
+    return _table(headers, rows)
 
 
 def _dates(record: Mapping[str, Any]) -> str:
@@ -532,7 +611,7 @@ def _robustness_lines(summary: Mapping[str, Any]) -> list[str]:
     return lines + _table(headers, rows) + [""]
 
 
-def method_lines(summary: Mapping[str, Any]) -> list[str]:
+def method_lines(summary: Mapping[str, Any], models: Collection[str] = ()) -> list[str]:
     lines = [
         "## Méthode et réserves",
         "",
@@ -540,14 +619,12 @@ def method_lines(summary: Mapping[str, Any]) -> list[str]:
         "partie de test ; un seuil réglé ailleurs dérape en français.",
         "- Le témoin au hasard renvoie au SLM la même part de questions que l'aiguillage, sans "
         "regarder la confiance du modèle de décision : l'aiguillage ne vaut que s'il fait mieux.",
-        "- La tranche `massive-fr` est probablement vue à l'entraînement par les modèles de "
-        "décision : elle est publiée à part et n'entre dans aucun chiffre de tête.",
+        "- Les sources publiques probablement vues à l'entraînement (comme `massive-fr`) forment "
+        "une tranche à part : elle n'entre dans aucun chiffre de tête (En bref, paires, "
+        "graphiques, plafond, robustesse, décider ou rédiger) et n'est publiée que dans sa "
+        "section, modèle par modèle.",
         "- Questions privées et publiques ne sont jamais mêlées dans un même chiffre.",
-        "- La famille d1 (licence LFM v1.0) limite l'usage commercial au-delà de 10 M$ de chiffre "
-        "d'affaires annuel : elle est signalée pour un **usage personnel**, pas pour une "
-        "recommandation en entreprise.",
-        "- Kev-4B ne déclare pas le français parmi ses langues : ses résultats en français "
-        "sont mesurés, non promis.",
+        *family_reserves(models),
     ]
     excluded = summary["excluded_from_accuracy"]
     if excluded:
@@ -567,6 +644,55 @@ def method_lines(summary: Mapping[str, Any]) -> list[str]:
     return lines
 
 
+def glossary_lines() -> list[str]:
+    return [
+        "## Lexique",
+        "",
+        "- **Aiguillage (cascade)** : le modèle de décision répond quand il est assez sûr de lui "
+        "(seuil de confiance) et renvoie les autres questions au SLM.",
+        "- **Témoin au hasard** : renvoie au SLM la même part de questions, tirée au hasard ; "
+        "l'aiguillage ne sert que s'il fait mieux que lui.",
+        "- **Borne de l'oracle** : la justesse qu'aurait un aiguillage parfait, qui ne renverrait "
+        "au SLM que les questions où le modèle de décision se trompe et le SLM a raison ; "
+        "inatteignable, elle sert de plafond.",
+        "- **IC à 95 %** : intervalle de confiance, plage où la vraie valeur se trouve avec une "
+        "confiance de 95 % ; un écart dont l'intervalle contient 0 n'est pas établi.",
+        "- **Significatif (correction de Holm)** : écart qu'on ne peut pas attribuer au hasard au "
+        "seuil de 5 %, après correction pour le nombre de comparaisons faites.",
+        "- **Brier** : erreur moyenne des probabilités annoncées par le modèle (0 est parfait) ; "
+        "il pénalise un modèle sûr de lui qui se trompe.",
+        "- **McNemar** : test qui compare deux séries de réponses aux mêmes questions en ne "
+        "regardant que les questions où l'une est juste et l'autre fausse.",
+        "",
+    ]
+
+
+def _models_in(summary: Mapping[str, Any], scores: Sequence[Mapping[str, Any]]) -> set[str]:
+    found = {s["model"] for s in scores}
+    for pair in summary["pairs"]:
+        found |= {pair["decider"], pair["slm"]}
+    for name in ("robustness", "ceiling"):
+        found |= {record["model"] for record in summary[name]}
+    return found
+
+
+def family_reserves(models: Collection[str]) -> list[str]:
+    """Réserves de famille, seulement pour les familles présentes dans la campagne."""
+    lines = []
+    if any(D1_RE.match(model) for model in models):
+        lines.append(
+            "- La famille d1 (licence LFM v1.0) limite l'usage commercial au-delà de 10 M$ de "
+            "chiffre d'affaires annuel : elle est signalée pour un **usage personnel**, pas pour "
+            "une recommandation en entreprise."
+        )
+    if any(KEV4B_RE.match(model) for model in models):
+        lines.append(
+            "- Kev-4B ne déclare pas le français parmi ses langues : ses résultats en français "
+            "sont mesurés, non promis."
+        )
+    return lines
+
+
 def render(summary: Mapping[str, Any], scores: Sequence[Mapping[str, Any]]) -> str:
     """Rapport Markdown complet, produit depuis le résumé et les mesures seuls."""
     lines = [
@@ -583,7 +709,9 @@ def render(summary: Mapping[str, Any], scores: Sequence[Mapping[str, Any]]) -> s
         _ceiling_lines(summary),
         _decide_lines(summary),
         _robustness_lines(summary),
-        method_lines(summary),
+        _contaminated_lines(scores),
+        method_lines(summary, _models_in(summary, scores)),
+        glossary_lines(),
     ):
         lines += part
     return "\n".join(lines).rstrip("\n") + "\n"

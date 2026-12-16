@@ -605,3 +605,15 @@ def test_triage_secondary_question_is_out_of_accuracy_but_in_latency(results):
         "q1",
         "q2",
     ]
+
+
+def test_pairs_carry_the_test_curve_at_the_calib_candidate_thresholds(results):
+    _, summary = results
+    curve = pair(summary, "dec")["test"]["curve"]
+    # 100 confiances distinctes sur calib : 50 seuils échantillonnés, extrêmes gardés ; couverture
+    # 1 = D seul (60 %) ; le seuil retenu (couverture 0,87, justesse 0,7) tombe entre deux points.
+    assert len(curve) == 50
+    assert curve[:3] == [[0.01, 0.71], [0.03, 0.73], [0.05, 0.73]]
+    assert curve[-3:] == [[0.96, 0.64], [0.98, 0.62], [1.0, 0.6]]
+    assert [p for p in curve if 0.85 < p[0] < 0.89] == [[0.86, 0.71], [0.88, 0.69]]
+    assert pair(summary, "dec2")["test"]["curve"] == [[1.0, 0.7]]
