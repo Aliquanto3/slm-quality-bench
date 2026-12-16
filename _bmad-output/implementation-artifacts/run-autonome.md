@@ -123,3 +123,27 @@ Les fichiers partagés se répartissent ainsi :
 - 2026-12-16 18:41 · 7.2 · dev · lancé (Sonnet, ..\slm-qb-d3b) · —
 - 2026-12-16 18:42 · 9.1 · second-avis · 0 high, 2 medium (décider ou rédiger mêle privé et public ; blocked ignoré par MAE et Brier), 3 low · 7aae257
 - 2026-12-16 18:42 · 9.1 · review · lancée (Opus, passe 1), PR #93 · 7aae257
+- 2026-12-16 18:51 · 7.2 · dev · fini ; 841 tests ciblés verts, tests de génération sans réalignement · 5fcb55c
+- 2026-12-16 18:51 · run · décision · écarts de 7.2 acceptés : clé tag pour un modèle llama.cpp slm_probs ; slm_prompt_hash au blocking du manifeste seulement avec un modèle slm_probs ; à reporter dans contrat-decision.md § 4 par la revue de 7.2 · —
+- 2026-12-16 18:51 · 7.2 · second-avis · lancé (Haiku) · 5fcb55c
+- 2026-12-16 18:53 · 7.2 · second-avis · 0 high, 2 medium (sonde llama.cpp qui écrit dans la campagne ; forme logprobs d'Ollama supposée), 7 low · 5fcb55c
+- 2026-12-16 18:53 · 7.2 · review · lancée (Opus, passe 1), PR #94 · 5fcb55c
+- 2026-12-16 18:56 · 8.3 · dev · routage rédigé : 200 + 20 de réserve, 0 erreur validate_item, 25 par service, q2 entre 48 et 52 % par service, longueurs au quota du guide · —
+- 2026-12-16 18:56 · 8.3 · dev · rédaction de l'urgence lancée (Opus) · —
+- 2026-12-16 19:04 · 9.1 · décision · Anaël : « Garde-la pour la latence, sors-la de la justesse du tri » : q2 des items email_triage exclue de toutes les mesures de justesse de score-decisions (repérée par nom et type, écrite dans decision_summary.json), gardée pour la latence du mode all ; envoyé à la revue de 9.1 ; phrase de méthode à prévoir en 9.2 ; point ajouté au contrat § 5 par la revue · —
+- 2026-12-16 19:15 · 7.2 · review · passe 1 : 2 medium corrigés (sonde hors du dossier de campagne ; forme logprobs d'Ollama vérifiée sur docs.ollama.com/api/chat), chauffe refusée en code 2, logprob positif refusé, lettre majuscule seule, seed fixe ; prête · 9b0d0db
+- 2026-12-16 19:15 · 7.2 · CI · verte · 9b0d0db
+- 2026-12-16 19:15 · 7.2 · fusion · PR #94 MERGED ; machine.lock libre avant fusion · e8a2930
+- 2026-12-16 19:15 · 8.4 · dev · lancé (Sonnet, ..\slm-qb-d4d) · —
+- 2026-12-16 19:20 · 9.1 · review · passe 1 : 3 medium corrigés (privé et public séparés dans décider ou rédiger ; blocked compté faux pour Brier, probabilité et rang ; CLI qui chargeait pyarrow par statsmodels), décision d'Anaël sur q2 du tri appliquée ; prête · f31f28d
+- 2026-12-16 19:20 · 9.1 · décision · main (7.2) fusionnée dans la branche sans conflit, 274 tests ciblés verts · 3f52d25
+- 2026-12-16 19:25 · 8.4 · dev · fini ; 259 items DecisionBench gardés sur 280 cas (890 questions), 19 cas à état calculé sautés ; 329 tests ciblés verts · 8bcaea5
+- 2026-12-16 19:25 · 8.4 · second-avis · lancé (Haiku) · 8bcaea5
+- 2026-12-16 19:27 · 8.4 · second-avis · 0 high, 3 medium (fin d'instruction non vérifiée dans le lecteur TS ; vérité Python pour [] et {} ; base 0 des rangs de score non prouvée), 6 low · 8bcaea5
+- 2026-12-16 19:27 · 8.4 · review · lancée (Opus, passe 1), PR #95 · 8bcaea5
+- 2026-12-16 19:33 · 8.3 · dev · urgence rédigée : 200 + 20 de réserve, 0 erreur validate_item, 50 par niveau, q2 de 48 à 52 % par niveau, registres et pièges au quota ; ambiguïté notée (niveau = celui de la situation décrite, même sans demande au lecteur), à préciser au guide § 2.3 · —
+- 2026-12-16 19:33 · 8.3 · dev · rédaction de l'hameçonnage lancée (Opus) · —
+- 2026-12-16 19:34 · 8.3 · décision · ambiguïtés levées dans le texte vu par les modèles (demande de la session parente) : instructions d'urgence « …degré d'urgence de la situation qu'il décrit, même s'il ne vous demande rien ? » sur les 220 items ; q2 du routage « …action de la part de l'organisation qui le reçoit ? » sur les 220 items (le rédacteur l'avait jugée ainsi) ; tri et hameçonnage relus, sans ambiguïté du même genre ; validate_item et équilibre relancés (0 erreur) ; guide révisé · 23f6aa4
+- 2026-12-16 19:36 · 9.1 · CI · verte · 3f52d25
+- 2026-12-16 19:36 · 9.1 · fusion · PR #93 MERGED · 9c5f30b
+- 2026-12-16 19:36 · 9.2 · dev · lancé (Sonnet, ..\slm-qb-d5b) · —
