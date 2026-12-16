@@ -50,3 +50,21 @@ Piste décision, décisions 9 et 11. Contrats : `docs/spec/contrat-decision.md`,
 ## Tests à réaligner
 
 Aucun : `fetch` et `questions/importers/` ne changent pas. Test du sens des imports : `questions/` n'importe pas `decision/`.
+
+## Réalisation (2026-12-16, `status: review`)
+
+- **Livré :** points 1, 2, 4, 5 et 6 ; le point 3 est **refusé** (voir ci-dessous). Importeurs et chargeurs : `decision/importers/{qe_an,massive_fr,shared,commands}.py` ; conversion : `decision/convert_set.py` ; tables : `decision/labels/*.yaml`.
+- **DecisionBench `core-fr` : refusée** (`REFUSED` de `decision/sources.py`, `SOURCES.md`). Aucun dépôt avec `src/bench/core/` ni jeu français n'a été trouvé (dépôts « decisionbench » et « decision-bench » de GitHub et jeux de Hugging Face examinés). Le seul à corpus public, `atlanai/decision-bench` (code MIT), est en anglais et dit que les lignes du corpus restent sous les conditions de leurs sources (`data/SOURCES.md`) : la licence MIT ne couvre pas les données. Si Anaël désigne le bon dépôt, la source se rouvre par un importeur de plus.
+- **Décisions hors fiche :**
+  - l'archive des questions écrites est épinglée par un instantané Wayback daté (l'archive officielle change chaque nuit) : `PinnedUrl` (`shared.py`) joue le rôle de `RemoteFile`, avec l'hôte « github » pour que le téléchargeur de `questions/` la lise telle quelle (un seul module réseau, AD-15) ;
+  - la licence est notée `Licence-Ouverte-Etalab` : l'Assemblée nationale ne donne pas de numéro de version (voir `SOURCES.md`) ;
+  - le chargeur reçoit la graine du jeu et rend exactement `count` items pour les deux sources volumineuses (échantillon réparti à parts égales par ministère, par scénario) ; `set_builder.load_sources` passe la graine, accepte un chargeur pour une source privée convertie, et le manifeste gagne `items_skipped` ;
+  - `fetch-decision` ne convertit rien : il épingle et vérifie les fichiers bruts ; la conversion se fait dans `build-decision-set`, sans réseau ;
+  - `tools-fr` : les questions à un seul outil sont sautées (14 sur 30) ; les descriptions d'outils sont envoyées comme descriptions d'options ;
+  - tests réalignés : registre (`test_decision_items.py`), YAML livré (`test_decision_set.py`), propriétaires de `pyarrow` (`test_package.py`).
+- **Reports :**
+  - l'état des questions `abstention-fr` et `oneruler` garde la consigne d'origine (marqueur, format de réponse) : à relire si les modèles de décision la suivent au lieu de décider ;
+  - `abstention-fr` ne mesure qu'un côté (toutes les réponses « non ») ; un contrôle à réponse « oui » demandera des questions nouvelles (story 4c) ;
+  - 11 % des questions écrites sortent de la table (ministères composites) : à élargir si le tirage manque de variété ;
+  - un `count` du YAML de jeu pour une conversion est un effectif écrit en dur (22, 30, 16) : à rouvrir si set-v3 change.
+

@@ -20,6 +20,7 @@ from slm_quality_bench.common.telemetry import disable_telemetry
 disable_telemetry()
 
 # Imports des modules de sous-commandes : ici, après disable_telemetry() (noqa: E402).
+from slm_quality_bench.decision.importers.commands import FETCH_DECISION  # noqa: E402
 from slm_quality_bench.decision.set_builder import BUILD_DECISION_SET  # noqa: E402
 from slm_quality_bench.generation.commands import GENERATE  # noqa: E402
 from slm_quality_bench.grading.commands import GRADE  # noqa: E402
@@ -48,6 +49,7 @@ SUBCOMMANDS: list[Subcommand] = [
     FETCH,
     FETCH_NLTK,
     BUILD_SET,
+    FETCH_DECISION,
     BUILD_DECISION_SET,
     REVIEW_SAMPLE,
     GENERATE,

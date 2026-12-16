@@ -99,7 +99,7 @@ STATS_MODULES = {
         ("nltk", {"questions/importers/nltk_data.py", "grading/nlp.py"}),
         ("langdetect", {"grading/registry.py"}),
         ("mpmath", set()),  # code emprunté seulement (envs/vendored/bfcl/math_api.py)
-        ("pyarrow", {"questions/importers/jsonschemabench.py"}),
+        ("pyarrow", {"questions/importers/jsonschemabench.py", "decision/importers/massive_fr.py"}),
         # Statistiques (AD-17) : stats/ seulement.
         ("numpy", STATS_MODULES),
         ("scipy", STATS_MODULES),
