@@ -6,6 +6,7 @@
 
 - `report --campaign <c>` reconnaît une campagne de décision (manifeste sous `decision-campaigns/<c>/`) et écrit `benchmarks/quality/<c>/` : `report.md` (« décider ou rédiger » : en bref par type, paires, plafond Gemini, robustesse, méthode et réserves), copie validée de `decision_summary.json` et un graphique SVG par tranche et par type. Les rapports et exports des campagnes de génération sont inchangés.
 - `decision_summary.json` : champ facultatif `test.curve` par paire (au plus 50 points couverture/justesse sur la partie de test aux seuils candidats), tracé dans le graphique ; le schéma `qb.decision_summary/1` ne change pas.
+- Campagne de décision : clé facultative `not_measured: [{id, reason}]` du YAML (modèles écartés avant mesure) ; `decision_summary.json` la recopie et le rapport de décision les liste « non mesuré : <raison> » sous « Méthode et réserves ».
 - Textes du rapport alignés sur ce que la statistique établit (marge de 2 points, écart non significatif avec le SLM seul, nombre de paires comparées) ; tranche des sources probablement vues à l'entraînement publiée à part ; réserves de famille seulement si la famille est dans la campagne ; lexique.
 - Aucun chiffre de campagne : le rendu final vient après la campagne de la story 6.
 

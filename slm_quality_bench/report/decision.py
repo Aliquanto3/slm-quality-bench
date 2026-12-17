@@ -646,6 +646,11 @@ def method_lines(summary: Mapping[str, Any], models: Collection[str] = ()) -> li
         f"- Campagne `{summary['campaign']}`, jeu `{summary['set']}`, graine {summary['seed']}.",
         "",
     ]
+    skipped = summary.get("not_measured") or []
+    if skipped:
+        lines += ["### Modèles non mesurés", ""]
+        lines += [f"- {entry['id']} : {NOT_MEASURED} : {entry['reason']}" for entry in skipped]
+        lines.append("")
     return lines
 
 

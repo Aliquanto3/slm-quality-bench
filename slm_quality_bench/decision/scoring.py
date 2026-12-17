@@ -931,6 +931,12 @@ def summarize(data: Data, compare: Sequence[str]) -> dict[str, Any]:
         "decide_or_write": decide_or_write_summary(data, compare),
         "latency": latency_summary(data),
         "memory": memory_summary(data),
+        "not_measured": [
+            {"id": model_id, "reason": reason}
+            for model_id, reason in dc.read_not_measured(
+                data.campaign.id, [model.id for model in data.campaign.models]
+            )
+        ],
     }
 
 
