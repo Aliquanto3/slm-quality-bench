@@ -10,6 +10,7 @@ import pytest
 
 from slm_quality_bench.__main__ import main
 from slm_quality_bench.common import paths
+from slm_quality_bench.common.config import ConfigError
 from slm_quality_bench.common.jsonl import read_jsonl, rewrite_jsonl
 from slm_quality_bench.decision import campaign as dc
 from slm_quality_bench.decision.items import finalize
@@ -606,6 +607,26 @@ def test_invalid_not_measured_is_an_error_exit(written, monkeypatch, tmp_path):
     )
     monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
     assert run_scores() == 2
+
+
+def test_not_measured_model_also_measured_is_an_error_exit(written, monkeypatch, tmp_path):
+    # Modèle du manifeste déplacé dans not_measured après le lancement : refus, code 2.
+    (tmp_path / f"{CAMPAIGN}.yaml").write_text(
+        "kind: decision\nnot_measured:\n  - {id: dec, reason: R}\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
+    assert run_scores() == 2
+
+
+def test_read_not_measured_without_yaml_or_with_multiline_reason(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
+    assert dc.read_not_measured("absente") == ()
+    (tmp_path / "multi.yaml").write_text(
+        'kind: decision\nnot_measured:\n  - {id: x, reason: "ligne\\n## titre"}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="une seule ligne"):
+        dc.read_not_measured("multi")
 
 
 def test_triage_secondary_question_is_out_of_accuracy_but_in_latency(results):

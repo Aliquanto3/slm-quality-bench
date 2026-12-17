@@ -44,7 +44,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -375,25 +375,31 @@ def _not_measured(raw: Any) -> tuple[tuple[str, str], ...]:
         unknown = set(entry) - {"id", "reason"}
         if unknown:
             raise ConfigError(f"{where} : clés inconnues {sorted(unknown)}")
-        found.append(
-            (_text(entry.get("id"), f"{where}.id"), _text(entry.get("reason"), f"{where}.reason"))
-        )
+        reason = _text(entry.get("reason"), f"{where}.reason")
+        if "\n" in reason.strip() or "\r" in reason:
+            raise ConfigError(f"{where}.reason : une seule ligne attendue (liste du rapport)")
+        found.append((_text(entry.get("id"), f"{where}.id"), reason.strip()))
     ids = [model_id for model_id, _ in found]
     if len(set(ids)) != len(ids):
         raise ConfigError(f"not_measured : identifiants en double {ids}")
     return tuple(found)
 
 
-def read_not_measured(campaign: str) -> tuple[tuple[str, str], ...]:
-    """``not_measured`` du YAML seul (sans valider les modèles) ; vide sans YAML. Lu par
-    ``score-decisions``, dont le manifeste, écrit au premier lancement, ne suit pas le YAML."""
+def read_not_measured(campaign: str, measured: Collection[str] = ()) -> tuple[tuple[str, str], ...]:
+    """``not_measured`` du YAML seul ; vide sans YAML. Lu par ``score-decisions``, dont le
+    manifeste, écrit au premier lancement, ne suit pas le YAML. Un id aussi dans ``measured``
+    (modèles du manifeste) : ``ConfigError``, comme au chargement de la campagne."""
     path = paths.campaign_config_path(campaign)
     if not path.exists():
         return ()
     data = read_yaml(path)
     if not isinstance(data, Mapping):
         return ()
-    return _not_measured(data.get("not_measured"))
+    found = _not_measured(data.get("not_measured"))
+    both = sorted({model_id for model_id, _ in found} & set(measured))
+    if both:
+        raise ConfigError(f"not_measured : {both} déjà mesurés (manifeste de la campagne)")
+    return found
 
 
 # --- Jeu et plan ----------------------------------------------------------------------------
