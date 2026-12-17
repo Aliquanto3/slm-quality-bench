@@ -50,7 +50,8 @@ models:
   - {id: gemma4-e4b, engine: slm_probs, backend: ollama, tag: "gemma4:e4b-it-qat", devices: [gpu]}
   - {id: qwen35-4b, engine: slm_probs, backend: ollama, tag: "qwen3.5:4b", devices: [gpu]}
   - {id: gemma4-e2b, engine: slm_probs, backend: ollama, tag: "gemma4:e2b-it-qat", devices: [gpu]}
-  - {id: lfm25-26b, engine: slm_probs, backend: ollama, tag: "LiquidAI/lfm2.5-2.6b", devices: [gpu]}
+  # lfm25-26b : retiré le 2026-12-17 (décision d'Anaël) : modèle à réflexion obligatoire, 2 % de la
+  # masse du premier jeton sur les lettres d'option à la sonde ; listé « non mesuré » au rapport.
   # --- Gemini Decision 2 (offre payante, items cloud_ok seulement, sans machine.lock) ---
   - id: gemini-decision-2
     engine: systemone
