@@ -60,3 +60,9 @@ models:
     api_key_env: GEMINI_API_KEY
     prices: {input_per_mtok: 0.10, output_per_mtok: 0.0}
     max_cost_usd: 1
+# Modèles écartés avant mesure, listés « non mesuré » au rapport (contrat § 4, clé not_measured).
+not_measured:
+  - id: lfm25-26b
+    reason: >-
+      modèle à réflexion obligatoire (2 % de la masse du premier jeton sur les lettres d'option à
+      la sonde), incompatible avec la lecture des probabilités d'options
