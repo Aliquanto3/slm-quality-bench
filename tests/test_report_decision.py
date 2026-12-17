@@ -294,6 +294,32 @@ def test_method_section_carries_the_decided_sentence_and_the_reserves(report):
     assert "## Lexique" in report and "**Brier**" in report and "**McNemar**" in report
 
 
+def test_not_measured_models_are_listed_in_the_method_section(written):
+    path = dc.decision_dir(CAMPAIGN) / scoring.SUMMARY_FILE
+    assert run_report() == 0
+    before = (export_dir() / "report.md").read_text(encoding="utf-8")
+    assert "Modèles non mesurés" not in before
+    summary = summary_of()
+    summary["not_measured"] = [
+        {"id": "lfm25-26b", "reason": "modèle à réflexion obligatoire"},
+        {"id": "autre", "reason": "R2"},
+    ]
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    assert run_report() == 0
+    after = (export_dir() / "report.md").read_text(encoding="utf-8")
+    method = section(after, "Méthode et réserves")
+    assert (
+        "### Modèles non mesurés\n\n"
+        "- lfm25-26b : non mesuré : modèle à réflexion obligatoire\n"
+        "- autre : non mesuré : R2\n"
+    ) in method
+    # Un résumé sans le champ (ancien) donne le même rapport que la liste vide.
+    del summary["not_measured"]
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    assert run_report() == 0
+    assert (export_dir() / "report.md").read_text(encoding="utf-8") == before
+
+
 def test_family_reserves_only_for_families_in_the_campaign():
     assert rd.family_reserves({"dec", "slm"}) == []
     both = rd.family_reserves({"d1-2b-q4", "kev-4b-q8", "slm"})

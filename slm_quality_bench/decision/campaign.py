@@ -9,6 +9,8 @@ YAML ``slm_quality_bench/campaigns/<c>.yaml`` ::
     gpu_check: {enabled: true}             # facultatif, comme pour generate
     ollama: {url: http://127.0.0.1:11434, binary: ollama, wait_s: 120}   # facultatif
     replay: {count: 50}                    # facultatif (rejeu Gemini)
+    not_measured:                          # facultatif : modèles écartés avant mesure
+      - {id: lfm25-26b, reason: "texte non vide"}   # listés au rapport, hors de ``models``
     models:
       - {id: kev-ollama, engine: systemone, backend: ollama, tag: "kev:4b", devices: [gpu, cpu]}
       - {id: kev-4b-q4, engine: systemone, backend: llamacpp, gguf: "C:\\…\\kev.gguf",
@@ -65,7 +67,7 @@ DECISION_DIRS = ("common", "ollama", "llamacpp", "stats", "decision")
 DEFAULT_REPLAY_COUNT = 50
 REPLAY_SUFFIXES = ("-replay-start", "-replay-end")
 DEFAULT_OLLAMA = {"url": "http://127.0.0.1:11434", "binary": "ollama", "wait_s": 120}
-_TOP_KEYS = {"kind", "set", "seed", "models", "gpu_check", "ollama", "replay"}
+_TOP_KEYS = {"kind", "set", "seed", "models", "gpu_check", "ollama", "replay", "not_measured"}
 _COMMON_KEYS = {"id", "engine", "backend", "devices"}
 _BACKEND_KEYS = {
     "ollama": ({"tag"}, set()),
@@ -128,6 +130,7 @@ class DecisionCampaign:
     gpu_check: GpuCheckSettings
     ollama: dict[str, Any]
     replay_count: int
+    not_measured: tuple[tuple[str, str], ...] = ()  # (id, raison) écartés avant mesure
 
     def model(self, model_id: str) -> DecisionModel:
         for model in self.models:
@@ -342,6 +345,10 @@ def load_decision_campaign(campaign: str) -> DecisionCampaign:
     if not isinstance(raw_replay, Mapping) or set(raw_replay) - {"count"}:
         raise ConfigError("replay : {count} attendu")
     replay = _number(raw_replay.get("count", DEFAULT_REPLAY_COUNT), "replay.count", integer=True)
+    not_measured = _not_measured(data.get("not_measured"))
+    clash = sorted({nid for nid, _ in not_measured} & set(ids))
+    if clash:
+        raise ConfigError(f"not_measured : modèle déjà dans models {clash}")
     return DecisionCampaign(
         id=campaign,
         set_id=set_id,
@@ -350,7 +357,43 @@ def load_decision_campaign(campaign: str) -> DecisionCampaign:
         gpu_check=_resolve_gpu_check(data.get("gpu_check")),
         ollama=ollama,
         replay_count=replay,
+        not_measured=not_measured,
     )
+
+
+def _not_measured(raw: Any) -> tuple[tuple[str, str], ...]:
+    """``not_measured`` : liste de ``{id, reason}`` (modèles écartés avant mesure)."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ConfigError("not_measured : liste de {id, reason} attendue")
+    found: list[tuple[str, str]] = []
+    for index, entry in enumerate(raw):
+        where = f"not_measured[{index}]"
+        if not isinstance(entry, Mapping):
+            raise ConfigError(f"{where} : objet {{id, reason}} attendu")
+        unknown = set(entry) - {"id", "reason"}
+        if unknown:
+            raise ConfigError(f"{where} : clés inconnues {sorted(unknown)}")
+        found.append(
+            (_text(entry.get("id"), f"{where}.id"), _text(entry.get("reason"), f"{where}.reason"))
+        )
+    ids = [model_id for model_id, _ in found]
+    if len(set(ids)) != len(ids):
+        raise ConfigError(f"not_measured : identifiants en double {ids}")
+    return tuple(found)
+
+
+def read_not_measured(campaign: str) -> tuple[tuple[str, str], ...]:
+    """``not_measured`` du YAML seul (sans valider les modèles) ; vide sans YAML. Lu par
+    ``score-decisions``, dont le manifeste, écrit au premier lancement, ne suit pas le YAML."""
+    path = paths.campaign_config_path(campaign)
+    if not path.exists():
+        return ()
+    data = read_yaml(path)
+    if not isinstance(data, Mapping):
+        return ()
+    return _not_measured(data.get("not_measured"))
 
 
 # --- Jeu et plan ----------------------------------------------------------------------------
