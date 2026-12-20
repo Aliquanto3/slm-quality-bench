@@ -10,7 +10,8 @@
 # Prix : informatifs (manifeste, informative.prices), par million de tokens, en USD.
 # Bloquant (config_hash, reprise refusée s'il change) : kind, endpoint, model, réglages qui
 # changent un verdict (max_tokens, effort, thinking, max_attempts), weights_sha256,
-# server_version. Juge local : server_version est lu au lancement sur Ollama (ollama-<version>)
+# server_version, et rationale (anthropic_batch, faux par défaut, émis seulement s'il est vrai :
+# lignes qb.judgment/2 avec justification, prompt et version de modèle servie). Juge local : server_version est lu au lancement sur Ollama (ollama-<version>)
 # et figé dans blocking.judge.server_version du manifeste du jugement (une autre version refuse
 # la reprise) ; laissé à null ici, il reste hors de config_hash (s'il est renseigné, le serveur
 # doit répondre cette version). Exploitation non bloquante : poll_s, timeout_s, retry_wait_s,
@@ -242,6 +243,35 @@ judges:
       checked: 2026-10-17
   # Rejeu d'Opus : mêmes règles que haiku-replay (alias, identifiant distinct).
   opus-replay: *opus
+  # Juge à justification (demande d'EvalDojo, décision d'Anaël du 2026-12-20) : même modèle et
+  # mêmes réglages qu'opus, sortie {verdict, rationale} (verdict d'abord), lignes qb.judgment/2
+  # (rationale, prompt, model_version). Pilote seulement, jamais juge de campagne. rationale
+  # entre dans config_hash et change prompt_template_hash ; opus reste inchangé. batch_size 25 :
+  # 25 × 8 192 tokens ≈ 2,05 $ au tarif de lot par lot estimé (réglage d'exploitation).
+  # Entrée complète, sans fusion YAML « << » : le chargeur refuse une clé redéfinie (batch_size)
+  # après fusion. Toute valeur hors rationale et batch_size doit rester égale à celle d'opus
+  # (test_opus_rationale_shares_opus_settings_but_not_its_hashes).
+  opus-rationale:
+    kind: anthropic_batch
+    endpoint: https://api.anthropic.com
+    model: claude-opus-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    max_tokens: 8192
+    effort: medium
+    thinking: {type: adaptive}
+    rationale: true
+    batch_size: 25
+    poll_s: 60
+    max_attempts: 3
+    retry_wait_s: 30
+    timeout_s: 600
+    chars_per_token: 2.5
+    prices:
+      input_per_mtok: 4.0
+      output_per_mtok: 20.0
+      batch_discount: 0.5
+      source: "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing, Batch processing, Tokenizer)"
+      checked: 2026-10-17
   # MiMo-V2.6-Pro (Xiaomi), API compatible OpenAI ; thinking envoyé seulement s'il est réglé.
   mimo:
     kind: openai_chat

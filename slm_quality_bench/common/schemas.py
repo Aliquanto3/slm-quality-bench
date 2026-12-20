@@ -457,6 +457,36 @@ JUDGMENT_V1: dict[str, Any] = {
     "else": {"properties": {"verdict": {"type": "null"}}},
 }
 
+# Ligne de jugement d'un juge à justification (story H) : champs de /1 plus ``rationale``,
+# ``prompt`` ({system, user} tels qu'envoyés, nul pour une question privée) et ``model_version``
+# (version servie par l'API), requis, nuls permis. ``rationale`` est nul si ``error`` ne l'est pas.
+_STRING_OR_NULL: dict[str, Any] = {"type": ["string", "null"]}
+JUDGMENT_V2: dict[str, Any] = {
+    **_closed(
+        {
+            **{
+                **JUDGMENT_V1["properties"],
+                "schema": {"const": "qb.judgment/2"},
+            },
+            "rationale": _STRING_OR_NULL,
+            "prompt": {
+                "oneOf": [
+                    {"type": "null"},
+                    _closed({"system": {"type": "string"}, "user": {"type": "string"}}),
+                ]
+            },
+            "model_version": _STRING_OR_NULL,
+        }
+    ),
+    "allOf": [
+        {
+            "if": {"properties": {"error": {"type": "null"}}},
+            "then": {"properties": {"verdict": {"type": "boolean"}}},
+            "else": {"properties": {"verdict": {"type": "null"}, "rationale": {"type": "null"}}},
+        }
+    ],
+}
+
 # Lot cloud consigné (AD-16), dans ``judgment-<juge>/batches.jsonl`` : ligne ``submitted`` écrite
 # avant toute attente (clés du lot dans l'ordre des ``custom_id``), puis ligne ``collected`` après
 # lecture des résultats (comptes, tokens, coût réel, issue de chaque clé). Aucun texte.
@@ -575,6 +605,7 @@ MEMORY_V2: dict[str, Any] = _closed(
     }
 )
 MEMORY_SCHEMA_IDS = ("qb.memory/1", "qb.memory/2")
+JUDGMENT_SCHEMAS = ("qb.judgment/1", "qb.judgment/2")  # lecteurs : /2 = juge à justification
 
 # Exports d'une campagne (AD-6, AD-17), écrits par report/ sous benchmarks/quality/<c>/ :
 # schémas fermés, flottants finis seulement, ``null`` pour une valeur indéfinie.
@@ -1068,6 +1099,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.set_manifest/1": SET_MANIFEST_V1,
     "qb.grading/1": GRADING_V1,
     "qb.judgment/1": JUDGMENT_V1,
+    "qb.judgment/2": JUDGMENT_V2,
     "qb.batch/1": BATCH_V1,
     "qb.score/1": SCORE_V1,
     "qb.report/1": REPORT_V1,

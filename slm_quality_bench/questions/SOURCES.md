@@ -553,6 +553,17 @@ python -m slm_quality_bench calibrate --campaign pilot-20261017 --min-agreement 
 - **Journaux** `campaigns/<c>/log-calibrate.log`, `log-calibrate-sample.log` et `log-calibrate-import.log` : identifiants, comptes et chemins seulement.
 - **Codes de sortie :** 0 (étiquettes absentes, juge absent ou discordant compris) ; 1 si les entrées sont incohérentes (étiquette ou ligne de jugement ou de lot invalide, `labeled_at` qui n'est pas une date réelle, `judgment.jsonl` sans `manifest.json`, `labels-todo-<c>.jsonl` déjà en partie rempli, paire (clé, auteur) en double, BOM, dernière ligne sans fin de ligne, échantillon sans unité jugeable ; pour `calibrate-import` : export invalide, vide ou d'un autre jeu, `.jsonl` d'annotateur absent ou d'un autre auteur, item déjà importé avec une autre valeur), rien n'est écrit ; 2 si `campaigns/<c>.yaml` est absent ou invalide, un seuil hors [0, 1], une marge hors [0, 0,5] ou à plus de deux décimales, `--projected-judgments` < 1, `--size` < 1, `--annotators` sans `--strata`, mal formé, à moins de deux pseudonymes ou en double, ou `--name` ou `--annotator` de `calibrate-import` hors motif.
 
+### Juge à justification (`opus-rationale`, story H)
+
+Demande d'EvalDojo du 2026-12-20, décision d'Anaël : un juge distinct d'`opus`, lancé sur le seul pilote, qui garde pour chaque verdict la justification, le prompt envoyé et la version de modèle servie. `opus` reste le juge des campagnes.
+
+- **Clé `rationale: true` de `judges.yaml`** (kind `anthropic_batch` seulement, `false` par défaut, refusée ailleurs). Elle entre dans `settings` (donc `config_hash`) seulement quand elle est vraie et change `prompt_template_hash` ; `opus`, `opus-replay`, `haiku`, `haiku-replay` et `mimo` gardent leurs empreintes. Le juge `opus-rationale` a les réglages d'`opus` (modèle, `max_tokens`, `effort`, `thinking`, `max_attempts`) avec `batch_size: 25`.
+- **Sortie du modèle :** objet JSON `{"verdict": booléen, "rationale": chaîne}` (schéma `RATIONALE_SCHEMA`, verdict d'abord : la justification explique le verdict a posteriori, elle ne le précède pas). Une justification absente, vide ou non textuelle est un échec propre à l'unité (ligne `error` au dernier essai, `rationale` nul).
+- **Ligne `qb.judgment/2`** (schéma fermé) : champs de `qb.judgment/1` plus `rationale` (chaîne ou nul ; nul si `error` est non nul), `prompt` (`{system, user}` tels qu'envoyés, ou nul) et `model_version` (champ `model` du message renvoyé par l'API, ou nul), tous requis. Un dossier `judgment-<juge>/` ne contient qu'une version : `/2` pour un juge à justification, `/1` sinon ; la reprise est refusée (code 1) si `judgment.jsonl` contient l'autre.
+- **Questions publiques seulement :** un juge cloud ne reçoit aucune question privée (refus avant tout envoi) et `prompt` est forcé à `null` à l'écriture pour toute unité privée, quoi que porte le verdict. Les dossiers `judgment-*` restent hors dépôt (`$QUALITY_BENCH_DATA`).
+- **Lecteurs :** `grade`, `calibrate` et `relabel` acceptent `/1` et `/2` avec les mêmes contrôles ; `rationale`, `prompt` et `model_version` ne servent qu'aux consommateurs externes du dossier.
+- **Lancement :** `python -m slm_quality_bench judge --campaign <c> --judge opus-rationale --max-cost-usd <X>` ; l'estimation compte chaque sortie au plafond, soit environ 2,05 $ par lot de 25 au tarif de lot.
+
 ## Sources refusées
 
 Ces sources sont listées dans `REFUSED_SOURCES` de `questions/schema.py`. Une question qui les porte est refusée, et `fetch` ne les télécharge pas.

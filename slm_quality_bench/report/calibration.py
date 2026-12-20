@@ -47,7 +47,7 @@ from ..common import config, paths
 from ..common.canonical import canonical_bytes, pretty_bytes, sha256_hex
 from ..common.logs import setup_logging
 from ..common.manifest import blocking_hash
-from ..common.schemas import SchemaValidationError, validate
+from ..common.schemas import JUDGMENT_SCHEMAS, SchemaValidationError, validate
 from .calibration_markdown import render_calibration, render_labels_todo
 from .calibration_measures import (
     DEFAULT_MARGINS,
@@ -197,7 +197,7 @@ def read_judge(
     path = paths.judgment_path(campaign, judge_id)
     for line_no, line in enumerate(_lines(path, f"judgment-{judge_id}"), start=1):
         where = f"judgment-{judge_id}/judgment.jsonl ligne {line_no}"
-        _validated(line, "qb.judgment/1", where)
+        _validated(line, JUDGMENT_SCHEMAS, where)
         if line["manifest"] != manifest_hash:
             raise ReportError(f"{where} : produite par un autre manifeste")
         if line["judge"] != judge_id:
