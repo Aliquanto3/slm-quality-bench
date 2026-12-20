@@ -86,7 +86,15 @@ def test_existing_judges_keep_their_hashes_with_the_real_judges_yaml():
     assert judges["opus"].config_hash == OPUS_HASH
     assert prompt_template_hash("anthropic_batch") == BATCH_PROMPT_HASH
     assert prompt_template_hash("anthropic_batch", "typesafe", False) == BATCH_PROMPT_HASH
-    for judge_id in ("opus", "opus-replay", "haiku", "haiku-replay", "mimo"):
+    for judge_id in (
+        "opus",
+        "opus-replay",
+        "opus-replay-2",
+        "opus-replay-3",
+        "haiku",
+        "haiku-replay",
+        "mimo",
+    ):
         assert "rationale" not in judges[judge_id].settings
         assert judges[judge_id].rationale is False
 

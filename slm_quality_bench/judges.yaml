@@ -243,6 +243,11 @@ judges:
       checked: 2026-10-17
   # Rejeu d'Opus : mêmes règles que haiku-replay (alias, identifiant distinct).
   opus-replay: *opus
+  # Rejeux 2 et 3 d'Opus (demande d'EvalDojo, décision d'Anaël du 2026-12-20) : trois rejeux de la
+  # même clé d'instrument pour mesurer le bruit de test-retest. Alias d'opus, seul l'identifiant
+  # diffère. calibrate n'apparie que <id>-replay : ces deux juges y figurent comme juges à part.
+  opus-replay-2: *opus
+  opus-replay-3: *opus
   # Juge à justification (demande d'EvalDojo, décision d'Anaël du 2026-12-20) : même modèle et
   # mêmes réglages qu'opus, sortie {verdict, rationale} (verdict d'abord), lignes qb.judgment/2
   # (rationale, prompt, model_version). Pilote seulement, jamais juge de campagne. rationale
