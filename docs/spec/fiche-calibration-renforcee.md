@@ -108,3 +108,22 @@ Base : fusion de `origin/main` (11.1 en 9538b7c), sans conflit. Relu : `0a971e7`
 
 - Aucun constat Important. Empreinte : calculée sur les `Unit` dans l'ordre même du `.jsonl` écrit (`_label_bytes(ordered, …)`), recomputée à l'import sur les clés du `.jsonl` ; l'en-tête lie annotateur, nom et campagne, l'ordre propre à chaque annotateur distingue A1 de A2 (test dédié). Import : tout est validé avant l'unique écriture atomique, aucune écriture si rien de nouveau, valeur modifiée refusée sur chacun des trois champs (test paramétré). Cécité : le `.md` ne cite plus que la page, la page ne reçoit que l'empreinte (une liste ordonnée complète, non inversible). Sens inverse de la collision (`--name t-a2` après `--name t --annotators …,a2`) : bloqué par l'auteur prérempli, vérifié dans `_filled_lines`.
 - Complexité : aucun constat.
+
+### Story 11.4 — Passe 1 (2026-12-20, SHA revu 2e1e1a2, CI absente : branche non poussée, consigne de l'orchestrateur)
+
+Base : fusion de `origin/main` (11.2 en 54cc6e6) et de `origin/fix/page-etiquetage-json-canonique` (PR #103), sans conflit.
+
+- Important · high · second avis 1 · corrigé hors story · `json.dumps` hors de `canonical` dans `labeling_page.py` (hérité de 11.2) : réglé par la fusion de la PR #103 ; `tests/test_package.py` passe.
+- Important · medium · second avis 2 · corrigé · W_s recalculés sans comparaison aux tailles consignées : le recalcul reste (il couvre les 100 étiquettes anciennes), mais `stratified.recorded_sizes` et `sizes_match` comparent chaque manifeste du jury retenu (un manifeste d'un autre jury n'est pas comparé), avertissement au journal et encadré « Attention » dans le `.md` ; tests d'écart et d'autre jury. Note : au tirage, le réservoir est restreint par tous les juges complets, au rapport par le seul jury ; un juge complet hors jury qui rend `null` crée donc un écart, désormais visible.
+- Nit · low · second avis 3 · corrigé · « ton » possessif classé en registre : « ton » ne compte plus qu'après un déterminant (le, un, du, au, ce, son, leur, quel, même) ; « sans » et « ni » hors contrainte : rejeté, la typologie est descriptive et ces mots signalent presque toujours un interdit dans les critères.
+- Nit · low · second avis 4 · corrigé · `bootstrap_strata` lève `ValueError` sur un vecteur de longueur variable (test).
+- Nit · low · relecteur · corrigé · `.md` : TPR et TNR dits en clair (« part des critères vrais que le juge reconnaît vrais »).
+- Vérifié sans constat : formules pondérées (`TPR_w = Σ W_s·P̂_s(H=V,J=V) / Σ W_s·P̂_s(H=V)`, recalculées à la main sur le test : 0,990085 et 0,082677) ; seuils, admissibilité et proposition inchangés, aucun seuil chiffré nouveau dans le `.md` ; `stats/` n'importe rien du paquet.
+- Complexité : aucun constat (bootstrap en O(B·n) borné par l'échantillon étiqueté, 1 000 tirages).
+
+### Story 11.4 — Passe 2 (2026-12-20, SHA revu cab3f66, CI absente : branche non poussée, consigne de l'orchestrateur)
+
+Constat de l'orchestrateur sur le vrai pilote (`calibrate --campaign pilot-20261017`, données réelles) ; relu : le correctif seul.
+
+- Important · high · orchestrateur · corrigé · intervalle des mesures pondérées de largeur nulle dès qu'une strate est unanime (`opus` : TNR pondéré 100,0 % [100,0 % ; 100,0 %] avec 10 faux étiquetés, Wilson brut [75,8 % ; 100 %]) : l'intervalle publié est maintenant un Wilson à effectif efficace (Korn et Graubard), `n_eff = p(1−p)/Var` borné à `n`, `n_eff = n` si `Var = 0` ou `p ∈ {0, 1}` ; `stats.agreement.wilson` accepte un `n` non entier ; percentiles bootstrap gardés sous `bootstrap_ci_low` / `bootstrap_ci_high`, avec `n` et `n_eff` ; `.md` dit l'intervalle en une phrase ; tests à valeurs écrites en dur (strate unanime seule notée = Wilson(10, 10), cas `n_eff` ≈ 10,9 < 20, cas bornés) ; `SOURCES.md` et `juge-et-calibration.md` réalignés.
+- Reporté · vérification sur données réelles : relancer `calibrate --campaign pilot-20261017` et vérifier que le TNR pondéré d'`opus` n'a plus un intervalle de largeur nulle.
