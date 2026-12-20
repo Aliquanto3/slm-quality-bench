@@ -55,9 +55,12 @@ from .calibration_measures import (
     REPLAY_SUFFIX,
     JudgeData,
     Labels,
+    Strata,
     Unit,
     Verdict,
+    assign_strata,
     build_report,
+    criterion_type,
     draw_sample,
     is_counting,
     order_items,
@@ -136,6 +139,7 @@ def read_units(inputs: CampaignInputs) -> tuple[list[Unit], dict[str, dict[str, 
                     criterion=criterion["id"],
                     counting=is_counting(criterion["question"]),
                     private=bool(question.get("private")),
+                    criterion_type=criterion_type(criterion["question"]),
                 )
             )
     units.sort(key=lambda unit: unit.key)
@@ -420,6 +424,7 @@ def calibrate_campaign(
     unit_keys = frozenset(unit.key for unit in units)
     judges = read_judges(campaign, inputs.generation_hash, unit_keys)
     labels = read_labels(campaign, unit_keys)
+    strata = read_strata(campaign, units, judges)
     report = build_report(
         campaign=campaign,
         generation_manifest=inputs.generation_hash,
@@ -430,6 +435,7 @@ def calibrate_campaign(
         max_qwen_bias=max_qwen_bias,
         margins=margin_values,
         projected_judgments=projected_judgments,
+        strata=strata,
     )
     target = paths.calibration_report_path(campaign, ".md")
     _write_atomic(
@@ -654,13 +660,13 @@ def _check_jury(
             )
 
 
-def _sampled_keys(campaign: str) -> set[str]:
-    """Clés déjà tirées par les manifestes d'échantillon de la même campagne (le motif
+def _sample_manifests(campaign: str) -> list[dict[str, Any]]:
+    """Manifestes d'échantillon de la même campagne, par nom de fichier (le motif
     ``sample-<c>-*.json`` peut attraper une autre campagne : le champ ``campaign`` tranche)."""
-    keys: set[str] = set()
+    documents: list[dict[str, Any]] = []
     directory = paths.calibration_dir()
     if not directory.is_dir():
-        return keys
+        return documents
     for path in sorted(directory.glob(f"sample-{paths.check_id(campaign, 'campagne')}-*.json")):
         try:
             document = json.loads(path.read_bytes().decode("utf-8"))
@@ -669,9 +675,47 @@ def _sampled_keys(campaign: str) -> set[str]:
             raise ReportError(f"{path.name} : manifeste d'échantillon illisible ({exc})") from None
         if document.get("schema") != SAMPLE_SCHEMA or document["campaign"] != campaign:
             continue
+        document = dict(document)
+        document["_file"] = path.name
+        documents.append(document)
+    return documents
+
+
+def _sampled_keys(campaign: str) -> set[str]:
+    """Clés déjà tirées par les manifestes d'échantillon de la même campagne."""
+    keys: set[str] = set()
+    for document in _sample_manifests(campaign):
         for stratum in document["strata"].values():
             keys.update(stratum["keys"])
     return keys
+
+
+def read_strata(
+    campaign: str, units: Sequence[Unit], judges: Mapping[str, JudgeData]
+) -> Strata | None:
+    """Strates de la pondération : ``None`` sans manifeste d'échantillon. Jury du premier
+    manifeste par nom de fichier (avertissement si les jurys diffèrent) ; strate de chaque unité
+    recalculée depuis les verdicts actuels du jury, comme au tirage."""
+    documents = _sample_manifests(campaign)
+    if not documents:
+        return None
+    juries = [tuple(item["id"] for item in document["jury"]) for document in documents]
+    jury = juries[0]
+    if any(other != jury for other in juries):
+        logger.warning(
+            "Manifestes d'échantillon de jurys différents : jury du premier (%s) retenu : %s",
+            documents[0]["_file"],
+            ", ".join(jury),
+        )
+    names = tuple(document["_file"] for document in documents)
+    assignment = assign_strata(units, jury, judges)
+    if assignment is None:
+        logger.warning(
+            "Jury %s : un juge est absent ou discordant, pondération par strate impossible",
+            ", ".join(jury),
+        )
+        return Strata(jury, names, {}, "jury_unavailable")
+    return Strata(jury, names, assignment)
 
 
 def _todo_keys(campaign: str, skip: Sequence[Path]) -> set[str]:

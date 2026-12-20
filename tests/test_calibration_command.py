@@ -2006,3 +2006,229 @@ def test_report_markdown_gives_authors_multi_keys_and_ties(env):
         "Auteurs : 2 ; clés étiquetées par au moins deux auteurs : 1 ; égalités sans étiquette de référence : 1."
         in _markdown()
     )
+
+
+# -- Rapport enrichi (story 11.4) -----------------------------------------------------------
+
+FORBIDDEN_IN_REPORT = ("seuil recommandé", "nouveau seuil", "seuil conseillé")
+
+
+def _calibrate_cal(*extra):
+    from slm_quality_bench.__main__ import main
+
+    return main(["calibrate", "--campaign", CAL, *extra])
+
+
+def _cal_report():
+    return json.loads(paths.calibration_report_path(CAL, ".json").read_text(encoding="utf-8"))
+
+
+def _cal_markdown():
+    return paths.calibration_report_path(CAL, ".md").read_text(encoding="utf-8")
+
+
+def test_classes_pi_and_newcombe_of_a_configuration(env):
+    assert _run("--cascade-margins", MARGINS) == 0
+    winnow = _config(_report(), "winnow")
+    classes = winnow["classes"]
+    assert (classes["tp"], classes["fn"], classes["fp"], classes["tn"], classes["n"]) == (
+        8,
+        2,
+        3,
+        7,
+        20,
+    )
+    assert classes["tpr"] == pytest.approx(0.8) and classes["tnr"] == pytest.approx(0.7)
+    assert classes["accuracy"] == pytest.approx(0.75)
+    assert classes["scott_pi"] == pytest.approx(0.49875, abs=1e-5)
+    assert classes["tpr_ci_low"] == pytest.approx(wilson_interval(8, 10)[0])
+    assert classes["tnr_ci_high"] == pytest.approx(wilson_interval(7, 10)[1])
+    # Le biais existant ne change pas ; son intervalle de Newcombe (7/10 contre 8/10) s'ajoute.
+    bias = winnow["qwen_bias"]
+    assert bias["bias"] == pytest.approx(-0.1)
+    assert bias["diff_ci"]["low"] == pytest.approx(-0.43539, abs=1e-4)
+    assert bias["diff_ci"]["high"] == pytest.approx(0.26461, abs=1e-4)
+    # Haiku : 17 accords sur 20, mêmes étiquettes.
+    haiku = _config(_report(), "haiku")["classes"]
+    assert (haiku["tp"] + haiku["tn"], haiku["n"]) == (17, 20)
+    # Les marges de cascade portent aussi les classes.
+    assert _margin(_report(), 0.0)["classes"]["tp"] == 8
+
+
+def test_criterion_types_are_listed_with_their_counts(env):
+    assert _run("--cascade-margins", MARGINS) == 0
+    by_type = _config(_report(), "winnow")["by_criterion_type"]
+    assert sorted(by_type) == ["comptage", "contenu", "forme", "interdit", "registre"]
+    assert by_type["contenu"]["n"] == 20 and by_type["contenu"]["tp"] == 8
+    for name in ("comptage", "interdit", "forme", "registre"):
+        assert by_type[name]["n"] == 0
+        assert by_type[name]["tpr"] is None and by_type[name]["scott_pi"] is None
+    markdown = _markdown()
+    for title in (
+        "## Classes et accord corrigé du hasard",
+        "## Biais Qwen avec intervalle de Newcombe",
+        "## Par type de critère",
+        "## Mesures pondérées par strate",
+        "## Accord entre humains",
+    ):
+        assert title in markdown
+    assert "ne dépendent pas de la part de vrais" in markdown
+    assert "Un seul annotateur" in markdown
+    assert "Aucun tirage stratifié" in markdown
+    assert _report()["stratified"] is None
+    assert _report()["humans"] == {"status": "single_annotator", "ties": 0}
+    assert "[−43,5 pts ; +26,5 pts]" in markdown.replace("\u202f", " ").replace("\xa0", " ")
+
+
+def test_flip_rate_of_a_judge_and_its_replay(env):
+    assert _run() == 0
+    (stability,) = [s for s in _report()["stability"] if s["judge"] == "haiku"]
+    assert stability["flip_rate"] == pytest.approx(3 / 96)
+    assert stability["flip_ci_low"] == pytest.approx(0.010684, abs=1e-5)
+    assert stability["flip_ci_high"] == pytest.approx(0.087887, abs=1e-5)
+    markdown = _markdown()
+    assert "Taux de verdicts inversés" in markdown
+    assert "vrai → faux 2, faux → vrai 1" in markdown.replace("\u202f", "")
+    other = [s for s in _report()["stability"] if s["judge"] == "winnow"][0]
+    assert other["flip_rate"] is None and other["flip_ci_low"] is None
+
+
+def test_thresholds_and_proposal_are_unchanged_and_no_new_threshold_appears(env):
+    assert (
+        _run("--cascade-margins", MARGINS, "--min-agreement", "0.95", "--max-qwen-bias", "0.05")
+        == 0
+    )
+    report = _report()
+    assert report["proposal"]["status"] == "none_admissible"
+    assert _config(report, "haiku")["admissibility"] == {
+        "agreement": False,
+        "qwen_bias": False,
+        "admissible": False,
+    }
+    assert report["settings"]["min_agreement"] == 0.95
+    markdown = _markdown()
+    for text in FORBIDDEN_IN_REPORT:
+        assert text not in markdown
+    assert "95,0" in markdown and "5,0" in markdown
+
+
+def _human_label(key, label, author):
+    return label_line(key, label, author=author)
+
+
+def test_human_agreement_between_three_annotators(env):
+    k = env["labeled"]["qwen"][:5]
+    write_labels(
+        [
+            _human_label(k[0], True, "A1"),
+            _human_label(k[0], True, "A2"),
+            _human_label(k[0], True, "A3"),
+        ]
+        + [_human_label(k[1], False, a) for a in ("A1", "A2", "A3")]
+        + [_human_label(k[2], True, "A1"), _human_label(k[2], True, "A2")]
+        + [_human_label(k[2], False, "A3")]
+        + [_human_label(k[3], False, "A1"), _human_label(k[3], False, "A2")]
+        + [_human_label(k[3], "undecidable", "A3")]
+        + [_human_label(k[4], True, "A1"), _human_label(k[4], False, "A2")]
+    )
+    assert _run() == 0
+    report = _report()
+    humans = report["humans"]
+    assert humans["status"] == "computed"
+    assert (humans["units"], humans["annotators"], humans["ties"]) == (5, 3, 1)
+    assert humans["authors"] == ["A1", "A2", "A3"]
+    assert humans["alpha"] == pytest.approx(0.42857, abs=1e-5)
+    assert humans["alpha_ci_low"] is not None and humans["alpha_ci_low"] <= humans["alpha"]
+    assert humans["alpha_ci_high"] is not None and humans["alpha_ci_high"] >= humans["alpha"]
+    assert humans["bootstrap"] == {"resamples": 1000, "seed": 0}
+    pairs = {(p["a"], p["b"]): (p["n"], p["agree"]) for p in humans["pairs"]}
+    assert pairs == {("A1", "A2"): (5, 4), ("A1", "A3"): (3, 2), ("A2", "A3"): (3, 2)}
+    # Référence par majorité : la clé à égalité (k4) est retirée.
+    assert report["labels"]["used"] == 4 and report["labels"]["ties"] == 1
+    markdown = _markdown()
+    assert "`A1` / `A2`" in markdown and "α de Krippendorff" in markdown
+    assert "égalités sans étiquette de référence : 1" in markdown
+    # Déterminisme : deux passes, mêmes octets.
+    first = paths.calibration_report_path(CAMPAIGN, ".json").read_bytes()
+    assert _run() == 0
+    assert paths.calibration_report_path(CAMPAIGN, ".json").read_bytes() == first
+
+
+def _label_stratum(keys, human_values):
+    return [label_line(k, v) for k, v in zip(keys, human_values, strict=False)]
+
+
+def test_stratified_weights_and_raw_measures_are_both_published(jury_env):
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    strata = _manifest("t")["strata"]
+    false_keys, true_keys = strata["false"]["keys"], strata["true"]["keys"]
+    # mimo suit le jury : faux dans la strate « false », vrai dans la strate « true ».
+    write_labels(
+        _label_stratum(false_keys, [False, False, False, True])
+        + _label_stratum(true_keys, [True, True, True, False])
+    )
+    assert _calibrate_cal() == 0
+    report = _cal_report()
+    block = report["stratified"]
+    assert block["status"] == "computed"
+    assert block["jury"] == ["opus", "mimo", "gemini-decision"]
+    assert block["manifests"] == ["sample-sample-test-t.json"]
+    assert block["population"] == 480
+    assert block["strata"]["false"] == {
+        "population": 14,
+        "weight": pytest.approx(14 / 480),
+        "labeled": 4,
+        "labeled_true": 1,
+        "labeled_false": 3,
+    }
+    assert block["strata"]["true"]["population"] == 466
+    assert block["strata"]["true"]["labeled"] == 4
+    assert block["bootstrap"] == {"resamples": 1000, "seed": 0}
+    mimo = next(c for c in block["configurations"] if c["id"] == "mimo")
+    assert mimo["status"] == "estimable" and mimo["n"] == {"false": 4, "true": 4}
+    assert mimo["accuracy"]["value"] == pytest.approx(0.75)
+    assert mimo["tpr"]["value"] == pytest.approx(0.990085, abs=1e-6)
+    assert mimo["tnr"]["value"] == pytest.approx(0.082677, abs=1e-6)
+    for name in ("accuracy", "tpr", "tnr"):
+        assert mimo[name]["ci_low"] <= mimo[name]["value"] <= mimo[name]["ci_high"]
+    # Mesures brutes à côté : TPR et TNR bruts de 3/4 chacun.
+    raw = next(c for c in report["configurations"] if c["id"] == "mimo")["classes"]
+    assert raw["tpr"] == pytest.approx(0.75) and raw["tnr"] == pytest.approx(0.75)
+    markdown = _cal_markdown()
+    assert "## Mesures pondérées par strate" in markdown
+    assert "la mesure brute flatte le TNR des juges du jury" in markdown
+    assert "99,0" in markdown and "8,3" in markdown
+
+
+def test_stratum_without_labels_is_not_estimable(jury_env):
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    false_keys = _manifest("t")["strata"]["false"]["keys"]
+    write_labels(_label_stratum(false_keys, [False, False, True, True]))
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    mimo = next(c for c in block["configurations"] if c["id"] == "mimo")
+    assert mimo["status"] == "not_estimable" and mimo["n"] == {"false": 4, "true": 0}
+    for name in ("accuracy", "tpr", "tnr"):
+        assert mimo[name] == {"value": None, "ci_low": None, "ci_high": None}
+    assert "non estimable" in _cal_markdown()
+    # Les mesures brutes restent publiées.
+    raw = next(c for c in _cal_report()["configurations"] if c["id"] == "mimo")["classes"]
+    assert raw["n"] == 4
+
+
+def test_manifests_with_other_juries_keep_the_first_by_name_and_warn(jury_env):
+    assert _stratified("--size", "6", "--name", "t") == 0
+    assert _sample("--strata", "opus,mimo", "--size", "4", "--name", "u", campaign=CAL) == 0
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    assert block["manifests"] == ["sample-sample-test-t.json", "sample-sample-test-u.json"]
+    assert block["jury"] == ["opus", "mimo", "gemini-decision"]
+    assert "jury du premier (sample-sample-test-t.json) retenu" in _log("calibrate", CAL)
+
+
+def test_stratified_jury_judge_absent_says_so_without_failing(jury_env):
+    assert _stratified("--size", "6", "--name", "t") == 0
+    shutil.rmtree(paths.judgment_dir(CAL, "gemini-decision"))
+    assert _calibrate_cal() == 0
+    assert _cal_report()["stratified"]["status"] == "jury_unavailable"
+    assert "indisponible" in _cal_markdown()

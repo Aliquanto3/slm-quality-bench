@@ -20,6 +20,7 @@ from slm_quality_bench.report.calibration_measures import (
     cascade_decisions,
     cascade_id,
     configuration_order,
+    criterion_type,
     draw_sample,
     is_counting,
     judge_cost,
@@ -422,3 +423,49 @@ def test_order_items_for_gives_each_annotator_a_stable_permutation_of_their_own(
     assert order_items_for(units, 6, "A2") != orders["A2"]
     # Valeur écrite en dur : première clé de A1 (graine 5), pour détecter un changement de sel.
     assert orders["A1"][0].key == "c|m:1b|think_off|writing/writing-fr/0009|0|c1"
+
+
+# -- Typologie des critères (story 11.4) ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("La réponse comporte-t-elle exactement trois paragraphes ?", "comptage"),
+        ("Le texte contient-il moins de 120 mots ?", "comptage"),
+        ("La réponse est-elle exempte de tout jargon ?", "interdit"),
+        ("Le courriel est-il sans menace ?", "interdit"),
+        ("Aucune formule de politesse n'apparaît-elle ?", "interdit"),
+        ("Le texte évite-t-il le mot « urgent » ?", "interdit"),
+        ("Le courriel ne mentionne-t-il pas de prix ?", "interdit"),
+        ("L'auteur n'utilise-t-il pas le tutoiement ?", "interdit"),
+        ("Ni le mot « rapidement » ni « urgent » n'est employé.", "interdit"),
+        ("La réponse commence-t-elle par une ligne « Objet : » ?", "forme"),
+        ("La réponse se termine-t-elle par une signature ?", "forme"),
+        ("Le résultat est-il présenté sous forme de liste à puces ?", "forme"),
+        ("Le titre commence-t-il par une MAJUSCULE ?", "forme"),
+        ("La réponse respecte-t-elle la structure demandée ?", "forme"),
+        ("Le ton reste-t-il courtois de bout en bout ?", "registre"),
+        ("L'auteur vouvoie-t-il son interlocuteur ?", "registre"),
+        ("Le registre est-il familier ?", "registre"),
+        ("Le message est-il poli et bienveillant ?", "registre"),
+        ("Le courriel mentionne-t-il le remplacement du pied ?", "contenu"),
+        ("Le texte reste-t-il en français ?", "contenu"),
+    ],
+)
+def test_criterion_type_first_matching_type_wins(text, expected):
+    assert criterion_type(text) == expected
+
+
+def test_criterion_type_ignores_case_accents_and_partial_words():
+    assert criterion_type("LE TON EST-IL POLI ?") == "registre"
+    assert criterion_type("Le TITRE est-il présent ?") == "forme"
+    assert criterion_type("EVITE-t-il les répétitions ?") == "interdit"
+    # Mots entiers : « sans » dans « sensation » ou « ton » dans « bouton » ne comptent pas.
+    assert criterion_type("La sensation de froid est-elle décrite ?") == "contenu"
+    assert criterion_type("Le bouton rouge est-il cité ?") == "contenu"
+    assert criterion_type("L'informatique est-elle citée ?") == "contenu"
+    # Le comptage l'emporte sur l'interdit, l'interdit sur la forme, la forme sur le registre.
+    assert criterion_type("Le texte compte-t-il trois phrases sans adjectif ?") == "comptage"
+    assert criterion_type("Le titre est-il sans majuscule ?") == "interdit"
+    assert criterion_type("Le titre garde-t-il un ton neutre ?") == "forme"

@@ -251,6 +251,220 @@ def _details(report: Mapping[str, Any]) -> list[str]:
     return lines + _table(headers, rows)
 
 
+TYPE_LABELS = {
+    "comptage": "comptage",
+    "interdit": "interdit (absence demandée)",
+    "forme": "forme",
+    "registre": "registre et ton",
+    "contenu": "contenu",
+}
+STRATUM_LABELS = {"false": "faux (le jury dit faux)", "true": "vrai (le jury dit vrai)"}
+
+
+def _measured(report: Mapping[str, Any]) -> list[tuple[str, Mapping[str, Any]]]:
+    """Configurations mesurées (juges présents, puis chaque marge des cascades) : identifiant et
+    bloc de mesures."""
+    entries: list[tuple[str, Mapping[str, Any]]] = []
+    for entry in report["configurations"]:
+        if entry["kind"] == "judge" and entry["status"] == "present":
+            entries.append((entry["id"], entry))
+    for key in ("cascade", "cascade_opus"):
+        entries += [(entry["id"], entry) for entry in report[key]["margins"]]
+    return entries
+
+
+def _rate_ci(rate: float | None, low: float | None, high: float | None) -> str:
+    if rate is None:
+        return DASH
+    return f"{fr_percent(rate)} {fr_interval(low, high)}"
+
+
+def _classes(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Classes et accord corrigé du hasard", ""]
+    if report["labels"]["used"] == 0:
+        return lines + [f"{NO_LABELS[0].upper()}{NO_LABELS[1:]} : classes non mesurées."]
+    lines += [
+        "Mesures brutes (non pondérées). Classe positive : étiquette humaine vraie. VP : juge vrai, humain vrai ; FN : juge faux, "
+        "humain vrai ; FP : juge vrai, humain faux ; VN : juge faux, humain faux. TPR = VP/(VP+FN) "
+        "et TNR = VN/(VN+FP) ne dépendent pas de la part de vrais dans l'échantillon, alors que "
+        "l'accord brut en dépend : avec une forte part de vrais, un juge qui répond toujours « vrai "
+        "» a déjà un accord élevé. π de Scott : accord corrigé du hasard (marge commune des deux "
+        "évaluateurs). Intervalles de Wilson à 95 %. Un petit effectif donne un intervalle large.",
+        "",
+    ]
+    headers = ["Configuration", "VP", "FN", "FP", "VN", "TPR [IC]", "TNR [IC]", "Accord [IC]", "π"]
+    rows = []
+    for entry_id, block in _measured(report):
+        c = block["classes"]
+        rows.append(
+            [
+                _label_name(entry_id),
+                fr_int(c["tp"]),
+                fr_int(c["fn"]),
+                fr_int(c["fp"]),
+                fr_int(c["tn"]),
+                _rate_ci(c["tpr"], c["tpr_ci_low"], c["tpr_ci_high"]),
+                _rate_ci(c["tnr"], c["tnr_ci_low"], c["tnr_ci_high"]),
+                _rate_ci(c["accuracy"], c["accuracy_ci_low"], c["accuracy_ci_high"]),
+                fr_decimal(c["scott_pi"]),
+            ]
+        )
+    return lines + _table(headers, rows)
+
+
+def _qwen_bias(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Biais Qwen avec intervalle de Newcombe", ""]
+    if report["labels"]["used"] == 0:
+        return lines + [f"{NO_LABELS[0].upper()}{NO_LABELS[1:]} : biais non mesuré."]
+    lines += [
+        "Différence d'accord Qwen − non-Qwen en points de pourcentage, intervalle hybride de "
+        "Newcombe (1998, méthode 10) bâti sur les bornes de Wilson. Un intervalle qui contient "
+        "zéro ne permet pas de conclure à un biais.",
+        "",
+    ]
+    rows = []
+    for entry_id, block in _measured(report):
+        bias = block["qwen_bias"]
+        ci = bias["diff_ci"]
+        rows.append(
+            [
+                _label_name(entry_id),
+                f"{fr_int(bias['qwen']['agree'])}/{fr_int(bias['qwen']['n'])}",
+                f"{fr_int(bias['non_qwen']['agree'])}/{fr_int(bias['non_qwen']['n'])}",
+                fr_points(bias["bias"]),
+                DASH if ci["low"] is None else fr_interval(ci["low"], ci["high"], points=True),
+            ]
+        )
+    headers = ["Configuration", "Accord Qwen", "Accord non-Qwen", "Biais", "IC de Newcombe"]
+    return lines + _table(headers, rows)
+
+
+def _by_type(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Par type de critère", ""]
+    if report["labels"]["used"] == 0:
+        return lines + [f"{NO_LABELS[0].upper()}{NO_LABELS[1:]} : types non mesurés."]
+    lines += [
+        "Type tiré du texte du critère par une heuristique (comptage, interdit, forme, registre, "
+        "contenu ; premier qui s'applique). Effectif n toujours affiché : un petit effectif donne "
+        "un intervalle large, à lire avec prudence.",
+        "",
+    ]
+    rows = []
+    for entry_id, block in _measured(report):
+        for name in TYPE_LABELS:
+            c = block["by_criterion_type"][name]
+            rows.append(
+                [
+                    _label_name(entry_id),
+                    TYPE_LABELS[name],
+                    fr_int(c["n"]),
+                    _rate_ci(c["accuracy"], c["accuracy_ci_low"], c["accuracy_ci_high"]),
+                    _rate_ci(c["tpr"], c["tpr_ci_low"], c["tpr_ci_high"]),
+                    _rate_ci(c["tnr"], c["tnr_ci_low"], c["tnr_ci_high"]),
+                ]
+            )
+    return lines + _table(["Configuration", "Type", "n", "Accord", "TPR", "TNR"], rows)
+
+
+def _estimate_cell(item: Mapping[str, Any]) -> str:
+    if item["value"] is None:
+        return "non estimable"
+    return f"{fr_percent(item['value'])} {fr_interval(item['ci_low'], item['ci_high'])}"
+
+
+def _stratified(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Mesures pondérées par strate", ""]
+    block = report["stratified"]
+    if block is None:
+        return lines + ["Aucun tirage stratifié : pas de pondération."]
+    if block["status"] == "jury_unavailable":
+        jury = ", ".join(f"`{j}`" for j in block["jury"])
+        return lines + [f"Jury ({jury}) indisponible : un juge est absent ou discordant."]
+    if block["status"] == "empty_population":
+        return lines + ["Aucune unité publique notée par tout le jury : pas de pondération."]
+    jury = ", ".join(f"`{j}`" for j in block["jury"])
+    lines += [
+        "Pourquoi pondérer : les faux ont été tirés là où le jury dit déjà faux, donc la mesure "
+        "brute flatte le TNR des juges du jury. La pondération redonne à chaque strate son poids "
+        "dans l'ensemble des unités publiques ; les mesures brutes (sections précédentes) restent "
+        "publiées à côté.",
+        "",
+        f"Jury : {jury}. Strates recalculées depuis les verdicts actuels : « faux » si plus de la "
+        "moitié du jury dit faux. Intervalles par bootstrap stratifié "
+        f"({fr_int(block['bootstrap']['resamples'])} tirages, graine {block['bootstrap']['seed']}).",
+        "",
+    ]
+    strata_rows = [
+        [
+            STRATUM_LABELS[name],
+            fr_int(item["population"]),
+            fr_decimal(item["weight"], 4),
+            fr_int(item["labeled"]),
+            f"{fr_int(item['labeled_true'])} / {fr_int(item['labeled_false'])}",
+        ]
+        for name, item in block["strata"].items()
+    ]
+    lines += _table(
+        ["Strate", "Unités (N_s)", "Poids (W_s)", "Étiquetées", "dont vraies / fausses"],
+        strata_rows,
+    )
+    lines.append("")
+    if block["unstratified_labeled"]:
+        lines += [
+            f"Unités étiquetées hors strate (privées ou jury sans verdict) : "
+            f"{fr_int(block['unstratified_labeled'])}, ignorées.",
+            "",
+        ]
+    lines.append(
+        "Mesures pondérées (« non estimable » : une strate de poids non nul sans unité notée)."
+    )
+    lines.append("")
+    rows = [
+        [
+            _label_name(entry["id"]),
+            f"{fr_int(entry['n']['false'])} / {fr_int(entry['n']['true'])}",
+            _estimate_cell(entry["accuracy"]),
+            _estimate_cell(entry["tpr"]),
+            _estimate_cell(entry["tnr"]),
+        ]
+        for entry in block["configurations"]
+    ]
+    return lines + _table(
+        ["Configuration", "n (faux / vrai)", "Accord pondéré", "TPR pondéré", "TNR pondéré"], rows
+    )
+
+
+def _humans(report: Mapping[str, Any]) -> list[str]:
+    lines = ["", "## Accord entre humains", ""]
+    block = report["humans"]
+    if block["status"] == "single_annotator":
+        return lines + ["Un seul annotateur : accord entre humains non mesurable."]
+    lines += [
+        f"- Clés multi-annotées : {fr_int(block['units'])} ; annotateurs : "
+        f"{fr_int(block['annotators'])} ({', '.join(f'`{a}`' for a in block['authors'])}) ; "
+        f"égalités sans étiquette de référence : {fr_int(block['ties'])}.",
+        f"- α de Krippendorff (nominal, vrai/faux ; « indécidable » = manquant) : "
+        f"{fr_decimal(block['alpha'])} "
+        + (
+            DASH
+            if block["alpha_ci_low"] is None
+            else f"[{fr_decimal(block['alpha_ci_low'])} ; {fr_decimal(block['alpha_ci_high'])}]"
+        )
+        + f" (bootstrap des clés, {fr_int(block['bootstrap']['resamples'])} tirages, graine "
+        f"{block['bootstrap']['seed']}).",
+        "",
+    ]
+    rows = [
+        [
+            f"`{pair['a']}` / `{pair['b']}`",
+            fr_int(pair["n"]),
+            _rate_ci(pair["rate"], pair["ci_low"], pair["ci_high"]),
+        ]
+        for pair in block["pairs"]
+    ]
+    return lines + _table(["Paire d'annotateurs", "n", "Accord brut"], rows)
+
+
 def _cascade(report: Mapping[str, Any], key: str = "cascade", fallback: str = "Haiku") -> list[str]:
     section = report[key]
     used = report["labels"]["used"]
@@ -307,7 +521,8 @@ def _stability(report: Mapping[str, Any]) -> list[str]:
         "",
         "Paire `<id>` / `<id>-replay` comparable si point d'accès, modèle, réglages, gabarit, "
         "poids, version du serveur et manifeste de génération sont égaux ; verdicts booléens "
-        "des deux côtés.",
+        "des deux côtés. Le taux de verdicts inversés est la part de clés dont le verdict change "
+        "au rejeu, avec le sens de l'inversion.",
         "",
     ]
     if not report["stability"]:
@@ -332,6 +547,11 @@ def _stability(report: Mapping[str, Any]) -> list[str]:
                     if computed
                     else DASH
                 ),
+                (
+                    _rate_ci(entry["flip_rate"], entry["flip_ci_low"], entry["flip_ci_high"])
+                    if computed
+                    else DASH
+                ),
                 fr_int(entry["judge_only"]) if computed else DASH,
                 fr_int(entry["replay_only"]) if computed else DASH,
             ]
@@ -344,6 +564,7 @@ def _stability(report: Mapping[str, Any]) -> list[str]:
         "Identiques",
         "IC 95 %",
         "Changements",
+        "Taux de verdicts inversés [IC]",
         "Juge seul",
         "Rejeu seul",
     ]
@@ -384,6 +605,11 @@ def render_calibration(report: Mapping[str, Any]) -> str:
         *_judges(report),
         *_configurations(report),
         *_details(report),
+        *_classes(report),
+        *_qwen_bias(report),
+        *_by_type(report),
+        *_stratified(report),
+        *_humans(report),
         *_cascade(report),
         *_cascade(report, "cascade_opus", "Opus"),
         *_stability(report),
