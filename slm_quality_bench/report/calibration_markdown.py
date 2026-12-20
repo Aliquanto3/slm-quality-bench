@@ -403,16 +403,19 @@ def _fence(text: str) -> str:
 TRACK_NAMES = {"think_off": "sans réflexion (think_off)", "think_on": "avec réflexion (think_on)"}
 
 
-def render_labels_todo(campaign: str, items: Sequence[Mapping[str, Any]]) -> str:
+def render_labels_todo(
+    campaign: str, items: Sequence[Mapping[str, Any]], *, todo_stem: str | None = None
+) -> str:
     """Consigne courte, puis chaque item : numéro (= rang de la ligne de
     ``labels-todo-<c>.jsonl``), question, piste, critère, consigne et réponse ; ni modèle ni
-    clé."""
+    clé. ``todo_stem`` : nom du fichier sans extension, si ce n'est pas ``labels-todo-<c>``."""
+    stem = todo_stem or f"labels-todo-{campaign}"
     lines = [
         f"# Critères à étiqueter : campagne `{campaign}`",
         "",
         "Pour chaque item, lire la consigne et la réponse, puis décider si la réponse, telle "
         "qu'elle est écrite, satisfait le critère. Reporter la décision dans la ligne de même "
-        "rang de `labels-todo-" + campaign + ".jsonl` (item 1 = ligne 1 de ce fichier-là) :",
+        f"rang de `{stem}.jsonl` (item 1 = ligne 1 de ce fichier-là) :",
         "",
         '- `"label"` : `true`, `false` ou `"undecidable"` (laisser `null` pour plus tard) ;',
         '- `"author"` : votre nom ; `"labeled_at"` : la date (`AAAA-MM-JJ`) ;',

@@ -655,3 +655,52 @@ def test_label_missing_field_refused():
     del record["note"]
     with pytest.raises(SchemaValidationError):
         validate(record)
+
+
+# -- Plan de tirage d'un échantillon stratifié : qb.calibration_sample/1 --------------------
+
+
+def _sample_manifest(**overrides):
+    stratum = {
+        "pool": 3,
+        "pool_by_group": {"qwen": 1, "non_qwen": 2},
+        "quota": 2,
+        "drawn": 1,
+        "drawn_by_group": {"qwen": 0, "non_qwen": 1},
+        "keys": ["a|b|c|d|e|f"],
+    }
+    record = {
+        "schema": "qb.calibration_sample/1",
+        "campaign": "c1",
+        "name": "t",
+        "seed": 0,
+        "size": 4,
+        "false_share": 0.5,
+        "generation_manifest": "a" * 64,
+        "jury": [{"id": "opus", "manifest_hash": "b" * 64}],
+        "reservoir": {"total": 6, "excluded_labeled": 0, "excluded_sampled": 0},
+        "strata": {"false": stratum, "true": dict(stratum)},
+    }
+    record.update(overrides)
+    return record
+
+
+def test_calibration_sample_schema_accepts_a_valid_plan():
+    assert validate(_sample_manifest()) == "qb.calibration_sample/1"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"extra": 1},
+        {"name": "Bad"},
+        {"size": 0},
+        {"false_share": 1.1},
+        {"jury": []},
+        {"generation_manifest": "xyz"},
+        {"reservoir": {"total": 6, "excluded_labeled": 0}},
+    ],
+)
+def test_calibration_sample_schema_refuses_invalid_plans(overrides):
+    with pytest.raises(SchemaValidationError):
+        validate(_sample_manifest(**overrides))

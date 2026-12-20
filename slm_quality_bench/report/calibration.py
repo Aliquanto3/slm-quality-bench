@@ -33,7 +33,10 @@ from __future__ import annotations
 import argparse
 import codecs
 import datetime
+import json
 import logging
+import math
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -42,6 +45,7 @@ from ..common import config, paths
 from ..common.canonical import canonical_bytes, pretty_bytes
 from ..common.logs import setup_logging
 from ..common.manifest import blocking_hash
+from ..common.schemas import SchemaValidationError, validate
 from .calibration_markdown import render_calibration, render_labels_todo
 from .calibration_measures import (
     DEFAULT_MARGINS,
@@ -54,6 +58,7 @@ from .calibration_measures import (
     build_report,
     draw_sample,
     is_counting,
+    order_items,
 )
 from .inputs import CampaignInputs, ReportError, _read_manifest, load_inputs
 from .pilot_commands import _lines, _validated, _write_atomic
@@ -62,10 +67,14 @@ logger = logging.getLogger(__name__)
 
 COMMAND = "calibrate"
 SAMPLE_COMMAND = "calibrate-sample"
+SAMPLE_SCHEMA = "qb.calibration_sample/1"
 JUDGMENT_PREFIX = "judgment-"
 DEFAULT_SAMPLE_SIZE = 100
 DEFAULT_SEED = 0
 _TODO_FIELDS = ("label", "author", "labeled_at", "note")
+DEFAULT_JURY = ("opus", "mimo", "gemini-decision")
+DEFAULT_FALSE_SHARE = 0.5
+SAMPLE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 
 
 # -- Consigne et réponse vues par le juge (reprises de judge/prompt.py, test d'égalité) -----
@@ -444,15 +453,7 @@ def _log_report(report: Mapping[str, Any], target: Path) -> None:
 # -- calibrate-sample -----------------------------------------------------------------------
 
 
-def calibrate_sample(
-    campaign: str, *, size: int = DEFAULT_SAMPLE_SIZE, seed: int = DEFAULT_SEED
-) -> Path:
-    """Tire l'échantillon à étiqueter et écrit ``labels-todo-<c>.{jsonl,md}`` ; rend le chemin
-    du ``.md``. ``config.ConfigError`` (code 2) ; ``ReportError`` (code 1) : rien n'est écrit."""
-    if size < 1:
-        raise config.ConfigError(f"--size : entier ≥ 1 attendu ({size})")
-    jsonl_path = paths.labels_todo_path(campaign, ".jsonl")
-    target = paths.labels_todo_path(campaign, ".md")
+def _check_unfilled(jsonl_path: Path) -> None:
     if jsonl_path.exists():
         _check_hand_edited(jsonl_path)
     # Toute saisie compte : label, mais aussi author, labeled_at ou note posés avant le label.
@@ -467,15 +468,11 @@ def calibrate_sample(
             f"{len(filled)} au total) : l'ajouter à labels.jsonl ou le déplacer avant un "
             "nouveau tirage"
         )
-    inputs = load_inputs(campaign, partial=True)
-    units, records = read_units(inputs)
-    unit_keys = frozenset(unit.key for unit in units)
-    judges = read_judges(campaign, inputs.generation_hash, unit_keys)
-    public = [unit for unit in units if not unit.private]
-    public_keys = {unit.key for unit in public}
-    # Seul un juge concordant hors rejeu qui a une ligne pour chaque unité publique restreint le
-    # réservoir, aux clés où il rend un verdict booléen ; un juge partiel (plafond de coût,
-    # arrêt) la ramènerait à quelques modèles : ignoré, avec sa couverture.
+
+
+def _complete_judges(judges: Mapping[str, JudgeData], public_keys: set[str]) -> list[JudgeData]:
+    """Juges concordants hors rejeu qui ont une ligne pour chaque unité publique ; les autres
+    (partiel : plafond de coût, arrêt) sont ignorés, avec leur couverture."""
     restricting = []
     for judge_id, data in sorted(judges.items()):
         if not data.present or judge_id.endswith(REPLAY_SUFFIX):
@@ -492,48 +489,16 @@ def calibrate_sample(
             )
             continue
         restricting.append(data)
-    if not restricting:
-        logger.warning(
-            "Aucun juge complet : réservoir non réduit aux unités notées (toutes les unités "
-            "publiques)"
-        )
-    reservoir = [
-        unit
-        for unit in public
-        if all((data.verdicts or {})[unit.key].verdict is not None for data in restricting)
-    ]
-    labels = read_labels(campaign, unit_keys)
-    already = [unit for unit in reservoir if unit.key in labels.campaign_keys]
-    if already:
-        reservoir = [unit for unit in reservoir if unit.key not in labels.campaign_keys]
-        logger.info("%d unités déjà présentes dans labels.jsonl : écartées", len(already))
-    logger.info(
-        "Réservoir : %d unités jugeables publiques sur %d%s",
-        len(reservoir),
-        len(units),
-        (
-            " (verdicts booléens de " + ", ".join(data.id for data in restricting) + ")"
-            if restricting
-            else ""
-        ),
-    )
-    if not reservoir:
-        raise ReportError(
-            f"aucune unité jugeable à échantillonner dans la campagne {campaign}"
-            + (" (toutes déjà présentes dans labels.jsonl)" if already else "")
-        )
-    sample = draw_sample(reservoir, size, seed)
-    for model in sorted(sample.quotas):
-        if sample.drawn[model] < sample.quotas[model]:
-            logger.warning(
-                "Modèle %s : quota de %d non atteint, %d critères tirés (tout le modèle)",
-                model,
-                sample.quotas[model],
-                sample.drawn[model],
-            )
+    return restricting
+
+
+def _sample_items(
+    inputs: CampaignInputs, records: Mapping[str, Any], drawn: Sequence[Unit], todo_stem: str | None
+) -> tuple[bytes, bytes]:
+    """Octets du ``.jsonl`` (lignes ``qb.label/1`` vides) et du ``.md`` (rang = numéro d'item)."""
     label_lines = []
     items = []
-    for number, unit in enumerate(sample.items, start=1):
+    for number, unit in enumerate(drawn, start=1):
         label_lines.append(
             {
                 "schema": "qb.label/1",
@@ -557,8 +522,193 @@ def calibrate_sample(
                 "answer": final_answer(records[unit.generation_key]["output"]),
             }
         )
-    markdown = render_labels_todo(campaign, items).encode("utf-8")
+    markdown = render_labels_todo(inputs.campaign, items, todo_stem=todo_stem).encode("utf-8")
     jsonl_bytes = b"".join(canonical_bytes(line) + b"\n" for line in label_lines)
+    return jsonl_bytes, markdown
+
+
+def _parse_jury(strata: str | Sequence[str]) -> list[str]:
+    ids = (
+        [part.strip() for part in strata.split(",")]
+        if isinstance(strata, str)
+        else [str(part).strip() for part in strata]
+    )
+    if not ids or any(not judge_id for judge_id in ids):
+        raise config.ConfigError("--strata : liste de juges séparés par des virgules attendue")
+    for judge_id in ids:
+        try:
+            paths.check_id(judge_id, "juge")
+        except ValueError as exc:
+            raise config.ConfigError(f"--strata : {exc}") from None
+    duplicates = sorted({judge_id for judge_id in ids if ids.count(judge_id) > 1})
+    if duplicates:
+        raise config.ConfigError(f"--strata : juge en double ({', '.join(duplicates)})")
+    return ids
+
+
+def _check_jury(
+    jury: Sequence[str], judges: Mapping[str, JudgeData], public_keys: set[str]
+) -> None:
+    for judge_id in jury:
+        if judge_id.endswith(REPLAY_SUFFIX):
+            raise config.ConfigError(f"--strata : le juge {judge_id} est un rejeu, exclu du jury")
+        data = judges.get(judge_id)
+        if data is None or data.status == "absent":
+            raise config.ConfigError(f"--strata : le juge {judge_id} est absent de la campagne")
+        if not data.present:
+            raise config.ConfigError(
+                f"--strata : le juge {judge_id} est discordant (jugement d'un autre manifeste "
+                "de génération)"
+            )
+        covered = sum(1 for key in public_keys if key in (data.verdicts or {}))
+        if covered < len(public_keys):
+            raise config.ConfigError(
+                f"--strata : le juge {judge_id} est partiel ({covered} unités publiques "
+                f"sur {len(public_keys)})"
+            )
+
+
+def _sampled_keys(campaign: str) -> set[str]:
+    """Clés déjà tirées par les manifestes d'échantillon de la même campagne (le motif
+    ``sample-<c>-*.json`` peut attraper une autre campagne : le champ ``campaign`` tranche)."""
+    keys: set[str] = set()
+    directory = paths.calibration_dir()
+    if not directory.is_dir():
+        return keys
+    for path in sorted(directory.glob(f"sample-{paths.check_id(campaign, 'campagne')}-*.json")):
+        try:
+            document = json.loads(path.read_bytes().decode("utf-8"))
+            validate(document)
+        except (OSError, ValueError, SchemaValidationError) as exc:
+            raise ReportError(f"{path.name} : manifeste d'échantillon illisible ({exc})") from None
+        if document.get("schema") != SAMPLE_SCHEMA or document["campaign"] != campaign:
+            continue
+        for stratum in document["strata"].values():
+            keys.update(stratum["keys"])
+    return keys
+
+
+def _group_counts(units: Sequence[Unit]) -> dict[str, int]:
+    return {
+        "qwen": sum(1 for unit in units if unit.qwen),
+        "non_qwen": sum(1 for unit in units if not unit.qwen),
+    }
+
+
+def calibrate_sample(
+    campaign: str,
+    *,
+    size: int = DEFAULT_SAMPLE_SIZE,
+    seed: int = DEFAULT_SEED,
+    strata: str | Sequence[str] | None = None,
+    false_share: float | None = None,
+    name: str | None = None,
+) -> Path:
+    """Tire l'échantillon à étiqueter et écrit ``labels-todo-<c>.{jsonl,md}`` ; rend le chemin
+    du ``.md``. Avec ``strata`` (jury de juges) : tirage stratifié par consensus, fichiers
+    ``labels-todo-<c>-<name>.{jsonl,md}`` et manifeste ``sample-<c>-<name>.json``.
+    ``config.ConfigError`` (code 2) ; ``ReportError`` (code 1) : rien n'est écrit."""
+    if size < 1:
+        raise config.ConfigError(f"--size : entier ≥ 1 attendu ({size})")
+    jury: list[str] | None = None
+    if strata is None:
+        if name is not None or false_share is not None:
+            raise config.ConfigError("--name et --false-share n'ont de sens qu'avec --strata")
+    else:
+        jury = _parse_jury(strata)
+        if name is None:
+            raise config.ConfigError("--name est obligatoire avec --strata")
+        if not SAMPLE_NAME_RE.fullmatch(name):
+            raise config.ConfigError(
+                f"--name : motif ^[a-z0-9][a-z0-9-]{{0,31}}$ attendu ({name!r})"
+            )
+        if false_share is None:
+            false_share = DEFAULT_FALSE_SHARE
+        if not 0 <= false_share <= 1:
+            raise config.ConfigError(f"--false-share : valeur dans [0, 1] attendue ({false_share})")
+    jsonl_path = paths.labels_todo_path(campaign, ".jsonl", name)
+    target = paths.labels_todo_path(campaign, ".md", name)
+    manifest_path = paths.sample_manifest_path(campaign, name) if name is not None else None
+    if manifest_path is not None and manifest_path.exists():
+        raise ReportError(f"{manifest_path.name} existe déjà : choisir un autre --name")
+    _check_unfilled(jsonl_path)
+    inputs = load_inputs(campaign, partial=True)
+    units, records = read_units(inputs)
+    unit_keys = frozenset(unit.key for unit in units)
+    judges = read_judges(campaign, inputs.generation_hash, unit_keys)
+    public = [unit for unit in units if not unit.private]
+    public_keys = {unit.key for unit in public}
+    if jury is not None:
+        _check_jury(jury, judges, public_keys)
+    # Seul un juge concordant hors rejeu qui a une ligne pour chaque unité publique restreint le
+    # réservoir, aux clés où il rend un verdict booléen ; un juge partiel (plafond de coût,
+    # arrêt) la ramènerait à quelques modèles : ignoré, avec sa couverture.
+    restricting = _complete_judges(judges, public_keys)
+    if not restricting:
+        logger.warning(
+            "Aucun juge complet : réservoir non réduit aux unités notées (toutes les unités "
+            "publiques)"
+        )
+    reservoir = [
+        unit
+        for unit in public
+        if all((data.verdicts or {})[unit.key].verdict is not None for data in restricting)
+    ]
+    total = len(reservoir)
+    labels = read_labels(campaign, unit_keys)
+    already = [unit for unit in reservoir if unit.key in labels.campaign_keys]
+    if already:
+        reservoir = [unit for unit in reservoir if unit.key not in labels.campaign_keys]
+        logger.info("%d unités déjà présentes dans labels.jsonl : écartées", len(already))
+    sampled = 0
+    if jury is not None:
+        previous = _sampled_keys(campaign)
+        before = len(reservoir)
+        reservoir = [unit for unit in reservoir if unit.key not in previous]
+        sampled = before - len(reservoir)
+        logger.info(
+            "%d unités déjà tirées par un manifeste d'échantillon de la campagne : écartées",
+            sampled,
+        )
+    logger.info(
+        "Réservoir : %d unités jugeables publiques sur %d%s",
+        len(reservoir),
+        len(units),
+        (
+            " (verdicts booléens de " + ", ".join(data.id for data in restricting) + ")"
+            if restricting
+            else ""
+        ),
+    )
+    if not reservoir:
+        raise ReportError(
+            f"aucune unité jugeable à échantillonner dans la campagne {campaign}"
+            + (" (toutes déjà présentes dans labels.jsonl)" if already else "")
+        )
+    if jury is not None:
+        assert name is not None and false_share is not None and manifest_path is not None
+        return _sample_stratified(
+            inputs,
+            records,
+            judges,
+            reservoir,
+            jury=jury,
+            size=size,
+            seed=seed,
+            false_share=false_share,
+            name=name,
+            counts={"total": total, "excluded_labeled": len(already), "excluded_sampled": sampled},
+        )
+    sample = draw_sample(reservoir, size, seed)
+    for model in sorted(sample.quotas):
+        if sample.drawn[model] < sample.quotas[model]:
+            logger.warning(
+                "Modèle %s : quota de %d non atteint, %d critères tirés (tout le modèle)",
+                model,
+                sample.quotas[model],
+                sample.drawn[model],
+            )
+    jsonl_bytes, markdown = _sample_items(inputs, records, sample.items, None)
     # Un seul _write_atomic : le .jsonl et le .md (rang = numéro d'item) restent accordés.
     _write_atomic({jsonl_path: jsonl_bytes, target: markdown})
     logger.info(
@@ -575,6 +725,101 @@ def calibrate_sample(
         ),
     )
     logger.info("Échantillon écrit dans %s et %s", jsonl_path, target)
+    return target
+
+
+def _sample_stratified(
+    inputs: CampaignInputs,
+    records: Mapping[str, Any],
+    judges: Mapping[str, JudgeData],
+    reservoir: Sequence[Unit],
+    *,
+    jury: Sequence[str],
+    size: int,
+    seed: int,
+    false_share: float,
+    name: str,
+    counts: Mapping[str, int],
+) -> Path:
+    """Strate « false » : plus de la moitié du jury dit faux ; sinon « true » (égalité d'un jury
+    pair comprise). Quotas ``floor(size × F + 0.5)`` et reste ; ``draw_sample`` par strate."""
+    campaign = inputs.campaign
+    pools: dict[str, list[Unit]] = {"false": [], "true": []}
+    for unit in reservoir:
+        false_votes = sum(
+            1 for judge_id in jury if not (judges[judge_id].verdicts or {})[unit.key].verdict
+        )
+        pools["false" if false_votes * 2 > len(jury) else "true"].append(unit)
+    n_false = math.floor(size * false_share + 0.5)
+    quotas = {"false": n_false, "true": size - n_false}
+    drawn_units: list[Unit] = []
+    strata: dict[str, Any] = {}
+    for stratum in ("false", "true"):
+        pool, quota = pools[stratum], quotas[stratum]
+        chosen = draw_sample(pool, quota, seed).items if pool and quota else []
+        drawn_units.extend(chosen)
+        strata[stratum] = {
+            "pool": len(pool),
+            "pool_by_group": _group_counts(pool),
+            "quota": quota,
+            "drawn": len(chosen),
+            "drawn_by_group": _group_counts(chosen),
+            "keys": sorted(unit.key for unit in chosen),
+        }
+        logger.info(
+            "Strate %s : %d unités dans le réservoir (Qwen %d, non-Qwen %d) ; quota %d, "
+            "tirées %d (Qwen %d, non-Qwen %d)",
+            stratum,
+            len(pool),
+            strata[stratum]["pool_by_group"]["qwen"],
+            strata[stratum]["pool_by_group"]["non_qwen"],
+            quota,
+            len(chosen),
+            strata[stratum]["drawn_by_group"]["qwen"],
+            strata[stratum]["drawn_by_group"]["non_qwen"],
+        )
+        if len(chosen) < quota:
+            logger.warning(
+                "Strate %s : quota de %d non atteint, %d critères tirés (pas de report sur "
+                "l'autre strate)",
+                stratum,
+                quota,
+                len(chosen),
+            )
+    drawn_units = order_items(drawn_units, seed)
+    jsonl_path = paths.labels_todo_path(campaign, ".jsonl", name)
+    target = paths.labels_todo_path(campaign, ".md", name)
+    manifest_path = paths.sample_manifest_path(campaign, name)
+    jsonl_bytes, markdown = _sample_items(inputs, records, drawn_units, jsonl_path.stem)
+    document = {
+        "schema": SAMPLE_SCHEMA,
+        "campaign": campaign,
+        "name": name,
+        "seed": seed,
+        "size": size,
+        "false_share": false_share,
+        "generation_manifest": inputs.generation_hash,
+        "jury": [
+            {"id": judge_id, "manifest_hash": judges[judge_id].manifest_hash} for judge_id in jury
+        ],
+        "reservoir": dict(counts),
+        "strata": strata,
+    }
+    validate(document)
+    _write_atomic(
+        {jsonl_path: jsonl_bytes, target: markdown, manifest_path: canonical_bytes(document)}
+    )
+    logger.info(
+        "Échantillon stratifié de %d critères (taille demandée %d, graine %d, jury %s) écrit "
+        "dans %s, %s et %s",
+        len(drawn_units),
+        size,
+        seed,
+        ", ".join(jury),
+        jsonl_path,
+        target,
+        manifest_path,
+    )
     return target
 
 
@@ -629,6 +874,29 @@ def _configure_sample(parser: argparse.ArgumentParser) -> None:
         metavar="S",
         help=f"graine du tirage (défaut : {DEFAULT_SEED})",
     )
+    parser.add_argument(
+        "--strata",
+        nargs="?",
+        const=",".join(DEFAULT_JURY),
+        default=None,
+        metavar="JURY",
+        help="tirage stratifié par consensus d'un jury de juges (identifiants séparés par des "
+        f"virgules ; sans valeur : {','.join(DEFAULT_JURY)}) ; exige --name",
+    )
+    parser.add_argument(
+        "--false-share",
+        type=float,
+        default=None,
+        metavar="F",
+        help=f"part de la strate « false » dans [0, 1] (défaut : {DEFAULT_FALSE_SHARE} ; avec "
+        "--strata seulement)",
+    )
+    parser.add_argument(
+        "--name",
+        default=None,
+        metavar="NOM",
+        help="nom de l'échantillon stratifié (^[a-z0-9][a-z0-9-]{0,31}$ ; avec --strata seulement)",
+    )
 
 
 def _execute(command: str, campaign: str, action: Any, refused: str) -> int:
@@ -669,7 +937,14 @@ def _run_sample(args: argparse.Namespace) -> int:
     return _execute(
         SAMPLE_COMMAND,
         args.campaign,
-        lambda: calibrate_sample(args.campaign, size=args.size, seed=args.seed),
+        lambda: calibrate_sample(
+            args.campaign,
+            size=args.size,
+            seed=args.seed,
+            strata=args.strata,
+            false_share=args.false_share,
+            name=args.name,
+        ),
         "Échantillon refusé",
     )
 
@@ -686,6 +961,7 @@ CALIBRATE = (
 CALIBRATE_SAMPLE = (
     SAMPLE_COMMAND,
     "Échantillon de critères à étiqueter : écrit calibration/labels-todo-<c>.{jsonl,md} "
+    "(avec --strata --name : labels-todo-<c>-<nom>.{jsonl,md} et sample-<c>-<nom>.json) "
     "(lecture seule, sans réseau ni verrou)",
     _configure_sample,
     _run_sample,

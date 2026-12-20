@@ -993,6 +993,40 @@ LABEL_V1: dict[str, Any] = {
     "else": {"properties": {"author": _NON_EMPTY, "labeled_at": _DAY_OR_TIMESTAMP}},
 }
 
+_SAMPLE_GROUPS = _closed({"qwen": _COUNT, "non_qwen": _COUNT})
+_SAMPLE_STRATUM = _closed(
+    {
+        "pool": _COUNT,
+        "pool_by_group": _SAMPLE_GROUPS,
+        "quota": _COUNT,
+        "drawn": _COUNT,
+        "drawn_by_group": _SAMPLE_GROUPS,
+        "keys": {"type": "array", "items": _JUDGMENT_KEY, "uniqueItems": True},
+    }
+)
+
+# Plan de tirage d'un échantillon de calibration stratifié (calibration/sample-<c>-<nom>.json).
+CALIBRATION_SAMPLE_V1: dict[str, Any] = _closed(
+    {
+        "schema": {"const": "qb.calibration_sample/1"},
+        "campaign": _NON_EMPTY,
+        "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+        "seed": {"type": "integer"},
+        "size": {"type": "integer", "minimum": 1},
+        "false_share": {"type": "number", "minimum": 0, "maximum": 1},
+        "generation_manifest": _HASH,
+        "jury": {
+            "type": "array",
+            "minItems": 1,
+            "items": _closed({"id": _NON_EMPTY, "manifest_hash": _HASH}),
+        },
+        "reservoir": _closed(
+            {"total": _COUNT, "excluded_labeled": _COUNT, "excluded_sampled": _COUNT}
+        ),
+        "strata": _closed({"false": _SAMPLE_STRATUM, "true": _SAMPLE_STRATUM}),
+    }
+)
+
 SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.generation/1": GENERATION_V1,
     "qb.warmup/1": WARMUP_V1,
@@ -1010,6 +1044,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.aa_reference/1": AA_REFERENCE_V1,
     "qb.aa_reference/2": AA_REFERENCE_V2,
     "qb.label/1": LABEL_V1,
+    "qb.calibration_sample/1": CALIBRATION_SAMPLE_V1,
 }
 
 

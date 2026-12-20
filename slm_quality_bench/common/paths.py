@@ -120,10 +120,22 @@ def labels_path() -> Path:
     return calibration_dir() / "labels.jsonl"
 
 
-def labels_todo_path(campaign: str, suffix: str) -> Path:
-    """Échantillon à étiqueter d'une campagne : ``calibration/labels-todo-<c><suffix>``
-    (``.jsonl`` ou ``.md``, réécrits par ``calibrate-sample``)."""
-    return calibration_dir() / f"labels-todo-{check_id(campaign, 'campagne')}{suffix}"
+def labels_todo_path(campaign: str, suffix: str, name: str | None = None) -> Path:
+    """Échantillon à étiqueter d'une campagne : ``calibration/labels-todo-<c><suffix>`` (``.jsonl``
+    ou ``.md``, réécrits par ``calibrate-sample``) ; tirage stratifié nommé :
+    ``labels-todo-<c>-<name><suffix>``. Seul endroit où ces noms se construisent."""
+    stem = f"labels-todo-{check_id(campaign, 'campagne')}"
+    if name is not None:
+        stem += f"-{check_id(name, 'nom d’échantillon')}"
+    return calibration_dir() / f"{stem}{suffix}"
+
+
+def sample_manifest_path(campaign: str, name: str) -> Path:
+    """Manifeste d'un échantillon stratifié : ``calibration/sample-<c>-<name>.json``."""
+    return (
+        calibration_dir()
+        / f"sample-{check_id(campaign, 'campagne')}-{check_id(name, 'nom d’échantillon')}.json"
+    )
 
 
 def calibration_report_path(campaign: str, suffix: str) -> Path:
