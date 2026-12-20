@@ -394,7 +394,7 @@ def manifest_judge(judge: config.JudgeConfig, server_version: str | None = None)
         "endpoint": LLAMACPP_ENDPOINT if judge.server == "llamacpp" else judge.endpoint,
         "model": judge.model,
         "settings": dict(judge.settings),
-        "prompt_template_hash": prompt_template_hash(judge.kind, judge.api),
+        "prompt_template_hash": prompt_template_hash(judge.kind, judge.api, judge.rationale),
         "weights_sha256": judge.weights_sha256,
         "server_version": server_version or judge.server_version,
     }
@@ -509,6 +509,16 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                         else None
                     )
                     try:
+                        schema_version = 2 if judge.rationale else 1
+                        wanted = f"qb.judgment/{schema_version}"
+                        if any(
+                            existing_line.get("schema") != wanted
+                            for existing_line in read_jsonl(lines.path)
+                        ):
+                            raise JudgeInputError(
+                                f"judgment-{judge_id}/judgment.jsonl : lignes d'une autre version "
+                                f"que {wanted} ; reprise refusée (dossier d'un autre mode du juge)"
+                            )
                         session = Session(
                             judge_id=judge_id,
                             manifest_hash=manifest_hash,
@@ -517,6 +527,7 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                             budget=budget,
                             sleep=SLEEP,
                             batches=batches,
+                            schema_version=schema_version,
                         )
                         pending = [unit for unit in inputs.units if unit.key not in lines]
                         logger.info(

@@ -953,6 +953,7 @@ _JUDGE_KIND_DEFAULTS: dict[str, dict[str, Any]] = {
         "batch_size": 1000,
         "poll_s": 60,
         "chars_per_token": 2.5,
+        "rationale": False,  # story H : sortie {verdict, rationale}, lignes qb.judgment/2
     },
     "openai_chat": {"thinking": None, "chars_per_token": 3.0},
 }
@@ -1006,6 +1007,11 @@ class JudgeConfig:
     def api(self) -> str:
         """Dialecte d'un juge ``systemone`` : ``typesafe`` (défaut) ou ``gemini``."""
         return str(self.options.get("api", "typesafe"))
+
+    @property
+    def rationale(self) -> bool:
+        """Juge à justification (``anthropic_batch`` avec ``rationale: true``) : lignes ``/2``."""
+        return bool(self.settings.get("rationale", False))
 
     @property
     def cloud(self) -> bool:
@@ -1226,6 +1232,11 @@ def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
                 raise ConfigError(f"{where}.batch_size : 100 000 requêtes au plus par lot")
             resolved["poll_s"] = _positive_number(resolved["poll_s"], f"{where}.poll_s")
             settings["effort"] = resolved["effort"]
+            if not isinstance(resolved["rationale"], bool):
+                raise ConfigError(f"{where}.rationale : booléen attendu")
+            if resolved["rationale"]:
+                # Clé émise seulement si vraie (AD-19) : config_hash des juges existants inchangé.
+                settings["rationale"] = True
     settings["max_attempts"] = resolved["max_attempts"]
 
     blocking = {

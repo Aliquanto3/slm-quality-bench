@@ -24,7 +24,7 @@ from slm_quality_bench.common.schemas import validate
 from slm_quality_bench.report import calibration
 from slm_quality_bench.stats.wilson import wilson_interval
 
-from .factories import HASH_A, HASH_B, JUDGE, manifest
+from .factories import HASH_A, HASH_B, JUDGE, judgment_v2, manifest
 from .report_factories import SECRET_OUTPUT, SECRET_QUESTION, make_campaign
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -431,6 +431,18 @@ def test_inputs_are_never_modified_and_nothing_is_written_elsewhere(env):
         f"campaigns/{CAMPAIGN}/log-calibrate.log",
     ]
     assert not paths.machine_lock_path().exists()
+
+
+def test_judgment_v2_folder_is_read_like_v1(env):
+    """Un dossier de juge à justification (qb.judgment/2) donne la même calibration."""
+    assert _run("--cascade-margins", MARGINS) == 0
+    expected = _report()
+    path = paths.judgment_path(CAMPAIGN, "haiku")
+    lines = read_jsonl(path)
+    assert lines and all(line["schema"] == "qb.judgment/1" for line in lines)
+    rewrite_jsonl(path, [judgment_v2(line) for line in lines])
+    assert _run("--cascade-margins", MARGINS) == 0
+    assert _report() == expected
 
 
 def test_two_cli_passes_are_byte_identical(env):

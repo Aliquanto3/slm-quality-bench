@@ -41,6 +41,29 @@ LLM_USER = Template(
     'La réponse satisfait-elle ce critère ? Réponds par {"verdict": true} ou '
     '{"verdict": false}.'
 )
+RATIONALE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"verdict": {"type": "boolean"}, "rationale": {"type": "string"}},
+    "required": ["verdict", "rationale"],
+    "additionalProperties": False,
+}
+
+# Juge à justification (story H) : même consigne que LLM_SYSTEM, seul le format change.
+LLM_RATIONALE_SYSTEM = (
+    "Tu es un évaluateur rigoureux de textes rédigés en français. On te donne une consigne de "
+    "rédaction, la réponse d'un modèle à cette consigne et un critère formulé en question "
+    "fermée. Décide si la réponse, telle qu'elle est écrite, satisfait ce seul critère. "
+    'Réponds uniquement par un objet JSON : {"verdict": true, "rationale": "…"} si le critère '
+    'est satisfait, {"verdict": false, "rationale": "…"} sinon, sans autre texte. '
+    "La clé « rationale » est une justification en français, de deux à quatre phrases, qui cite "
+    "ce qui, dans la réponse, satisfait ou non le critère."
+)
+LLM_RATIONALE_USER = Template(
+    "## Consigne\n\n$instruction\n\n"
+    "## Réponse à évaluer\n\n$answer\n\n"
+    "## Critère\n\n$criterion\n\n"
+    'La réponse satisfait-elle ce critère ? Réponds par {"verdict": …, "rationale": "…"}.'
+)
 SYSTEMONE_SYSTEM = (
     "Tu évalues la réponse d'un modèle à une consigne de rédaction en français. Chaque "
     "question porte sur la réponse telle qu'elle est écrite."
@@ -74,6 +97,12 @@ def llm_user(instruction: str, answer: str, criterion: str) -> str:
     return LLM_USER.substitute(instruction=instruction, answer=answer, criterion=criterion)
 
 
+def llm_rationale_user(instruction: str, answer: str, criterion: str) -> str:
+    return LLM_RATIONALE_USER.substitute(
+        instruction=instruction, answer=answer, criterion=criterion
+    )
+
+
 def systemone_user(instruction: str, answer: str) -> str:
     return SYSTEMONE_USER.substitute(instruction=instruction, answer=answer)
 
@@ -83,9 +112,10 @@ def systemone_state(instruction: str, answer: str) -> str:
     return f"{SYSTEMONE_SYSTEM}\n\n{systemone_user(instruction, answer)}"
 
 
-def prompt_template_hash(kind: str, api: str = "typesafe") -> str:
+def prompt_template_hash(kind: str, api: str = "typesafe", rationale: bool = False) -> str:
     """Empreinte des gabarits qu'emploie un juge de ce ``kind`` (consignée dans le manifeste) ;
-    ``api: gemini`` (juge ``systemone``) a la sienne : ``input`` et clés de critères différents."""
+    ``api: gemini`` (juge ``systemone``) a la sienne : ``input`` et clés de critères différents ;
+    ``rationale`` (juge à justification) aussi ; faux, l'empreinte est inchangée."""
     if kind == "systemone":
         templates: dict[str, Any] = {
             "state": "system, blank line, user",
@@ -98,6 +128,13 @@ def prompt_template_hash(kind: str, api: str = "typesafe") -> str:
         if api == "gemini":
             templates["state"] = "input: system, blank line, user"
             templates["criteria"] = GEMINI_CRITERIA
+    elif rationale:
+        templates = {
+            "system": LLM_RATIONALE_SYSTEM,
+            "user": LLM_RATIONALE_USER.template,
+            "verdict_schema": RATIONALE_SCHEMA,
+            "instruction": "role : content, joined by blank lines",
+        }
     else:
         templates = {
             "system": LLM_SYSTEM,

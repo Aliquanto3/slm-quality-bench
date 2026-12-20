@@ -67,8 +67,15 @@ class UnitError(Exception):
 
     ``tokens`` et ``cost_usd`` : consommation facturée de l'essai malgré l'échec."""
 
-    def __init__(self, reason: str, tokens: tuple[int, int] = (0, 0), cost_usd: float = 0.0):
+    def __init__(
+        self,
+        reason: str,
+        tokens: tuple[int, int] = (0, 0),
+        cost_usd: float = 0.0,
+        model_version: str | None = None,
+    ):
         self.reason = reason
+        self.model_version = model_version
         self.tokens = tokens
         self.cost_usd = cost_usd
         super().__init__(reason)
@@ -85,6 +92,10 @@ class Verdict:
     cost_usd: float
     attempts: int
     error: str | None = None
+    # Juge à justification (qb.judgment/2) : nuls pour les autres juges.
+    rationale: str | None = None
+    prompt: dict[str, str] | None = None
+    model_version: str | None = None
 
 
 @dataclass
@@ -101,11 +112,12 @@ class Session:
     batches: JsonlAppender | None = None
     written: int = 0
     errors: int = 0
+    schema_version: int = 1  # 2 pour un juge à justification (``rationale: true``)
 
     def write(self, unit: Unit, verdict: Verdict) -> None:
-        """Écrit la ligne ``qb.judgment/1`` d'une unité, validée avant écriture."""
-        record = {
-            "schema": "qb.judgment/1",
+        """Écrit la ligne ``qb.judgment/<version>`` d'une unité, validée avant écriture."""
+        record: dict[str, Any] = {
+            "schema": f"qb.judgment/{self.schema_version}",
             "key": unit.key,
             "generation_key": unit.generation_key,
             "manifest": self.manifest_hash,
@@ -119,6 +131,12 @@ class Session:
             "error": verdict.error,
             "created_at": utc_now(),
         }
+        if self.schema_version == 2:
+            # Défense en profondeur (AD-15) : ni prompt ni justification (qui cite la réponse)
+            # pour une question privée.
+            record["rationale"] = None if unit.private else verdict.rationale
+            record["prompt"] = None if unit.private else verdict.prompt
+            record["model_version"] = verdict.model_version
         validate(record)
         self.writer.append(record)
         self.written += 1
@@ -209,6 +227,9 @@ class Judge:
                         cost_usd=v.cost_usd + cost / len(verdicts),
                         attempts=attempt,
                         error=None,
+                        rationale=v.rationale,
+                        prompt=v.prompt,
+                        model_version=v.model_version,
                     )
                     for i, v in enumerate(verdicts)
                 ]
@@ -277,3 +298,19 @@ def parse_verdict(text: str) -> bool:
     if not isinstance(payload, dict) or not isinstance(payload.get("verdict"), bool):
         raise UnitError("verdict illisible (booléen « verdict » absent)")
     return payload["verdict"]
+
+
+def parse_verdict_rationale(text: str) -> tuple[bool, str]:
+    """Sortie d'un juge à justification : ``{"verdict": booléen, "rationale": chaîne}`` ;
+    ``UnitError`` si le verdict est illisible ou si la justification manque ou est vide, sans
+    citer le texte."""
+    verdict = parse_verdict(text)
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`").strip()
+        if cleaned.lower().startswith("json"):
+            cleaned = cleaned[4:].strip()
+    rationale = json.loads(cleaned).get("rationale")
+    if not isinstance(rationale, str) or not rationale.strip():
+        raise UnitError("justification illisible (chaîne « rationale » absente ou vide)")
+    return verdict, rationale

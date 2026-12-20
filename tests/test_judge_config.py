@@ -52,6 +52,7 @@ def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
             "haiku-replay",
             "opus",
             "opus-replay",
+            "opus-rationale",
             "mimo",
             "decider",
             "gemini-decision",
