@@ -94,3 +94,20 @@ seul pilote par l'API Anthropic ; `opus` reste le juge des campagnes. Seuils inc
 - Étant donné un dossier `judgment-opus-rationale/` en `/2`, quand on lance `calibrate` ou
   `grade`, alors il est lu comme un dossier `/1`.
 - `ruff`, `black`, `isort` et les tests ciblés passent ; la suite complète passe en CI.
+
+## Revue
+
+### Passe 1 (2026-12-20, SHA revu cd2203f, CI absente : branche non poussée, suite complète par la CI après push)
+
+Base `origin/main` 9877fd5, à jour (aucun rebase). Vérifié sur le code : lecture de la réponse (blocs `thinking` ignorés, texte seul parsé, `message.model` lu aussi sur un échec propre à l'unité), ordre `verdict` puis `rationale` dans le schéma envoyé (dict transmis tel quel au SDK, sans tri de clés), reprise d'un lot en attente (`_collect` relit le lot et écrit les trois champs), plafond (dépense du lancement + estimation du lot ≤ `--max-cost-usd`), lecteurs `grade`, `calibrate`, `relabel` (`pilot_commands._validated` et `_rewritten_lines` acceptent déjà un tuple).
+
+- Nit · low · second avis 1 · rejeté : `JUDGMENT_V2` admet un succès à `rationale` nul. Conforme à la spec (« nul si `error` non nul », pas l'inverse), et nécessaire depuis le correctif du constat 3 : une unité privée réussie porte `rationale` nul. Le juge n'écrit jamais de succès sans justification (`parse_verdict_rationale`).
+- Nit · low · second avis 2 · rejeté : la ligne d'échec écrite depuis l'historique (`haiku.py`, boucle de `run`) n'a pas `model_version` : `batches.jsonl` ne garde pas le message, et ce chemin ne sert qu'après un arrêt entre `collected` et l'écriture des lignes. Nul est permis par le schéma.
+- Nit · low · second avis 3 · corrigé : `Session.write` force aussi `rationale` à `null` pour une unité privée (la justification cite la réponse) ; test paramétré public / privé ; `SOURCES.md` réaligné.
+- Nit · low · second avis 4 · corrigé en partie : l'empreinte du manifeste est comparée à `RATIONALE_PROMPT_HASH` écrit en dur, plus à `prompt_template_hash(...)`. Le remplacement de `commands.make_anthropic_client` et de `SLEEP` suit `tests/test_judge_cloud.py` et n'imite que la frontière externe (client HTTP d'Anthropic, horloge) : conforme à REVIEW.md § 5.
+- Nit · low · second avis 5 · rejeté : entrée `opus-rationale` complète sans `<<`, imposée par le refus des clés redéfinies ; l'égalité des réglages avec `opus` est vérifiée par un test sur le vrai `judges.yaml`.
+- Nit · low · revue · corrigé : reprise après arrêt pendant l'attente d'un lot non testée pour le juge à justification ; test ajouté (lot relu sans resoumission, lignes `/2` complètes).
+- Nit · low · revue · corrigé : plafond avec `batch_size` 25 non testé ; test sur 27 critères : 2,00 $ refuse le premier lot sans envoi (estimé ≈ 2,06 $), 2,30 $ passe les deux lots (25 puis 2).
+- Nit · low · revue · noté : 875 unités en lots de 25 = 35 lots attendus l'un après l'autre (contre 9 pour `opus`), donc un lancement plus long ; plafond à prévoir : dépense attendue (environ 2,80 $ pour `opus` sur le pilote, un peu plus avec la justification) + 2,1 $ pour un lot, soit `--max-cost-usd 7.5` environ.
+- Report : sur l'API réelle (premier lot du pilote), vérifier que `message.model` est bien rendu dans les résultats de lot et que la sortie structurée respecte l'ordre `verdict` puis `rationale`.
+- Complexité : 0 constat (une lecture de `judgment.jsonl` au lancement ; historique des lots relu une fois par lot, 35 lots).

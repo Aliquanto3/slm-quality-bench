@@ -132,8 +132,9 @@ class Session:
             "created_at": utc_now(),
         }
         if self.schema_version == 2:
-            record["rationale"] = verdict.rationale
-            # Défense en profondeur (AD-15) : jamais de prompt pour une question privée.
+            # Défense en profondeur (AD-15) : ni prompt ni justification (qui cite la réponse)
+            # pour une question privée.
+            record["rationale"] = None if unit.private else verdict.rationale
             record["prompt"] = None if unit.private else verdict.prompt
             record["model_version"] = verdict.model_version
         validate(record)

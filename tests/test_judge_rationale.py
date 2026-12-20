@@ -43,6 +43,7 @@ SERVED = "claude-opus-5-5-20261001"
 CRITERIA = [{"id": f"c{i}", "question": f"Critère synthétique {i} ?"} for i in (1, 2, 3)]
 OPUS_HASH = "5c32f34b516aa8ad320ab03725aea22cfaa4102ec3c15b071cd82e988b1fcf0d"
 BATCH_PROMPT_HASH = "a54d1b89ead09710cd9ef599c610c29c43c59cb629bf1cd99dc86548138788f6"
+RATIONALE_PROMPT_HASH = "c2ebb3826eccda0a8a33a98f87f54ae6cc438022f34272a07140c1aaa6f71608"
 
 
 @pytest.fixture
@@ -102,9 +103,7 @@ def test_opus_rationale_shares_opus_settings_but_not_its_hashes():
     assert rationale.options["batch_size"] == 25 and opus.options["batch_size"] == 100
     assert rationale.config_hash != opus.config_hash
     assert prompt_template_hash("anthropic_batch", "typesafe", True) != BATCH_PROMPT_HASH
-    assert prompt_template_hash("anthropic_batch", "typesafe", True) == (
-        "c2ebb3826eccda0a8a33a98f87f54ae6cc438022f34272a07140c1aaa6f71608"
-    )
+    assert prompt_template_hash("anthropic_batch", "typesafe", True) == RATIONALE_PROMPT_HASH
 
 
 def test_rationale_false_changes_no_hash(tmp_path):
@@ -271,7 +270,8 @@ def test_session_write_v2_forces_prompt_null_for_private_units(tmp_path, private
     (line,) = read_jsonl(path)
     assert line["schema"] == "qb.judgment/2"
     assert line["prompt"] == (None if private else {"system": "S", "user": "U"})
-    assert line["rationale"] == "Parce que." and line["model_version"] == SERVED
+    assert line["rationale"] == (None if private else "Parce que.")
+    assert line["model_version"] == SERVED
 
 
 def test_session_write_v1_has_no_extra_field(tmp_path):
@@ -331,9 +331,7 @@ def test_opus_rationale_writes_v2_lines_with_the_prompt_sent(fake):
     )
     judges = load_judges(paths.judges_config_path())
     assert manifest["blocking"]["judge"]["settings"]["rationale"] is True
-    assert manifest["blocking"]["judge"]["prompt_template_hash"] == prompt_template_hash(
-        "anthropic_batch", "typesafe", True
-    )
+    assert manifest["blocking"]["judge"]["prompt_template_hash"] == RATIONALE_PROMPT_HASH
     assert manifest["blocking"]["judge"]["settings"] == judges["opus-rationale"].settings
 
 
@@ -404,3 +402,41 @@ def test_resume_is_refused_when_a_v1_judge_holds_v2_lines(fake):
     rewrite_jsonl(path, [judgment_v2(line) for line in read_jsonl(path)])
     assert _run("opus") == 1
     assert len(fake.batches.created) == 1
+
+
+def test_stop_then_resume_of_a_pending_batch_keeps_rationale_prompt_and_version(fake):
+    """Reprise après arrêt pendant l'attente d'un lot : le lot est relu, jamais resoumis, et les
+    lignes portent toujours justification, prompt envoyé et version servie."""
+    campaign = build_campaign(writing=1, criteria=CRITERIA)
+    stop_path = paths.judgment_stop_path(CAMPAIGN, "opus-rationale")
+    fake.batches.outcome = _rationale_outcome
+    fake.batches.pending_polls = 2
+    fake.batches.on_retrieve = lambda batch_id, polls: stop_path.touch() if polls == 1 else None
+    assert _run("opus-rationale") == 0
+    assert _lines("opus-rationale") == []
+    fake.batches.on_retrieve = None
+    assert _run("opus-rationale") == 0
+    assert len(fake.batches.created) == 1  # aucun lot resoumis
+    lines = _lines("opus-rationale")
+    assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
+    for line in lines:
+        validate(line)
+        assert line["schema"] == "qb.judgment/2"
+        assert line["rationale"] == "La réponse cite le point attendu."
+        assert line["model_version"] == SERVED
+        assert line["prompt"]["system"] == LLM_RATIONALE_SYSTEM
+
+
+def test_batches_of_25_fit_the_cost_cap(fake):
+    """27 critères : un lot de 25 (estimé ≈ 2,06 $, sorties au plafond de 8 192 tokens) puis un
+    lot de 2 ; 2,00 $ refuse le premier sans rien envoyer, 2,30 $ laisse passer les deux."""
+    build_campaign(writing=9, criteria=CRITERIA)
+    fake.batches.outcome = _rationale_outcome
+    from slm_quality_bench.__main__ import main
+
+    args = ["judge", "--campaign", CAMPAIGN, "--judge", "opus-rationale", "--max-cost-usd"]
+    assert main([*args, "2.00"]) == 3
+    assert fake.batches.created == []
+    assert main([*args, "2.30"]) == 0
+    assert [len(requests) for _, requests in fake.batches.created] == [25, 2]
+    assert len(_lines("opus-rationale")) == 27
