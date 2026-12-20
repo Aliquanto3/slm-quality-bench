@@ -88,5 +88,14 @@ Trois passages de plus, tous avec le **proxy piège** : `HTTPS_PROXY`, `HTTP_PRO
 ## Reste à faire du § 5
 
 1. ~~Règle de pare-feu pour CodeAF `do`~~ : `do` exclu du banc (décision d'Anaël du 2026-12-20) ; CodeAF reste au banc par `exec` seul. La comparaison orchestration contre exécutant seul n'est plus mesurée.
-2. Template tolérant pour Codex et Claude Code sur llama-server.
-3. Identifier pourquoi Goose garde sa requête de titre (valeur attendue de `GOOSE_DISABLE_SESSION_NAMING`).
+2. ~~Template tolérant pour Codex et Claude Code sur llama-server~~ : fait, voir ci-dessous.
+3. ~~Requête de titre de Goose~~ : fait, voir ci-dessous.
+
+### Correctifs vérifiés (llama-server, qwen3.5:4b, réflexion coupée, proxy piège)
+
+- **Template tolérant** : il dérive du template Jinja du GGUF (extrait par `gguf`). Un message système placé après le premier message devient un tour `system` à sa place, au lieu de lever une exception, et le rôle `developer` est traité comme `system`. Il est servi par `--chat-template-file`. Résultat :
+  - **Claude Code** réussit (13 644 tokens, 14 s) ;
+  - **Codex** tourne (5 493 tokens, 11 s), mais écrit encore le fichier en UTF-16, faute du modèle et non du harnais.
+
+  Le template est copié avec les outils de l'essai (`qwen35-template-tolerant.jinja`). Il faudra un équivalent pour chaque modèle servi par llama-server à ces deux harnais.
+- **Titre de Goose** : `GOOSE_DISABLE_SESSION_NAMING=true` supprime la requête (2 requêtes au lieu de 3, la première porte déjà les 17 outils). Goose lit ses variables comme des valeurs typées : `1` n'est pas compris comme un booléen.
