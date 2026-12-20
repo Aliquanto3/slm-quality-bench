@@ -1504,9 +1504,9 @@ def test_html_page_is_standalone_and_names_its_storage_and_export(jury_env):
     for external in ("http://", "https://", " src=", "@import", "fetch(", "XMLHttpRequest"):
         assert external not in page
     assert "prefers-color-scheme:dark" in page
-    assert '"storage_key": "qb-labels:sample-test:t:A2"' in page
-    assert '"export_name": "labels-export-sample-test-t-A2.jsonl"' in page
-    assert f'"keys_sha256": "{_header()["keys_sha256"]}"' in page
+    assert '"storage_key":"qb-labels:sample-test:t:A2"' in page
+    assert '"export_name":"labels-export-sample-test-t-A2.jsonl"' in page
+    assert f'"keys_sha256":"{_header()["keys_sha256"]}"' in page
     assert "keys_sha256: cfg.keys_sha256" in page  # en-tête de l'export
     for word in ("Vrai", "Faux", "Indécidable", "Exporter", "<progress"):
         assert word in page
@@ -1528,7 +1528,7 @@ def test_labeling_page_escapes_texts_and_protects_the_embedded_json():
     assert "&lt;/script&gt;&lt;script&gt;alert(1)" in page
     assert "&amp; plus" in page and "&lt;!-- piège --&gt;" in page
     config_block = page.split('id="qb-config">')[1].split("</script>")[0]
-    assert "<" not in config_block and '"campaign": "c1"' in config_block
+    assert "<" not in config_block and '"campaign":"c1"' in config_block
     assert page.count("</script>") == 2  # le bloc JSON et le script, rien d'autre
 
 
