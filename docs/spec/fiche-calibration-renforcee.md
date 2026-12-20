@@ -1,6 +1,6 @@
 # Fiche de cadrage — calibration du juge renforcée
 
-Statut : **proposée le 2026-12-20, à valider par Anaël** (décisions en fin de fiche). Commande validée le 2026-12-20 : quatre ajouts, seuils inchangés.
+Statut : **validée par Anaël le 2026-12-20** : les six recommandations sont retenues (1 A, 2 A, 3 A, 4 oui, 5 oui, 6 rejeux autorisés avec plafonds). Commande validée le 2026-12-20 : quatre ajouts, seuils inchangés.
 
 ## Pourquoi
 
@@ -60,7 +60,7 @@ Chaque story met à jour `docs/spec/juge-et-calibration.md` et la section « Cal
 - les rejeux sont lancés seulement après l'accord d'Anaël (décision 6) ;
 - le rapport du pilote est régénéré dès que les nouvelles étiquettes sont ajoutées à `labels.jsonl`.
 
-## Décisions à prendre par Anaël
+## Décisions (validées par Anaël le 2026-12-20 : toutes les recommandations)
 
 1. **Un seul tirage pour les points 1 et 2.**
    - Problème : la commande prévoyait deux tirages, l'un pour atteindre 30 faux, l'autre de 60 critères pour plusieurs annotateurs. Les 60 critères du second (30 jugés vrais, 30 jugés faux) apportent déjà environ 30 faux, puisque le jury se trompe peu.
