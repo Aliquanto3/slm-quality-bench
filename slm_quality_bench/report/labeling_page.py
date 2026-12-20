@@ -16,12 +16,12 @@ une ligne par item étiqueté.
 from __future__ import annotations
 
 import html
-import json
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..common import paths
+from ..common.canonical import canonical_bytes
 from .calibration_markdown import labeling_guide
 
 STORAGE_PREFIX = "qb-labels"
@@ -218,7 +218,7 @@ def render_labeling_page(
         "export_name": paths.labels_export_name(campaign, name, annotator),
     }
     # « < » jamais écrit tel quel : ni ``</script>`` ni ``<!--`` ne peuvent fermer le bloc.
-    config_json = json.dumps(config, ensure_ascii=True, sort_keys=True).replace("<", "\\u003c")
+    config_json = canonical_bytes(config).decode("utf-8").replace("<", "\\u003c")
     title = f"Étiquetage : campagne {campaign}"
     document = (
         '<!DOCTYPE html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n'
