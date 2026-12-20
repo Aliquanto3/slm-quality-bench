@@ -1,0 +1,54 @@
+# Essai de faisabilité harnais × SLM (2026-12-20)
+
+Suite de `docs/recherche-harnais-2026-12-20.md` § 5, sur la liste v1. Périmètre de cet essai : un modèle admis, une tâche simple, Ollama seul (llama-server et le second modèle restent à faire), processus détaché, taille de la première requête relevée au relais, trafic sortant surveillé.
+
+## Montage
+
+- **Modèle** : `qwen3.5:4b` (Q4_K_M), servi sous l'alias `harnais-qwen35-4b` (`PARAMETER num_ctx 16384`). Le palier 16 384 laisse passer les grosses invites et donne leur taille exacte. Le verdict au palier 8 192 s'en déduit. `ollama ps` a confirmé 16 384 pour tous les passages.
+- **Tâche** : « Crée dans le dossier courant un fichier nommé bonjour.txt qui contient exactement la ligne : Bonjour depuis le harnais. Ne fais rien d'autre. » Contrôle automatique du fichier.
+- **Relais d'enregistrement** (`127.0.0.1:11500` → Ollama, en flux) : il journalise chaque requête (taille, consignes, outils, options), puis les tokens d'entrée annoncés par Ollama. Il réécrit trois choses : le nom du modèle, `num_ctx` sur l'API native, et `include_usage` sur les flux OpenAI.
+- **Trafic sortant** : connexions de tout l'arbre de processus du harnais relevées toutes les 0,2 s (psutil), adresses hors boucle locale nommées par résolution inverse. Le cache DNS de Windows est vide sur ce poste, donc le différentiel DNS n'apporte rien. Une connexion de moins de 0,2 s peut échapper au relevé.
+- **Isolation** : dossier de travail et dossier de config vierges par harnais, hors de tout dépôt (`C:\tools\harnais\runs\<harnais>\`), clés d'API retirées de l'environnement. Télémétrie, mises à jour et partage coupés par les réglages documentés de chaque outil.
+- Versions épinglées, installées dans `C:\tools\harnais\` : OpenCode 1.19.6, Codex CLI 0.179.0, Pi 0.73.1 (npm, préfixe isolé) ; mini-swe-agent 3.1.0 (uv tool) ; Goose 1.64.0 et CodeAF 0.9.0 (binaires Windows des releases GitHub, somme SHA-256 de CodeAF vérifiée) ; FreeHand, commit `6c7f58f` (pas de release) ; Vibe 3.2.3 et Claude Code 2.1.353 déjà présents.
+- Scripts (relais, témoin, orchestrateur) et journaux bruts : `data/quality_bench/harnais-20261220/` (hors dépôt). `machine.lock` tenu pendant chaque passage.
+
+## Erreur de mesure corrigée en cours d'essai
+
+Au premier passage, les dossiers de travail étaient sous le dépôt. Pi, OpenCode et Claude Code remontent l'arborescence et chargent les `AGENTS.md` et `CLAUDE.md` des dossiers parents. Cela gonflait leur invite : Pi passait de 2 008 à 4 067 tokens, Claude Code de 13 744 à 15 720, et OpenCode dépassait 16 384. Tous les chiffres ci-dessous viennent du second passage, hors de tout dépôt. **Règle pour le banc : un dossier de travail hors de toute arborescence qui contient des fichiers de consignes.**
+
+## Résultats (second passage)
+
+| Harnais | Sans interface sous Windows | 1re requête de l'agent (tokens) | Requête la plus longue | Tâche | Durée | Trafic sortant |
+|---|---|---|---|---|---|---|
+| Témoin (3 outils, API native) | oui | 514 | 590 | réussie | 9 s | aucun |
+| mini-swe-agent (texte seul, sans outils structurés) | oui, par l'API Python (le CLI exige une vraie console) | 731 | 1 853 | fichier écrit **avec des guillemets** (`echo` de cmd.exe) | 73 s | aucun |
+| Pi | oui (`-p`) | 2 008 | 2 124 | réussie | 12 s | aucun |
+| CodeAF `exec` | oui | 3 655 | 3 892 | réussie | 20 s | aucun |
+| Codex CLI | oui (`exec --oss`) | 4 567 (API Responses) | 6 704 | **échec** : écriture bloquée par son bac à sable Windows (`workspace-write`) | 52 s | `git-remote-https.exe` vers GitHub (origine à établir) |
+| CodeAF `do` | oui | 6 161 | 9 760 | réussie (`ok: true`, mais code de sortie 1) | 143 s, 26 requêtes, 182 k tokens lus | aucun |
+| OpenCode | oui (`run`) | 8 971 (après une requête de titre de 582) | 8 971 | **échec** : appel d'outil écrit en texte au lieu d'un appel structuré | 188 s | GitHub et Cloudflare, malgré `OPENCODE_DISABLE_AUTOUPDATE` et `OPENCODE_DISABLE_MODELS_FETCH` ; télécharge son paquet de fournisseur npm à l'exécution |
+| Mistral Vibe | oui (`-p`) | 9 458 | 9 555 | réussie | 19 s | une connexion Cloudflare (`python.exe`), malgré télémétrie, mises à jour, catalogue et connecteurs coupés |
+| Goose | oui (`run -t`) | 5 358 (après une requête de titre de 449) | 5 447 | réussie | 10 s | une connexion Cloudflare au second passage, Cloudflare et Google (port 80) au premier, malgré `GOOSE_TELEMETRY_OFF` |
+| Claude Code (repère) | oui (`-p`, via `/v1/messages`) | 13 744 | 13 744 | réussie | 13 s | aucun (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`) |
+| FreeHand | **non** : refuse de démarrer (« requires POSIX bash »), et son runtime importe `fcntl` | — | — | — | — | — |
+
+## Ce que cela tranche
+
+- **Palier 8 192** : témoin, mini-swe-agent, Pi, CodeAF `exec`, Codex et Goose y tiennent. OpenCode (8 971) et Vibe (9 458) le dépassent avant même la première réponse. Claude Code (13 744) le dépasse de loin : l'échec attendu se confirme. CodeAF `do` monte à 9 760 en cours de tâche. Tous tiennent au palier 16 384.
+- **Les chiffres des sources étaient bas** : Pi pèse environ 2 k tokens et non moins de 1 k (ses descriptions d'outils comptent). OpenCode pèse environ 9 k, proche des 10 k annoncés.
+- **Requête cachée de titre** : OpenCode et Goose envoient d'abord une requête de titre de session. Chez OpenCode, avec un modèle qui raisonne, elle a produit 10 175 tokens (environ 3 min) avant le début de la tâche. Il faudra la couper ou couper la réflexion.
+- **Pièges de configuration** relevés :
+  - CodeAF réserve par défaut 65 536 tokens pour la réponse (`--completion-reserve`), soit plus que tout le contexte d'un petit modèle ; réglé à 2 048.
+  - Codex refuse un fournisseur personnalisé nommé `ollama`, et tente de télécharger le modèle s'il ne trouve pas le nom exact avec `:latest`.
+  - mini-swe-agent exige `context_window` pour un modèle inconnu de LiteLLM.
+  - Le dossier de travail ne doit pas être sous un dépôt.
+- **Trafic sortant (AD-15)** : sans trafic observé, le témoin, Pi, mini-swe-agent, CodeAF (télémétrie coupée) et Claude Code (avec ses variables). Avec du trafic malgré les réglages : OpenCode, Vibe, Goose, et Codex (une connexion GitHub). Pour ces quatre, il faut identifier les destinations, au pare-feu ou par une capture, puis les bloquer avant toute campagne.
+- **FreeHand** : v2, quand Windows sera pris en charge (ou si WSL2 est installé).
+
+## Reste à faire du § 5
+
+1. Codex sans bac à sable (`--dangerously-bypass-approvals-and-sandbox`, dossier jetable) : pas joué dans cet essai, à décider.
+2. Second modèle admis, pour le point 5 (appels d'outils compris par 2 modèles).
+3. Même essai contre llama-server.
+4. Identification et blocage des connexions sortantes d'OpenCode, Vibe, Goose et Codex.
+5. Coupure de la requête de titre (OpenCode, Goose) et de la réflexion pour les harnais qui ne la règlent pas.

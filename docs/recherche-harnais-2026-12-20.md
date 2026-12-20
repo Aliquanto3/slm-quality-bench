@@ -55,3 +55,5 @@ La question de fond que le banc tranche : **un petit modèle s'en sort-il mieux 
 5. Appels d'outils compris par 2 modèles admis.
 6. Aucun trafic sortant hors localhost : télémétrie, mise à jour automatique, téléchargement de liste de modèles.
 7. Durée d'une tâche simple.
+
+Résultats du premier essai (un modèle, Ollama, 2026-12-20) : `docs/essai-harnais-2026-12-20.md`.
