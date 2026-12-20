@@ -398,3 +398,24 @@ EvalDojo (module 1, visionneuse de verdict) importe les jugements du pilote. Le 
     - `model_version` vaut `claude-opus-5-5` sur toutes les lignes ;
     - verdict identique à celui d'`opus` sur 868 unités sur 875.
   - **Reste côté EvalDojo :** importer `qb.judgment/2` (en plus de `/1`) depuis `judgment-opus-rationale/`.
+
+## Demande d'EvalDojo : rejeux d'`opus` et candidats de juge (2026-12-20)
+
+Arbitrages d'Anaël du 2026-12-20, pris pour EvalDojo (spec `spec-eval-dojo-lot-1`). Ils touchent le banc sur trois points.
+
+- **Rejeux d'`opus` : au moins deux de plus sur `pilot-20261017`**, soit trois avec `opus-replay`.
+  - **Pourquoi.** EvalDojo ne mesure un bruit de test-retest qu'à partir de 3 rejeux d'une même clé d'instrument sur les mêmes unités. Avec un seul rejeu, tout écart mesuré sur le banc s'y affiche « non interprétable ». Ces rejeux disent aussi quelle part des 7 verdicts sur 875 qui séparent `opus` d'`opus-rationale` vient du gabarit, et quelle part du bruit. Le banc y gagne une mesure de la stabilité de son juge de campagne.
+  - **Conditions.** Même modèle, mêmes réglages et même gabarit qu'`opus`, donc les mêmes `prompt_template_hash` et `settings` dans `blocking.judge`. Seul l'identifiant du juge change. Sinon, EvalDojo range le rejeu comme un juge à part.
+  - **Coût.** Environ 2,80 $ par rejeu d'après `opus-replay`, soit environ 5,60 $ pour les deux, avec `--max-cost-usd`.
+  - **Nommage, à choisir ici.** EvalDojo doit lire le rang du rejeu dans l'identifiant du juge. Il ne lit aujourd'hui que `<id>-replay`, rang 1 ; la piste décision utilise `<id>-replay-start` et `<id>-replay-end`. Proposition : `opus-replay-2` et `opus-replay-3`. EvalDojo alignera son import sur le nom retenu.
+- **Liste commune de candidats de juge.**
+  - Le banc doit évaluer des modèles récents pour remplacer MiMo. EvalDojo cherche, pour son correcteur, un second modèle à côté d'Opus 5.5, d'une autre famille qu'Anthropic.
+  - Une seule liste sert les deux projets : les candidats du banc, plus au moins un GPT-6.x et un Gemini 4. gpt-5.5 est écarté.
+    - GPT-6.x : catalogue Azure relevé le 2026-12-20 (`gpt-6-astra`, `-sol`, `-luna`, `6.1-sol`, `6.1-terra`, `6.2-astra`, `6.2-sol`, `6.3-astra`), tous en Data Zone UE.
+    - Gemini 4 : la règle du banc reste en vigueur, rien chez Google hors des items `cloud_ok`.
+  - EvalDojo n'admet au correcteur qu'un identifiant daté, hors préversion : relever, pour chaque candidat, s'il en existe un.
+  - La calibration du banc sur le pilote sert à EvalDojo de présélection, et ses verdicts y deviennent du matériau d'étude. Le choix du correcteur se fait ensuite dans EvalDojo, sur sa propre tâche. Le choix du remplaçant de MiMo reste au banc.
+- **Un appel de test des réglages par candidat, partagé.**
+  - À relever : `temperature`, `top_p`, `logprobs`, sortie structurée, version servie renvoyée par l'API.
+  - La page Azure des modèles de raisonnement (MàJ 2026-12-16) se contredit : son texte réserve `temperature` et `logprobs` à GPT-6 Astra, son tableau les donne aux huit GPT-6.
+  - Le résultat, consigné une fois sous `docs/mesures/`, sert aux deux projets.
