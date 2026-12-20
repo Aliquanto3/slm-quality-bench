@@ -25,6 +25,7 @@ Au premier passage, les dossiers de travail étaient sous le dépôt. Pi, OpenCo
 | Pi | oui (`-p`) | 2 008 | 2 124 | réussie | 12 s | aucun |
 | CodeAF `exec` | oui | 3 655 | 3 892 | réussie | 20 s | aucun |
 | Codex CLI | oui (`exec --oss`) | 4 567 (API Responses) | 6 704 | **échec** : écriture bloquée par son bac à sable Windows (`workspace-write`) | 52 s | `git-remote-https.exe` vers GitHub (origine à établir) |
+| Codex CLI sans bac à sable (`--dangerously-bypass-approvals-and-sandbox`, dossier jetable) | oui | 4 561 | 4 789 | réussie | 16 s, 2 requêtes | `git-remote-https.exe` vers 74.161.79.192 (non nommée) : lancé par Codex lui-même, le modèle n'a exécuté aucune commande git |
 | CodeAF `do` | oui | 6 161 | 9 760 | réussie (`ok: true`, mais code de sortie 1) | 143 s, 26 requêtes, 182 k tokens lus | aucun |
 | OpenCode | oui (`run`) | 8 971 (après une requête de titre de 582) | 8 971 | **échec** : appel d'outil écrit en texte au lieu d'un appel structuré | 188 s | GitHub et Cloudflare, malgré `OPENCODE_DISABLE_AUTOUPDATE` et `OPENCODE_DISABLE_MODELS_FETCH` ; télécharge son paquet de fournisseur npm à l'exécution |
 | Mistral Vibe | oui (`-p`) | 9 458 | 9 555 | réussie | 19 s | une connexion Cloudflare (`python.exe`), malgré télémétrie, mises à jour, catalogue et connecteurs coupés |
@@ -34,6 +35,7 @@ Au premier passage, les dossiers de travail étaient sous le dépôt. Pi, OpenCo
 
 ## Ce que cela tranche
 
+- **Codex** ne réussit sous Windows que sans son bac à sable (approuvé par Anaël le 2026-12-20, dossier jetable) ; c'est la condition des autres harnais, qui exécutent tous leurs commandes sans bac à sable.
 - **Palier 8 192** : témoin, mini-swe-agent, Pi, CodeAF `exec`, Codex et Goose y tiennent. OpenCode (8 971) et Vibe (9 458) le dépassent avant même la première réponse. Claude Code (13 744) le dépasse de loin : l'échec attendu se confirme. CodeAF `do` monte à 9 760 en cours de tâche. Tous tiennent au palier 16 384.
 - **Les chiffres des sources étaient bas** : Pi pèse environ 2 k tokens et non moins de 1 k (ses descriptions d'outils comptent). OpenCode pèse environ 9 k, proche des 10 k annoncés.
 - **Requête cachée de titre** : OpenCode et Goose envoient d'abord une requête de titre de session. Chez OpenCode, avec un modèle qui raisonne, elle a produit 10 175 tokens (environ 3 min) avant le début de la tâche. Il faudra la couper ou couper la réflexion.
@@ -42,13 +44,12 @@ Au premier passage, les dossiers de travail étaient sous le dépôt. Pi, OpenCo
   - Codex refuse un fournisseur personnalisé nommé `ollama`, et tente de télécharger le modèle s'il ne trouve pas le nom exact avec `:latest`.
   - mini-swe-agent exige `context_window` pour un modèle inconnu de LiteLLM.
   - Le dossier de travail ne doit pas être sous un dépôt.
-- **Trafic sortant (AD-15)** : sans trafic observé, le témoin, Pi, mini-swe-agent, CodeAF (télémétrie coupée) et Claude Code (avec ses variables). Avec du trafic malgré les réglages : OpenCode, Vibe, Goose, et Codex (une connexion GitHub). Pour ces quatre, il faut identifier les destinations, au pare-feu ou par une capture, puis les bloquer avant toute campagne.
+- **Trafic sortant (AD-15)** : sans trafic observé, le témoin, Pi, mini-swe-agent, CodeAF (télémétrie coupée) et Claude Code (avec ses variables). Avec du trafic malgré les réglages : OpenCode, Vibe, Goose, et Codex (une connexion `git-remote-https` à chaque passage, lancée par Codex lui-même). Pour ces quatre, il faut identifier les destinations, au pare-feu ou par une capture, puis les bloquer avant toute campagne.
 - **FreeHand** : v2, quand Windows sera pris en charge (ou si WSL2 est installé).
 
 ## Reste à faire du § 5
 
-1. Codex sans bac à sable (`--dangerously-bypass-approvals-and-sandbox`, dossier jetable) : pas joué dans cet essai, à décider.
-2. Second modèle admis, pour le point 5 (appels d'outils compris par 2 modèles).
-3. Même essai contre llama-server.
-4. Identification et blocage des connexions sortantes d'OpenCode, Vibe, Goose et Codex.
-5. Coupure de la requête de titre (OpenCode, Goose) et de la réflexion pour les harnais qui ne la règlent pas.
+1. Second modèle admis, pour le point 5 (appels d'outils compris par 2 modèles).
+2. Même essai contre llama-server.
+3. Identification et blocage des connexions sortantes d'OpenCode, Vibe, Goose et Codex.
+4. Coupure de la requête de titre (OpenCode, Goose) et de la réflexion pour les harnais qui ne la règlent pas.
