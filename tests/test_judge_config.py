@@ -124,7 +124,10 @@ def test_gemini_decision_replay_equals_gemini_decision_except_its_id():
         gemini.weights_sha256,
         gemini.server_version,
     )
-    assert replay.cloud and prompt_template_hash(replay.kind) == prompt_template_hash(gemini.kind)
+    assert replay.cloud and replay.api == gemini.api == "gemini"
+    assert prompt_template_hash(replay.kind, replay.api) == prompt_template_hash(
+        gemini.kind, gemini.api
+    )
 
 
 def test_haiku_replay_equals_haiku_except_its_id():
