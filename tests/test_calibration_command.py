@@ -2252,7 +2252,9 @@ def test_stratum_without_labels_is_not_estimable(jury_env):
     mimo = next(c for c in block["configurations"] if c["id"] == "mimo")
     assert mimo["status"] == "not_estimable" and mimo["n"] == {"false": 4, "true": 0}
     for name in ("accuracy", "tpr", "tnr"):
-        assert mimo[name] == {"value": None, "ci_low": None, "ci_high": None}
+        assert mimo[name]["value"] is None and mimo[name]["n_eff"] is None
+        assert (mimo[name]["ci_low"], mimo[name]["ci_high"]) == (None, None)
+        assert (mimo[name]["bootstrap_ci_low"], mimo[name]["bootstrap_ci_high"]) == (None, None)
     assert "non estimable" in _cal_markdown()
     # Les mesures brutes restent publiées.
     raw = next(c for c in _cal_report()["configurations"] if c["id"] == "mimo")["classes"]

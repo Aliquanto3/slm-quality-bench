@@ -30,6 +30,7 @@ from slm_quality_bench.report.calibration_measures import (
     proposal,
     qwen_bias,
     stability,
+    stratified_block,
 )
 from slm_quality_bench.stats.wilson import wilson_interval
 
@@ -473,3 +474,53 @@ def test_criterion_type_ignores_case_accents_and_partial_words():
     assert criterion_type("Le texte compte-t-il trois phrases sans adjectif ?") == "comptage"
     assert criterion_type("Le titre est-il sans majuscule ?") == "interdit"
     assert criterion_type("Le titre garde-t-il un ton neutre ?") == "forme"
+
+
+# -- Intervalles des mesures pondérées (revue 11.4, passe 2) -------------------------------
+
+
+def _weighted(pairs_by_stratum, weights):
+    units, labels, decisions, assignment = [], {}, {}, {}
+    for stratum, pairs in pairs_by_stratum.items():
+        for i, (human, judged) in enumerate(pairs):
+            key = f"g{stratum}{i}|c"
+            units.append(_unit(key))
+            labels[key], decisions[key], assignment[key] = human, judged, stratum
+    return stratified_block("j", units, labels, decisions, assignment, weights)
+
+
+def test_unanimous_single_stratum_gives_the_wilson_interval_of_n():
+    # Seule la strate « true » pèse : 10 faux humains, tous reconnus. Le bootstrap par
+    # percentiles s'effondre sur [1 ; 1] ; l'intervalle publié est Wilson(10, 10).
+    entry = _weighted({"true": [(False, False)] * 10}, {"false": 0.0, "true": 1.0})
+    tnr = entry["tnr"]
+    assert tnr["value"] == 1.0 and tnr["n"] == 10 and tnr["n_eff"] == 10.0
+    assert tnr["ci_low"] == pytest.approx(0.722467, abs=1e-6)
+    assert tnr["ci_high"] == pytest.approx(1.0)
+    assert (tnr["bootstrap_ci_low"], tnr["bootstrap_ci_high"]) == (1.0, 1.0)
+    assert entry["tpr"] == {
+        "value": None,
+        "n": 0,
+        "n_eff": None,
+        "ci_low": None,
+        "ci_high": None,
+        "bootstrap_ci_low": None,
+        "bootstrap_ci_high": None,
+    }
+
+
+def test_weighting_away_from_the_sample_shrinks_the_effective_size():
+    # Deux strates de 10, poids 0,05 et 0,95 : la pondération perd de l'information,
+    # l'effectif efficace de l'accord (n = 20) tombe vers 11 (effet de plan attendu
+    # 0,25 / ((0,05² + 0,95²) × 0,025) ≈ 11,05).
+    false_stratum = [(True, True)] * 5 + [(False, True)] * 5
+    true_stratum = [(True, True), (False, False)] * 2 + [(True, True)] + [(False, True)] * 5
+    entry = _weighted({"false": false_stratum, "true": true_stratum}, {"false": 0.05, "true": 0.95})
+    accuracy = entry["accuracy"]
+    assert accuracy["value"] == pytest.approx(0.5) and accuracy["n"] == 20
+    assert accuracy["n_eff"] == pytest.approx(10.902736, abs=1e-6)
+    assert accuracy["ci_low"] == pytest.approx(0.244784, abs=1e-6)
+    assert accuracy["ci_high"] == pytest.approx(0.755216, abs=1e-6)
+    assert (accuracy["bootstrap_ci_low"], accuracy["bootstrap_ci_high"]) == pytest.approx(
+        (0.21, 0.785125)
+    )

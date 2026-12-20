@@ -694,11 +694,32 @@ def assign_strata(
     return assignment
 
 
-def _estimate(value: float | None, ci: tuple[float | None, float | None]) -> dict[str, Any]:
+def _estimate(value: float | None, draws: Sequence[float | None], n: int) -> dict[str, Any]:
+    """Mesure pondérée : ``ci_low``/``ci_high`` = Wilson à effectif efficace (``n_eff``, borné à
+    ``n``) ; ``bootstrap_ci_low``/``bootstrap_ci_high`` = percentiles 2,5 et 97,5, gardés pour
+    information (largeur nulle dès qu'une strate est unanime)."""
+    if value is None:
+        return {
+            "value": None,
+            "n": n,
+            "n_eff": None,
+            "ci_low": None,
+            "ci_high": None,
+            "bootstrap_ci_low": None,
+            "bootstrap_ci_high": None,
+        }
+    n_eff, low, high = stats_agreement.effective_wilson(
+        value, stats_agreement.bootstrap_variance(draws), n
+    )
+    boot_low, boot_high = stats_agreement.percentile_interval(draws)
     return {
         "value": _finite(value),
-        "ci_low": None if value is None else _finite(ci[0]),
-        "ci_high": None if value is None else _finite(ci[1]),
+        "n": n,
+        "n_eff": _finite(n_eff),
+        "ci_low": _finite(low),
+        "ci_high": _finite(high),
+        "bootstrap_ci_low": _finite(boot_low),
+        "bootstrap_ci_high": _finite(boot_high),
     }
 
 
@@ -710,8 +731,10 @@ def stratified_block(
     assignment: Mapping[str, str],
     weights: Mapping[str, float],
 ) -> dict[str, Any]:
-    """Accord, TPR et TNR pondérés d'une configuration, IC par bootstrap stratifié (rééchantillon
-    dans chaque strate, 1 000 tirages, graine 0). Une strate de poids non nul sans unité
+    """Accord, TPR et TNR pondérés d'une configuration. IC : Wilson à effectif efficace
+    ``n_eff = p(1 − p) / Var``, ``Var`` = variance du bootstrap stratifié (rééchantillon dans
+    chaque strate, 1 000 tirages, graine 0), ``n_eff`` borné à l'effectif réel de la mesure ;
+    percentiles du bootstrap gardés à côté. Une strate de poids non nul sans unité
     étiquetée notée rend les trois mesures ``None`` (``not_estimable``)."""
     pairs: dict[str, list[tuple[bool, bool]]] = {name: [] for name in STRATA}
     for unit in units:
@@ -721,19 +744,28 @@ def stratified_block(
         if stratum is not None and human is not None and judged is not None:
             pairs[stratum].append((human, judged))
     entry: dict[str, Any] = {"id": config_id, "n": {name: len(pairs[name]) for name in STRATA}}
+    # Effectif réel de chaque mesure (borne de n_eff) : unités notées, humains vrais, humains faux,
+    # dans les strates de poids non nul.
+    counted = [pair for name in STRATA if weights.get(name, 0.0) > 0 for pair in pairs[name]]
+    positives = sum(1 for human, _ in counted if human)
+    sizes = (len(counted), positives, len(counted) - positives)
     acc, tpr, tnr = stratified_rates_of(pairs, weights)
     if acc is None:
-        empty = _estimate(None, (None, None))
-        entry.update(status="not_estimable", accuracy=empty, tpr=dict(empty), tnr=dict(empty))
+        entry.update(
+            status="not_estimable",
+            accuracy=_estimate(None, [], sizes[0]),
+            tpr=_estimate(None, [], sizes[1]),
+            tnr=_estimate(None, [], sizes[2]),
+        )
         return entry
-    cis = stats_agreement.bootstrap_strata(
+    draws = stats_agreement.bootstrap_strata_draws(
         pairs, lambda sample: stratified_rates_of(sample, weights), seed=BOOTSTRAP_SEED
     )
     entry.update(
         status="estimable",
-        accuracy=_estimate(acc, cis[0]),
-        tpr=_estimate(tpr, cis[1]),
-        tnr=_estimate(tnr, cis[2]),
+        accuracy=_estimate(acc, draws[0], sizes[0]),
+        tpr=_estimate(tpr, draws[1], sizes[1]),
+        tnr=_estimate(tnr, draws[2], sizes[2]),
     )
     return entry
 

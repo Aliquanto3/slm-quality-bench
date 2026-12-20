@@ -120,3 +120,10 @@ Base : fusion de `origin/main` (11.2 en 54cc6e6) et de `origin/fix/page-etiqueta
 - Nit · low · relecteur · corrigé · `.md` : TPR et TNR dits en clair (« part des critères vrais que le juge reconnaît vrais »).
 - Vérifié sans constat : formules pondérées (`TPR_w = Σ W_s·P̂_s(H=V,J=V) / Σ W_s·P̂_s(H=V)`, recalculées à la main sur le test : 0,990085 et 0,082677) ; seuils, admissibilité et proposition inchangés, aucun seuil chiffré nouveau dans le `.md` ; `stats/` n'importe rien du paquet.
 - Complexité : aucun constat (bootstrap en O(B·n) borné par l'échantillon étiqueté, 1 000 tirages).
+
+### Story 11.4 — Passe 2 (2026-12-20, SHA revu cab3f66, CI absente : branche non poussée, consigne de l'orchestrateur)
+
+Constat de l'orchestrateur sur le vrai pilote (`calibrate --campaign pilot-20261017`, données réelles) ; relu : le correctif seul.
+
+- Important · high · orchestrateur · corrigé · intervalle des mesures pondérées de largeur nulle dès qu'une strate est unanime (`opus` : TNR pondéré 100,0 % [100,0 % ; 100,0 %] avec 10 faux étiquetés, Wilson brut [75,8 % ; 100 %]) : l'intervalle publié est maintenant un Wilson à effectif efficace (Korn et Graubard), `n_eff = p(1−p)/Var` borné à `n`, `n_eff = n` si `Var = 0` ou `p ∈ {0, 1}` ; `stats.agreement.wilson` accepte un `n` non entier ; percentiles bootstrap gardés sous `bootstrap_ci_low` / `bootstrap_ci_high`, avec `n` et `n_eff` ; `.md` dit l'intervalle en une phrase ; tests à valeurs écrites en dur (strate unanime seule notée = Wilson(10, 10), cas `n_eff` ≈ 10,9 < 20, cas bornés) ; `SOURCES.md` et `juge-et-calibration.md` réalignés.
+- Reporté · vérification sur données réelles : relancer `calibrate --campaign pilot-20261017` et vérifier que le TNR pondéré d'`opus` n'a plus un intervalle de largeur nulle.

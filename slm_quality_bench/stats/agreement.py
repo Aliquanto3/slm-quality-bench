@@ -11,6 +11,8 @@ quand la mesure n'est pas définie, jamais une exception ni ``nan``.
 - ``bootstrap_ci`` et ``bootstrap_strata`` : percentiles 2,5 et 97,5 (interpolation linéaire)
   d'un rééchantillonnage avec remise, ``random.Random(seed)``, tirages sans valeur écartés.
 - ``stratified_rates`` : accord, TPR et TNR pondérés par strate (post-stratification).
+- ``effective_wilson`` : intervalle de Wilson d'une proportion pondérée à effectif efficace
+  ``n_eff = p(1 − p) / Var`` (Korn et Graubard, 1998), borné à ``n``.
 """
 
 from __future__ import annotations
@@ -30,9 +32,9 @@ def _ratio(part: float, whole: float) -> float | None:
     return None if not whole else part / whole
 
 
-def wilson(k: int, n: int, z: float = Z_95) -> tuple[float | None, float | None]:
+def wilson(k: float, n: float, z: float = Z_95) -> tuple[float | None, float | None]:
     """Intervalle de Wilson de ``k / n`` ; ``(None, None)`` si ``n <= 0`` ou ``k`` hors de
-    ``[0, n]``."""
+    ``[0, n]``. ``k`` et ``n`` peuvent être non entiers (effectif efficace)."""
     if n <= 0 or k < 0 or k > n:
         return None, None
     p = k / n
@@ -166,16 +168,48 @@ def bootstrap_ci[T](
     return _interval(draws)
 
 
-def bootstrap_strata[T](
+def percentile_interval(draws: Sequence[float | None]) -> tuple[float | None, float | None]:
+    """Percentiles 2,5 et 97,5 des tirages finis ; ``(None, None)`` sans tirage utilisable."""
+    return _interval(draws)
+
+
+def bootstrap_variance(draws: Sequence[float | None]) -> float | None:
+    """Variance (dénominateur ``B − 1``) des tirages finis ; ``None`` sous deux tirages."""
+    kept = [value for value in draws if value is not None and math.isfinite(value)]
+    if len(kept) < 2:
+        return None
+    mean = math.fsum(kept) / len(kept)
+    return math.fsum((value - mean) ** 2 for value in kept) / (len(kept) - 1)
+
+
+def effective_wilson(
+    p: float | None, variance: float | None, n: int
+) -> tuple[float | None, float | None, float | None]:
+    """``(n_eff, bas, haut)`` : Wilson de ``p`` sur l'effectif efficace
+    ``n_eff = p(1 − p) / variance``, borné à ``n`` (unités étiquetées qui entrent dans la mesure) ;
+    ``n_eff = n`` si la variance est nulle ou absente, ou si ``p`` vaut 0 ou 1 (une strate unanime
+    ne donne donc jamais un intervalle de largeur nulle). ``(None, None, None)`` si ``p`` est
+    absent ou ``n <= 0``."""
+    if p is None or n <= 0:
+        return None, None, None
+    p = min(1.0, max(0.0, p))
+    if variance is None or variance <= 0 or p <= 0.0 or p >= 1.0:
+        n_eff = float(n)
+    else:
+        n_eff = min(float(n), p * (1.0 - p) / variance)
+    low, high = wilson(p * n_eff, n_eff)
+    return n_eff, low, high
+
+
+def bootstrap_strata_draws[T](
     groups: Mapping[str, Sequence[T]],
     statistic: Callable[[Mapping[str, list[T]]], Sequence[float | None]],
     n_resamples: int = BOOTSTRAP_RESAMPLES,
     seed: int = 0,
-) -> list[tuple[float | None, float | None]]:
-    """Bootstrap stratifié : chaque strate (ordre alphabétique des noms) est rééchantillonnée
-    avec remise à sa taille. ``statistic`` rend un vecteur ; un intervalle par composante,
-    les tirages sans valeur étant écartés composante par composante. Un vecteur de longueur
-    différente d'un tirage à l'autre lève ``ValueError`` (erreur de programmation)."""
+) -> list[list[float | None]]:
+    """Tirages du bootstrap stratifié, une colonne par composante de ``statistic`` : chaque strate
+    (ordre alphabétique des noms) est rééchantillonnée avec remise à sa taille. Un vecteur de
+    longueur différente d'un tirage à l'autre lève ``ValueError`` (erreur de programmation)."""
     names = sorted(groups)
     rng = random.Random(seed)
     columns: list[list[float | None]] | None = None
@@ -190,8 +224,18 @@ def bootstrap_strata[T](
             )
         for column, value in zip(columns, values, strict=True):
             column.append(value)
-    if columns is None:
-        return []
+    return [] if columns is None else columns
+
+
+def bootstrap_strata[T](
+    groups: Mapping[str, Sequence[T]],
+    statistic: Callable[[Mapping[str, list[T]]], Sequence[float | None]],
+    n_resamples: int = BOOTSTRAP_RESAMPLES,
+    seed: int = 0,
+) -> list[tuple[float | None, float | None]]:
+    """Percentiles du bootstrap stratifié (``bootstrap_strata_draws``), un intervalle par
+    composante, les tirages sans valeur étant écartés composante par composante."""
+    columns = bootstrap_strata_draws(groups, statistic, n_resamples, seed)
     return [_interval(column) for column in columns]
 
 

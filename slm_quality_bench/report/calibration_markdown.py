@@ -391,8 +391,12 @@ def _stratified(report: Mapping[str, Any]) -> list[str]:
         "publiées à côté.",
         "",
         f"Jury : {jury}. Strates recalculées depuis les verdicts actuels : « faux » si plus de la "
-        "moitié du jury dit faux. Intervalles par bootstrap stratifié "
-        f"({fr_int(block['bootstrap']['resamples'])} tirages, graine {block['bootstrap']['seed']}).",
+        "moitié du jury dit faux. Intervalles de Wilson à 95 % sur un effectif efficace : le "
+        "nombre d'unités étiquetées qui donnerait la même incertitude sans pondération, estimé "
+        "par bootstrap stratifié "
+        f"({fr_int(block['bootstrap']['resamples'])} tirages, graine {block['bootstrap']['seed']}) "
+        "et jamais supérieur au nombre réel ; une strate unanime garde donc un intervalle de "
+        "largeur non nulle.",
         "",
     ]
     strata_rows = [

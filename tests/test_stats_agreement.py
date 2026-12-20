@@ -12,7 +12,9 @@ from slm_quality_bench.stats import agreement
 from slm_quality_bench.stats.agreement import (
     bootstrap_ci,
     bootstrap_strata,
+    bootstrap_variance,
     confusion,
+    effective_wilson,
     krippendorff_alpha_nominal,
     newcombe_diff,
     scott_pi,
@@ -154,6 +156,30 @@ def test_bootstrap_strata_keeps_stratum_sizes():
     assert set(sizes) == {(2, 3)}
     assert first == (2.0, 2.0)
     assert second == (None, None)
+
+
+def test_effective_wilson_bounds_and_degenerate_cases():
+    # Variance nulle et p = 1 : n_eff = n ; Wilson(10, 10) = [0,7225 ; 1].
+    n_eff, low, high = effective_wilson(1.0, 0.0, 10)
+    assert n_eff == 10.0
+    assert (low, high) == pytest.approx((0.722467, 1.0), abs=1e-6)
+    # p = 0, variance absente : Wilson(0, 4), borne haute z² / (4 + z²).
+    assert effective_wilson(0.0, None, 4) == pytest.approx((4.0, 0.0, 0.489891), abs=1e-6)
+    # n_eff = 0,25 / 0,01 = 25 < 100 : Wilson(12,5 ; 25) = [0,3175 ; 0,6825].
+    assert effective_wilson(0.5, 0.01, 100) == pytest.approx((25.0, 0.317522, 0.682478), abs=1e-6)
+    # n_eff = 250 borné à n = 100 : Wilson(50, 100) = [0,4038 ; 0,5962].
+    assert effective_wilson(0.5, 0.001, 100) == pytest.approx((100.0, 0.403832, 0.596168), abs=1e-6)
+    assert effective_wilson(None, 0.01, 10) == (None, None, None)
+    assert effective_wilson(0.5, 0.01, 0) == (None, None, None)
+
+
+def test_wilson_accepts_a_non_integer_size():
+    assert wilson(12.5, 25) == pytest.approx((0.317522, 0.682478), abs=1e-6)
+
+
+def test_bootstrap_variance_uses_b_minus_one():
+    assert bootstrap_variance([1.0, 2.0, 3.0, None]) == pytest.approx(1.0)
+    assert bootstrap_variance([1.0, None]) is None
 
 
 def test_bootstrap_strata_refuses_vectors_of_varying_length():
