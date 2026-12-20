@@ -282,7 +282,7 @@ judges:
   # améliorer les produits de Google, avec relecture humaine possible : elle contaminerait le
   # banc). Préversion : nom de modèle non daté, Google peut le changer ; seuils à recaler d'une
   # version à l'autre selon sa doc. Français non documenté. Clé : variable GEMINI_API_KEY.
-  gemini-decision:
+  gemini-decision: &gemini_decision
     kind: systemone
     api: gemini
     local: false
@@ -298,3 +298,6 @@ judges:
       output_per_mtok: 0.0
       source: "https://aistudio.google.com/docs/decisions-api (offre payante, relevé le 2026-12-16)"
       checked: 2026-12-16
+  # Rejeu de Gemini Decision 2 (calibration renforcée, story 11.3) : mêmes règles que
+  # haiku-replay (alias, identifiant distinct).
+  gemini-decision-replay: *gemini_decision
