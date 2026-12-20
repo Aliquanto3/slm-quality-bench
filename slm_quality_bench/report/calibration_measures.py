@@ -688,6 +688,12 @@ def _model_items(units: Sequence[Unit], quota: int, seed: int) -> list[Unit]:
     return chosen
 
 
+def order_items(units: Sequence[Unit], seed: int) -> list[Unit]:
+    """Ordre final des items à étiqueter : empreinte ``[seed, "calibration-order", key]``."""
+    order = _hash_key(seed, "calibration-order")
+    return sorted(units, key=lambda u: order(u.key))
+
+
 @dataclass(frozen=True)
 class Sample:
     items: list[Unit]
