@@ -87,3 +87,17 @@ Chaque story met à jour `docs/spec/juge-et-calibration.md` et la section « Cal
 Points à noter, hors de cette fiche :
 - la réutilisation des 60 items dans EvalDojo (copie de textes de réponses dans un autre dépôt) se décidera du côté d'EvalDojo ;
 - ici, rien ne sort de `data/`.
+
+## Revue
+
+### Story 11.2 — Passe 1 (2026-12-20, SHA revu 032b243, CI absente : branche non poussée, consigne de l'orchestrateur)
+
+Base : fusion de `origin/feat/calibration-11-1-tirage-stratifie` (conflit de `juge-et-calibration.md` résolu en gardant les deux contenus).
+
+- Important · medium · second avis 1 · corrigé · consigne `.md` et journal faisaient remettre le `.jsonl` (clés, donc modèles) à l'annotateur : seule la page `.html` est remise, le `.md` renvoie à la page, le `.jsonl` reste chez qui coordonne ; test de cécité étendu (le `.md` ne cite plus de `.jsonl`, journal vérifié).
+- Important · medium · second avis 2 · corrigé · export sans identité : en-tête `annotator`, `campaign`, `keys_sha256` (empreinte de la liste ordonnée des clés), `name` écrit par la page ; `calibrate-import` refuse toute discordance et vérifie `author` ligne par ligne (tests : autre annotateur, autre nom, autre campagne, autre empreinte, export d'A1 présenté comme A2, en-tête absent).
+- Nit · low · second avis 3 · corrigé · `--name t --annotators x` pouvait réécrire les fichiers non remplis de l'échantillon `t-x` : refus si `sample-<c>-<nom>-<A>.json` existe (l'autre sens était déjà bloqué par l'auteur prérempli) ; noms de fichiers de la spec inchangés.
+- Nit · low · second avis 4 · corrigé · import répétable sur export cumulatif (item déjà importé : même `label`, `labeled_at`, `note` exigés, sinon refus) ; le tirage stratifié écarte les clés de tout `labels-todo-<c>*.jsonl`, rempli ou non.
+- Nit · low · second avis 5 · rejeté · `"annotators": null` toujours écrit : schéma non publié, aucun manifeste existant, champ facultatif au schéma.
+- Reporté · vérification manuelle : ouvrir une page `.html` générée dans un navigateur, étiqueter deux items, exporter, puis `calibrate-import` sur l'export (le JS n'est pas exécuté par les tests).
+- Complexité : aucun constat (structures bornées par la taille de l'échantillon).

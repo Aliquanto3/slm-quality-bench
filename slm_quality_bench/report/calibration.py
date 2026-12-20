@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common import config, paths
-from ..common.canonical import canonical_bytes, pretty_bytes
+from ..common.canonical import canonical_bytes, pretty_bytes, sha256_hex
 from ..common.logs import setup_logging
 from ..common.manifest import blocking_hash
 from ..common.schemas import SchemaValidationError, validate
@@ -585,6 +585,13 @@ def _sample_items(
     return _label_bytes(drawn, None), markdown
 
 
+def export_fingerprint(keys: Sequence[Unit] | Sequence[str]) -> str:
+    """Empreinte de la liste ordonnée des clés d'un jeu d'annotateur, embarquée dans sa page et
+    recopiée dans l'en-tête de l'export : ``calibrate-import`` refuse un export d'un autre jeu.
+    Un ``sha256`` ne révèle aucune clé."""
+    return sha256_hex(["calibration-export", [k if isinstance(k, str) else k.key for k in keys]])
+
+
 def _parse_jury(strata: str | Sequence[str]) -> list[str]:
     ids = (
         [part.strip() for part in strata.split(",")]
@@ -667,10 +674,11 @@ def _sampled_keys(campaign: str) -> set[str]:
     return keys
 
 
-def _unfilled_todo_keys(campaign: str, skip: Sequence[Path]) -> set[str]:
-    """Clés de la campagne présentes dans un ``labels-todo-<c>*.jsonl`` encore non rempli, simple
-    ou d'annotateur. Le motif de nom peut attraper une autre campagne : le préfixe ``<c>|`` de la
-    clé tranche. ``skip`` : fichiers que le tirage en cours va réécrire."""
+def _todo_keys(campaign: str, skip: Sequence[Path]) -> set[str]:
+    """Clés de la campagne présentes dans un ``labels-todo-<c>*.jsonl``, simple ou d'annotateur,
+    rempli ou non (un jeu rempli à moitié n'est pas encore dans ``labels.jsonl``). Le motif de nom
+    peut attraper une autre campagne : le préfixe ``<c>|`` de la clé tranche. ``skip`` : fichiers
+    que le tirage en cours va réécrire."""
     keys: set[str] = set()
     directory = paths.calibration_dir()
     if not directory.is_dir():
@@ -679,19 +687,14 @@ def _unfilled_todo_keys(campaign: str, skip: Sequence[Path]) -> set[str]:
     for path in sorted(
         directory.glob(f"labels-todo-{paths.check_id(campaign, 'campagne')}*.jsonl")
     ):
-        if path in skip or _filled_lines(path, _todo_author(path)):
+        if path in skip:
             continue
+        _check_hand_edited(path)
         for line_no, record in enumerate(_lines(path, path.name), start=1):
             _validated(record, "qb.label/1", f"{path.name} ligne {line_no}")
             if record["key"].startswith(prefix):
                 keys.add(record["key"])
     return keys
-
-
-def _todo_author(path: Path) -> str | None:
-    """Auteur prérempli d'un jeu d'annotateur (celui de sa première ligne), sinon ``None``."""
-    first = _lines(path, path.name)[:1]
-    return first[0].get("author") if first else None
 
 
 def _group_counts(units: Sequence[Unit]) -> dict[str, int]:
@@ -748,6 +751,13 @@ def calibrate_sample(
         _check_unfilled(jsonl_path)
     else:
         for annotator in annotator_ids:
+            # « <nom>-<A> » peut être le nom d'un autre échantillon : ne pas réécrire ses fichiers.
+            clash = paths.sample_manifest_path(campaign, f"{name}-{annotator}")
+            if clash.exists():
+                raise ReportError(
+                    f"{clash.name} existe : les fichiers de l'annotateur {annotator} prendraient "
+                    "son nom ; choisir un autre --name"
+                )
             _check_unfilled(paths.labels_todo_path(campaign, ".jsonl", name, annotator), annotator)
     inputs = load_inputs(campaign, partial=True)
     units, records = read_units(inputs)
@@ -789,14 +799,14 @@ def calibrate_sample(
                 for annotator in annotator_ids
             ]
         )
-        pending = _unfilled_todo_keys(campaign, rewritten)
+        pending = _todo_keys(campaign, rewritten)
         before = len(reservoir)
         by_todo = sum(1 for unit in reservoir if unit.key in pending and unit.key not in previous)
         reservoir = [unit for unit in reservoir if unit.key not in previous | pending]
         sampled = before - len(reservoir)
         logger.info(
             "%d unités déjà tirées par un manifeste d'échantillon de la campagne ou présentes "
-            "dans un labels-todo non rempli : écartées (dont %d seulement par un labels-todo)",
+            "dans un labels-todo : écartées (dont %d seulement par un labels-todo)",
             sampled,
             by_todo,
         )
@@ -954,7 +964,7 @@ def _sample_stratified(
                 campaign, items, todo_stem=jsonl_path.stem, annotator=annotator
             ).encode("utf-8")
             files[paths.labels_todo_path(campaign, ".html", name, annotator)] = (
-                render_labeling_page(campaign, name, annotator, items)
+                render_labeling_page(campaign, name, annotator, items, export_fingerprint(ordered))
             )
         target = paths.labels_todo_path(campaign, ".md", name, annotators[0])
     document = {
@@ -989,9 +999,10 @@ def _sample_stratified(
     )
     if annotators is not None:
         logger.info(
-            "Annotateurs %s : remettre à chacun son seul .html (ou .md et .jsonl) ; un export de "
-            "la page s'importe par calibrate-import ; les étiquettes s'ajoutent à "
-            "calibration/labels.jsonl à la fin, par Anaël seul",
+            "Annotateurs %s : remettre à chacun sa seule page .html (le .md en est une copie "
+            "texte, à l'aveugle) ; le .jsonl, qui porte les clés et donc les modèles, reste chez "
+            "qui coordonne : calibrate-import y verse l'export de la page ; les étiquettes "
+            "s'ajoutent à calibration/labels.jsonl à la fin, par Anaël seul",
             ", ".join(annotators),
         )
     return target

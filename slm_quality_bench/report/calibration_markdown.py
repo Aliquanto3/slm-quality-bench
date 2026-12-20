@@ -461,17 +461,10 @@ def render_labels_todo(
             if bullets:
                 lines.append("")
         lines += [
-            f"Reporter la décision dans la ligne de même rang de `{stem}.jsonl` (item 1 = ligne 1 "
-            "de ce fichier-là) :",
-            "",
-            '- `"label"` : `true`, `false` ou `"undecidable"` (laisser `null` pour plus tard) ;',
-            '- `"labeled_at"` : la date (`AAAA-MM-JJ`) ; `"note"` : remarque facultative '
-            "(sinon `null`) ;",
-            '- `"author"` est déjà rempli : ne pas le modifier.',
-            "",
-            "Fichier en UTF-8 sans BOM, une ligne par item, chaque ligne terminée par un retour "
-            "à la ligne, la dernière comprise. Le rendre ensuite à la personne qui coordonne "
-            "l'étiquetage. Il contient des réponses de modèles : ne pas le diffuser.",
+            f"Les décisions se prennent dans la page `{stem}.html` (mêmes items, mêmes numéros) : "
+            "elle les garde dans le navigateur, puis « Exporter » télécharge le fichier à renvoyer "
+            "à la personne qui coordonne l'étiquetage. Ce fichier-ci en est une copie texte. Il "
+            "contient des réponses de modèles : ne pas le diffuser.",
         ]
     for item in items:
         lines += [

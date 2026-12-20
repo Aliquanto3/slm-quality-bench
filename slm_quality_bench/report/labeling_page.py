@@ -8,7 +8,9 @@ Les textes (consigne, critère, réponse) sont échappés par ``html.escape`` ; 
 embarqué n'écrit jamais ``<`` (protégé contre ``</script>``). Sortie déterministe : aucune date
 ni aléa à la génération. Les décisions vivent dans le ``localStorage`` du navigateur, sous une
 clé propre au fichier ; « Exporter » télécharge ``labels-export-<c>-<nom>-<A>.jsonl``, lu par
-``calibrate-import``.
+``calibrate-import`` : une ligne d'en-tête (``campaign``, ``name``, ``annotator`` et
+``keys_sha256``, empreinte de la liste ordonnée des clés du jeu, qui ne révèle aucune clé), puis
+une ligne par item étiqueté.
 """
 
 from __future__ import annotations
@@ -140,6 +142,8 @@ _JS = """
                                  note: note === "" ? null : note}));
     });
     if (lines.length === 0) { window.alert("Aucun item étiqueté."); return; }
+    lines.unshift(JSON.stringify({annotator: cfg.annotator, campaign: cfg.campaign,
+                                  keys_sha256: cfg.keys_sha256, name: cfg.name}));
     var blob = new Blob([lines.join("\\n") + "\\n"], {type: "application/x-ndjson"});
     var link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -194,16 +198,22 @@ def _item_html(item: Mapping[str, Any]) -> str:
 
 
 def render_labeling_page(
-    campaign: str, name: str, annotator: str, items: Sequence[Mapping[str, Any]]
+    campaign: str,
+    name: str,
+    annotator: str,
+    items: Sequence[Mapping[str, Any]],
+    keys_sha256: str,
 ) -> bytes:
     """Page complète d'un annotateur, en UTF-8. ``items`` : ``number``, ``criterion_question``,
     ``instruction``, ``answer`` (même forme que pour ``render_labels_todo``) ; rien d'autre n'est
-    lu, donc aucune clé ni aucun nom de modèle ne peut y passer."""
+    lu, donc aucune clé ni aucun nom de modèle ne peut y passer. ``keys_sha256`` : empreinte de la
+    liste ordonnée des clés du jeu (``export_fingerprint``), recopiée dans l'en-tête de l'export."""
     config = {
         "campaign": campaign,
         "name": name,
         "annotator": annotator,
         "count": len(items),
+        "keys_sha256": keys_sha256,
         "storage_key": f"{STORAGE_PREFIX}:{campaign}:{name}:{annotator}",
         "export_name": paths.labels_export_name(campaign, name, annotator),
     }
