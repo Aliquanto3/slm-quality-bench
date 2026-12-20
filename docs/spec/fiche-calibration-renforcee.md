@@ -101,3 +101,10 @@ Base : fusion de `origin/feat/calibration-11-1-tirage-stratifie` (conflit de `ju
 - Nit · low · second avis 5 · rejeté · `"annotators": null` toujours écrit : schéma non publié, aucun manifeste existant, champ facultatif au schéma.
 - Reporté · vérification manuelle : ouvrir une page `.html` générée dans un navigateur, étiqueter deux items, exporter, puis `calibrate-import` sur l'export (le JS n'est pas exécuté par les tests).
 - Complexité : aucun constat (structures bornées par la taille de l'échantillon).
+
+### Story 11.2 — Passe 2 (2026-12-20, SHA revu 2765dab, CI absente : branche non poussée, consigne de l'orchestrateur)
+
+Base : fusion de `origin/main` (11.1 en 9538b7c), sans conflit. Relu : `0a971e7` seul.
+
+- Aucun constat Important. Empreinte : calculée sur les `Unit` dans l'ordre même du `.jsonl` écrit (`_label_bytes(ordered, …)`), recomputée à l'import sur les clés du `.jsonl` ; l'en-tête lie annotateur, nom et campagne, l'ordre propre à chaque annotateur distingue A1 de A2 (test dédié). Import : tout est validé avant l'unique écriture atomique, aucune écriture si rien de nouveau, valeur modifiée refusée sur chacun des trois champs (test paramétré). Cécité : le `.md` ne cite plus que la page, la page ne reçoit que l'empreinte (une liste ordonnée complète, non inversible). Sens inverse de la collision (`--name t-a2` après `--name t --annotators …,a2`) : bloqué par l'auteur prérempli, vérifié dans `_filled_lines`.
+- Complexité : aucun constat.
