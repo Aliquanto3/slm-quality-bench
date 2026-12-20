@@ -497,6 +497,7 @@ python -m slm_quality_bench judge --campaign pilot-20261017 --judge mimo --max-c
 # Rejeu de Haiku (stabilité) : identifiant distinct haiku-replay, mêmes réglages (alias YAML)
 python -m slm_quality_bench judge --campaign pilot-20261017 --judge haiku-replay --max-cost-usd 5
 # Rejeux d'Opus et de Gemini Decision 2 (calibration renforcée, story 11.3), plafond obligatoire
+# (le plafond doit couvrir la dépense déjà faite plus l'estimation du lot suivant : environ 8,4 $ pour un lot Opus de 100)
 python -m slm_quality_bench judge --campaign pilot-20261017 --judge opus-replay --max-cost-usd 4
 python -m slm_quality_bench judge --campaign pilot-20261017 --judge gemini-decision-replay --max-cost-usd 0.10
 # 2. Échantillon à étiqueter : calibration/labels-todo-<c>.jsonl et .md
