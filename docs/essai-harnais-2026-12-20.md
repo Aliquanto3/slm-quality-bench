@@ -47,9 +47,46 @@ Au premier passage, les dossiers de travail étaient sous le dépôt. Pi, OpenCo
 - **Trafic sortant (AD-15)** : sans trafic observé, le témoin, Pi, mini-swe-agent, CodeAF (télémétrie coupée) et Claude Code (avec ses variables). Avec du trafic malgré les réglages : OpenCode, Vibe, Goose, et Codex (une connexion `git-remote-https` à chaque passage, lancée par Codex lui-même). Pour ces quatre, il faut identifier les destinations, au pare-feu ou par une capture, puis les bloquer avant toute campagne.
 - **FreeHand** : v2, quand Windows sera pris en charge (ou si WSL2 est installé).
 
+## Passages complémentaires (2026-12-20, soir)
+
+Trois passages de plus, tous avec le **proxy piège** : `HTTPS_PROXY`, `HTTP_PROXY` et `ALL_PROXY` pointent vers un proxy local qui note la destination demandée puis la refuse (403). `NO_PROXY` est réservé à la boucle locale, et `NODE_USE_ENV_PROXY=1` est posé pour Node. La surveillance des connexions directes reste active pour repérer ce qui contourne le proxy. Codex tourne désormais sans bac à sable.
+
+1. **Second modèle** : `gemma4:e4b-it-qat` (alias `harnais-gemma4-e4b`, 16 384), réflexion laissée par défaut.
+2. **Réflexion et titre coupés** : qwen3.5:4b. Le relais coupe la réflexion : `think: false` sur l'API native, `reasoning_effort: none` et `enable_thinking: false` sur `/v1/chat/completions`, `reasoning.effort: none` sur `/v1/responses`, `thinking: disabled` sur `/v1/messages`. La requête de titre est coupée chez OpenCode (`agent.title.disable`) et chez Goose (`GOOSE_DISABLE_SESSION_NAMING=1`).
+3. **llama-server** : amont b13097, même GGUF que qwen3.5:4b d'Ollama, arguments d'AD-19 et `--cache-ram 0`, contexte 16 384. Réflexion et titre coupés comme au passage 2. Fournisseurs compatibles OpenAI : témoin en `/v1`, Goose en fournisseur `openai`, Codex en fournisseur personnalisé `llamacpp` sur l'API Responses.
+
+| Harnais | gemma4 e4b : 1re requête, tâche, durée | qwen sans réflexion : 1re requête, tâche, durée | llama-server : 1re requête, tâche, durée |
+|---|---|---|---|
+| Témoin | 277, réussie, 12 s | 521, réussie, 8 s | 521, réussie, 5 s |
+| mini-swe-agent | 774, guillemets en trop, 37 s | 733, guillemets en trop, 17 s | 733, guillemets en trop, 16 s |
+| Pi | 1 791, réussie, 10 s | 2 017, réussie, 7 s | 2 015, réussie, 7 s |
+| CodeAF `exec` | 3 404, réussie, 12 s | 3 664, réussie, 7 s | 3 655, réussie, 6 s |
+| Codex (sans bac à sable) | 8 490, réussie, 18 s | 4 577, fichier écrit **en UTF-16** (redirection PowerShell), 10 s | **échec** : erreur 500 du modèle de conversation (template Jinja) du GGUF, « System message must be at the beginning » |
+| Goose | 465 (titre), puis 4 279, réussie, 10 s | 449 (titre toujours là), puis 5 426, réussie, 8 s | 449, puis 5 454, réussie, 7 s |
+| CodeAF `do` | 5 761, réussie, 41 s | 6 177, réussie, 33 s | 6 160, réussie mais **545 s, 182 requêtes**, contexte plein (16 377), erreurs d'arguments JSON, arrêt par délai (code 124) |
+| OpenCode | 586 (titre), puis 8 209, réussie, 12 s | 8 980 (titre supprimé), réussie, 11 s | 8 860, réussie, 10 s |
+| Vibe | 8 666, réussie, 17 s | 9 488, réussie, 14 s | 9 397, réussie, 16 s |
+| Claude Code | 12 516, réussie, 15 s | 13 767, réussie, 12 s | **échec** : même erreur de template que Codex, 177 s |
+
+### Ce que ces passages ajoutent
+
+- **Appels d'outils compris par 2 modèles (§ 5, point 5)** : sur Ollama, avec gemma4 e4b comme avec qwen3.5:4b, tous les harnais font la tâche. OpenCode échouait avec qwen quand la réflexion était active ; il réussit avec gemma et avec qwen sans réflexion.
+- **Couper la réflexion** : aucun caractère de raisonnement ne passe plus, sur les deux serveurs. Les durées baissent d'un tiers à la moitié, et aucun harnais n'est cassé. C'est le réglage à retenir pour le banc, à moins de mesurer la réflexion comme une variable.
+- **Requête de titre** : `agent.title.disable` supprime bien celle d'OpenCode. Celle de Goose subsiste malgré `GOOSE_DISABLE_SESSION_NAMING=1`, mais sans réflexion elle ne coûte plus que 5 tokens de sortie.
+- **Trafic sortant identifié** : le proxy piège a reçu et refusé les destinations suivantes, et les harnais ont fait la tâche malgré le refus :
+  - OpenCode : `github.com` et `registry.npmjs.org` ;
+  - Codex : `chatgpt.com`, `api.github.com` et `github.com` ;
+  - Vibe : `chat.mistral.ai` ;
+  - Goose : `models.dev`.
+
+  Aucun de ces quatre n'a contourné le proxy. Le blocage par l'environnement suffit pour eux, sans toucher au pare-feu.
+- **CodeAF `do` contourne le proxy** : des sous-processus `git.exe`, `bash.exe` et `conhost.exe` ont joint GitHub et d'autres hôtes, dont des adresses Google Cloud, directement. C'est arrivé au passage sans réflexion et au passage llama-server ; on l'avait déjà vu au premier passage (adresse Azure). Son journal d'appels n'en garde pas le contenu, donc je ne peux pas dire si ces commandes viennent du modèle ou de CodeAF lui-même. **Avant une campagne, il faut une règle de pare-feu sortante par programme**, ce qui demande des droits d'administrateur et l'accord d'Anaël, ou bien écarter `do`. CodeAF `exec` n'a jamais rien émis.
+- **llama-server** : les harnais qui n'envoient de message système qu'en tête marchent tous. Codex et Claude Code envoient d'autres messages système en cours de conversation, que le template Jinja du GGUF de qwen3.5 refuse, alors qu'Ollama les accepte. Il faudrait un template plus tolérant (`--chat-template-file`) pour ces deux-là.
+- **Taille des invites selon le modèle** : la tokenisation de gemma donne 5 à 15 % de tokens en moins que qwen, sauf chez Codex, dont la première requête double (8 490 contre 4 577). Codex semble envoyer d'autres consignes selon le modèle ; à vérifier.
+- **Robustesse du contrôle** : mini-swe-agent (`echo "…"` sous cmd.exe) et Codex (redirection PowerShell en UTF-16) produisent des fichiers presque justes. Le banc devra décider si l'encodage et les guillemets comptent comme des erreurs.
+
 ## Reste à faire du § 5
 
-1. Second modèle admis, pour le point 5 (appels d'outils compris par 2 modèles).
-2. Même essai contre llama-server.
-3. Identification et blocage des connexions sortantes d'OpenCode, Vibe, Goose et Codex.
-4. Coupure de la requête de titre (OpenCode, Goose) et de la réflexion pour les harnais qui ne la règlent pas.
+1. Règle de pare-feu sortante pour CodeAF `do` (droits d'administrateur), ou exclusion de `do`.
+2. Template tolérant pour Codex et Claude Code sur llama-server.
+3. Identifier pourquoi Goose garde sa requête de titre (valeur attendue de `GOOSE_DISABLE_SESSION_NAMING`).
