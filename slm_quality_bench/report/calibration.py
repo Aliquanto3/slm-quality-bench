@@ -14,13 +14,15 @@ ligne ``usage = writing`` et ``status = ok`` (même règle que ``judge/units.py`
 - ``calibrate-sample --campaign <c> [--size 100] [--seed 0]`` écrit
   ``calibration/labels-todo-<c>.jsonl`` (lignes ``qb.label/1`` à étiqueter) et
   ``labels-todo-<c>.md`` (consigne, réponse et critère de chaque item : seul fichier qui en
-  contient, sous ``data/``).
+  contient, sous ``data/``). Avec ``--strata --name`` : tirage stratifié ; avec ``--annotators`` :
+  un jeu ``labels-todo-<c>-<nom>-<A>.{jsonl,md,html}`` à l'aveugle par annotateur (``calibrate-import``,
+  ``report/calibration_import.py``, y remplit le ``.jsonl`` depuis l'export de la page).
 
 Jamais d'écriture de ``labels.jsonl``, ``judgment.jsonl``, ``grading.jsonl`` ni sous
 ``benchmarks/`` ; aucun juge, ni Ollama, ni réseau, ni ``machine.lock``.
 
 Codes de sortie : 0 ; 1 si les entrées sont incohérentes (ligne hors schéma, de jugement d'un
-autre manifeste ou d'un autre juge, clé inconnue ou en double, étiquette invalide, BOM ou
+autre manifeste ou d'un autre juge, clé inconnue, paire (clé, auteur) en double, étiquette invalide, BOM ou
 dernière ligne sans fin de ligne ou date impossible dans ``labels.jsonl``, ``judgment.jsonl``
 sans ``manifest.json``, ``labels-todo-<c>.jsonl`` déjà en partie rempli, échantillon sans unité
 jugeable) : rien n'est écrit ; 2 si ``campaigns/<c>.yaml`` est absent ou invalide, ou si un
@@ -59,8 +61,10 @@ from .calibration_measures import (
     draw_sample,
     is_counting,
     order_items,
+    order_items_for,
 )
 from .inputs import CampaignInputs, ReportError, _read_manifest, load_inputs
+from .labeling_page import render_labeling_page
 from .pilot_commands import _lines, _validated, _write_atomic
 
 logger = logging.getLogger(__name__)
@@ -75,6 +79,7 @@ _TODO_FIELDS = ("label", "author", "labeled_at", "note")
 DEFAULT_JURY = ("opus", "mimo", "gemini-decision")
 DEFAULT_FALSE_SHARE = 0.5
 SAMPLE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+ANNOTATOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
 
 # -- Consigne et réponse vues par le juge (reprises de judge/prompt.py, test d'égalité) -----
@@ -269,31 +274,52 @@ def _check_hand_edited(path: Path) -> None:
         )
 
 
+def _reference_labels(
+    by_key: Mapping[str, Mapping[str, bool | str]],
+) -> tuple[dict[str, bool], int]:
+    """Étiquette de référence par clé : majorité stricte des ``true``/``false`` des auteurs
+    (``undecidable`` ne vote pas) ; une égalité retire la clé et la compte. Rend aussi ce
+    compte."""
+    values: dict[str, bool] = {}
+    ties = 0
+    for key, votes in by_key.items():
+        yes = sum(1 for label in votes.values() if label is True)
+        no = sum(1 for label in votes.values() if label is False)
+        if yes == no:
+            ties += 1 if yes else 0
+        else:
+            values[key] = yes > no
+    return values, ties
+
+
 def read_labels(campaign: str, unit_keys: frozenset[str]) -> Labels:
     """Étiquettes ``qb.label/1`` de ``calibration/labels.jsonl`` ; fichier absent : aucune.
 
     BOM UTF-8 en tête ou dernière ligne sans fin de ligne : refusés (``read_jsonl`` ignorerait
-    la dernière étiquette). Ligne hors schéma, clé en double, clé de la campagne qui n'est pas
-    une unité jugeable : ``ReportError`` avec le numéro de ligne. Lignes d'autres campagnes,
-    ``null`` et ``undecidable`` : comptées, hors de l'accord."""
+    la dernière étiquette). Ligne hors schéma, paire (clé, auteur) en double (une même clé chez
+    deux auteurs est admise), clé de la campagne qui n'est pas une unité jugeable :
+    ``ReportError`` avec le numéro de ligne. Lignes d'autres campagnes, ``null`` et
+    ``undecidable`` : comptées, hors de l'accord. Référence par clé : majorité stricte des
+    ``true``/``false`` des auteurs (voir ``Labels``)."""
     path = paths.labels_path()
     if not path.exists():
         return Labels(False, 0, {}, 0, 0, 0)
     _check_hand_edited(path)
     prefix = f"{campaign}|"
-    values: dict[str, bool] = {}
-    seen: set[str] = set()
+    seen: set[tuple[str, str | None]] = set()
     keys: set[str] = set()
+    by_key: dict[str, dict[str, bool | str]] = {}
+    by_author: dict[str, dict[str, bool | str]] = {}
     to_label = undecidable = other = 0
     records = _lines(path, "labels.jsonl")
     for line_no, record in enumerate(records, start=1):
         where = f"labels.jsonl ligne {line_no}"
         _validated(record, "qb.label/1", where)
         _check_labeled_at(record["labeled_at"], where)
-        key = record["key"]
-        if key in seen:
-            raise ReportError(f"{where} : clé en double {key}")
-        seen.add(key)
+        key, author = record["key"], record["author"]
+        if (key, author) in seen:
+            raise ReportError(f"{where} : paire (clé, auteur) en double ({key}, {author})")
+        seen.add((key, author))
         if not key.startswith(prefix):
             other += 1
             continue
@@ -305,12 +331,23 @@ def read_labels(campaign: str, unit_keys: frozenset[str]) -> Labels:
         label = record["label"]
         if label is None:
             to_label += 1
-        elif label == "undecidable":
+            continue
+        if label == "undecidable":
             undecidable += 1
-        else:
-            values[key] = bool(label)
+        by_key.setdefault(key, {})[author] = label
+        by_author.setdefault(author, {})[key] = label
+    values, ties = _reference_labels(by_key)
     return Labels(
-        True, len(records), values, to_label, undecidable, other, campaign_keys=frozenset(keys)
+        True,
+        len(records),
+        values,
+        to_label,
+        undecidable,
+        other,
+        campaign_keys=frozenset(keys),
+        by_author=by_author,
+        multi_keys=frozenset(key for key, votes in by_key.items() if len(votes) >= 2),
+        ties=ties,
     )
 
 
@@ -453,15 +490,22 @@ def _log_report(report: Mapping[str, Any], target: Path) -> None:
 # -- calibrate-sample -----------------------------------------------------------------------
 
 
-def _check_unfilled(jsonl_path: Path) -> None:
+def _filled_lines(jsonl_path: Path, author: str | None = None) -> list[int]:
+    """Numéros des lignes déjà saisies d'un ``labels-todo`` : toute saisie compte (``label``, mais
+    aussi ``author``, ``labeled_at`` ou ``note`` posés avant le label). ``author`` : auteur
+    prérempli d'un jeu d'annotateur, qui n'est pas une saisie."""
     if jsonl_path.exists():
         _check_hand_edited(jsonl_path)
-    # Toute saisie compte : label, mais aussi author, labeled_at ou note posés avant le label.
-    filled = [
+    return [
         line_no
         for line_no, record in enumerate(_lines(jsonl_path, jsonl_path.name), start=1)
-        if any(record.get(field) is not None for field in _TODO_FIELDS)
+        if any(record.get(field) is not None for field in _TODO_FIELDS if field != "author")
+        or record.get("author") not in (None, author)
     ]
+
+
+def _check_unfilled(jsonl_path: Path, author: str | None = None) -> None:
+    filled = _filled_lines(jsonl_path, author)
     if filled:
         raise ReportError(
             f"{jsonl_path.name} contient déjà des étiquettes (ligne {filled[0]}, "
@@ -492,23 +536,12 @@ def _complete_judges(judges: Mapping[str, JudgeData], public_keys: set[str]) -> 
     return restricting
 
 
-def _sample_items(
-    inputs: CampaignInputs, records: Mapping[str, Any], drawn: Sequence[Unit], todo_stem: str | None
-) -> tuple[bytes, bytes]:
-    """Octets du ``.jsonl`` (lignes ``qb.label/1`` vides) et du ``.md`` (rang = numéro d'item)."""
-    label_lines = []
+def _item_texts(
+    inputs: CampaignInputs, records: Mapping[str, Any], drawn: Sequence[Unit]
+) -> list[dict[str, Any]]:
+    """Textes de chaque item (numéro = rang dans ``drawn``) : seuls ceux que voit l'annotateur."""
     items = []
     for number, unit in enumerate(drawn, start=1):
-        label_lines.append(
-            {
-                "schema": "qb.label/1",
-                "key": unit.key,
-                "label": None,
-                "author": None,
-                "labeled_at": None,
-                "note": None,
-            }
-        )
         question = inputs.questions[unit.question_id]
         criterion = next(c for c in question["criteria"] if c["id"] == unit.criterion)
         items.append(
@@ -522,9 +555,34 @@ def _sample_items(
                 "answer": final_answer(records[unit.generation_key]["output"]),
             }
         )
+    return items
+
+
+def _label_bytes(drawn: Sequence[Unit], author: str | None) -> bytes:
+    """Lignes ``qb.label/1`` vides, ``author`` prérempli (jeu d'un annotateur) ou nul."""
+    return b"".join(
+        canonical_bytes(
+            {
+                "schema": "qb.label/1",
+                "key": unit.key,
+                "label": None,
+                "author": author,
+                "labeled_at": None,
+                "note": None,
+            }
+        )
+        + b"\n"
+        for unit in drawn
+    )
+
+
+def _sample_items(
+    inputs: CampaignInputs, records: Mapping[str, Any], drawn: Sequence[Unit], todo_stem: str | None
+) -> tuple[bytes, bytes]:
+    """Octets du ``.jsonl`` (lignes ``qb.label/1`` vides) et du ``.md`` (rang = numéro d'item)."""
+    items = _item_texts(inputs, records, drawn)
     markdown = render_labels_todo(inputs.campaign, items, todo_stem=todo_stem).encode("utf-8")
-    jsonl_bytes = b"".join(canonical_bytes(line) + b"\n" for line in label_lines)
-    return jsonl_bytes, markdown
+    return _label_bytes(drawn, None), markdown
 
 
 def _parse_jury(strata: str | Sequence[str]) -> list[str]:
@@ -543,6 +601,27 @@ def _parse_jury(strata: str | Sequence[str]) -> list[str]:
     duplicates = sorted({judge_id for judge_id in ids if ids.count(judge_id) > 1})
     if duplicates:
         raise config.ConfigError(f"--strata : juge en double ({', '.join(duplicates)})")
+    return ids
+
+
+def _parse_annotators(annotators: str | Sequence[str]) -> list[str]:
+    ids = (
+        [part.strip() for part in annotators.split(",")]
+        if isinstance(annotators, str)
+        else [str(part).strip() for part in annotators]
+    )
+    for annotator in ids:
+        if not ANNOTATOR_RE.fullmatch(annotator):
+            raise config.ConfigError(
+                f"--annotators : motif ^[A-Za-z0-9][A-Za-z0-9_-]{{0,31}}$ attendu ({annotator!r})"
+            )
+    if len(ids) < 2:
+        raise config.ConfigError("--annotators : au moins deux pseudonymes attendus")
+    # Windows ne distingue pas A1 de a1 : leurs fichiers se confondraient.
+    folded = [annotator.lower() for annotator in ids]
+    duplicates = sorted({a for a, f in zip(ids, folded, strict=True) if folded.count(f) > 1})
+    if duplicates:
+        raise config.ConfigError(f"--annotators : pseudonyme en double ({', '.join(duplicates)})")
     return ids
 
 
@@ -588,6 +667,33 @@ def _sampled_keys(campaign: str) -> set[str]:
     return keys
 
 
+def _unfilled_todo_keys(campaign: str, skip: Sequence[Path]) -> set[str]:
+    """Clés de la campagne présentes dans un ``labels-todo-<c>*.jsonl`` encore non rempli, simple
+    ou d'annotateur. Le motif de nom peut attraper une autre campagne : le préfixe ``<c>|`` de la
+    clé tranche. ``skip`` : fichiers que le tirage en cours va réécrire."""
+    keys: set[str] = set()
+    directory = paths.calibration_dir()
+    if not directory.is_dir():
+        return keys
+    prefix = f"{campaign}|"
+    for path in sorted(
+        directory.glob(f"labels-todo-{paths.check_id(campaign, 'campagne')}*.jsonl")
+    ):
+        if path in skip or _filled_lines(path, _todo_author(path)):
+            continue
+        for line_no, record in enumerate(_lines(path, path.name), start=1):
+            _validated(record, "qb.label/1", f"{path.name} ligne {line_no}")
+            if record["key"].startswith(prefix):
+                keys.add(record["key"])
+    return keys
+
+
+def _todo_author(path: Path) -> str | None:
+    """Auteur prérempli d'un jeu d'annotateur (celui de sa première ligne), sinon ``None``."""
+    first = _lines(path, path.name)[:1]
+    return first[0].get("author") if first else None
+
+
 def _group_counts(units: Sequence[Unit]) -> dict[str, int]:
     return {
         "qwen": sum(1 for unit in units if unit.qwen),
@@ -603,10 +709,14 @@ def calibrate_sample(
     strata: str | Sequence[str] | None = None,
     false_share: float | None = None,
     name: str | None = None,
+    annotators: str | Sequence[str] | None = None,
 ) -> Path:
     """Tire l'échantillon à étiqueter et écrit ``labels-todo-<c>.{jsonl,md}`` ; rend le chemin
     du ``.md``. Avec ``strata`` (jury de juges) : tirage stratifié par consensus, fichiers
-    ``labels-todo-<c>-<name>.{jsonl,md}`` et manifeste ``sample-<c>-<name>.json``.
+    ``labels-todo-<c>-<name>.{jsonl,md}`` et manifeste ``sample-<c>-<name>.json``. Avec
+    ``annotators`` (pseudonymes, exige ``strata``) : un seul tirage, mais un jeu
+    ``labels-todo-<c>-<name>-<A>.{jsonl,md,html}`` par annotateur, dans son propre ordre, à la
+    place du fichier unique ; rend le ``.md`` du premier annotateur.
     ``config.ConfigError`` (code 2) ; ``ReportError`` (code 1) : rien n'est écrit."""
     if size < 1:
         raise config.ConfigError(f"--size : entier ≥ 1 attendu ({size})")
@@ -614,6 +724,8 @@ def calibrate_sample(
     if strata is None:
         if name is not None or false_share is not None:
             raise config.ConfigError("--name et --false-share n'ont de sens qu'avec --strata")
+        if annotators is not None:
+            raise config.ConfigError("--annotators n'a de sens qu'avec --strata")
     else:
         jury = _parse_jury(strata)
         if name is None:
@@ -626,12 +738,17 @@ def calibrate_sample(
             false_share = DEFAULT_FALSE_SHARE
         if not 0 <= false_share <= 1:
             raise config.ConfigError(f"--false-share : valeur dans [0, 1] attendue ({false_share})")
+    annotator_ids = _parse_annotators(annotators) if annotators is not None else None
     jsonl_path = paths.labels_todo_path(campaign, ".jsonl", name)
     target = paths.labels_todo_path(campaign, ".md", name)
     manifest_path = paths.sample_manifest_path(campaign, name) if name is not None else None
     if manifest_path is not None and manifest_path.exists():
         raise ReportError(f"{manifest_path.name} existe déjà : choisir un autre --name")
-    _check_unfilled(jsonl_path)
+    if annotator_ids is None:
+        _check_unfilled(jsonl_path)
+    else:
+        for annotator in annotator_ids:
+            _check_unfilled(paths.labels_todo_path(campaign, ".jsonl", name, annotator), annotator)
     inputs = load_inputs(campaign, partial=True)
     units, records = read_units(inputs)
     unit_keys = frozenset(unit.key for unit in units)
@@ -664,12 +781,24 @@ def calibrate_sample(
     sampled = 0
     if jury is not None:
         previous = _sampled_keys(campaign)
+        rewritten = (
+            [paths.labels_todo_path(campaign, ".jsonl", name)]
+            if annotator_ids is None
+            else [
+                paths.labels_todo_path(campaign, ".jsonl", name, annotator)
+                for annotator in annotator_ids
+            ]
+        )
+        pending = _unfilled_todo_keys(campaign, rewritten)
         before = len(reservoir)
-        reservoir = [unit for unit in reservoir if unit.key not in previous]
+        by_todo = sum(1 for unit in reservoir if unit.key in pending and unit.key not in previous)
+        reservoir = [unit for unit in reservoir if unit.key not in previous | pending]
         sampled = before - len(reservoir)
         logger.info(
-            "%d unités déjà tirées par un manifeste d'échantillon de la campagne : écartées",
+            "%d unités déjà tirées par un manifeste d'échantillon de la campagne ou présentes "
+            "dans un labels-todo non rempli : écartées (dont %d seulement par un labels-todo)",
             sampled,
+            by_todo,
         )
     logger.info(
         "Réservoir : %d unités jugeables publiques sur %d%s",
@@ -698,6 +827,7 @@ def calibrate_sample(
             seed=seed,
             false_share=false_share,
             name=name,
+            annotators=annotator_ids,
             population=population,
             restricting=restricting,
             counts={"total": total, "excluded_labeled": len(already), "excluded_sampled": sampled},
@@ -742,6 +872,7 @@ def _sample_stratified(
     seed: int,
     false_share: float,
     name: str,
+    annotators: Sequence[str] | None,
     population: Sequence[Unit],
     restricting: Sequence[JudgeData],
     counts: Mapping[str, int],
@@ -803,10 +934,29 @@ def _sample_stratified(
                 len(chosen),
             )
     drawn_units = order_items(drawn_units, seed)
-    jsonl_path = paths.labels_todo_path(campaign, ".jsonl", name)
-    target = paths.labels_todo_path(campaign, ".md", name)
     manifest_path = paths.sample_manifest_path(campaign, name)
-    jsonl_bytes, markdown = _sample_items(inputs, records, drawn_units, jsonl_path.stem)
+    files: dict[Path, bytes] = {}
+    if annotators is None:
+        jsonl_path = paths.labels_todo_path(campaign, ".jsonl", name)
+        target = paths.labels_todo_path(campaign, ".md", name)
+        files[jsonl_path], files[target] = _sample_items(
+            inputs, records, drawn_units, jsonl_path.stem
+        )
+    else:
+        # Un seul tirage ; chaque annotateur reçoit les mêmes clés dans son propre ordre.
+        for annotator in annotators:
+            ordered = order_items_for(drawn_units, seed, annotator)
+            jsonl_path = paths.labels_todo_path(campaign, ".jsonl", name, annotator)
+            target = paths.labels_todo_path(campaign, ".md", name, annotator)
+            items = _item_texts(inputs, records, ordered)
+            files[jsonl_path] = _label_bytes(ordered, annotator)
+            files[target] = render_labels_todo(
+                campaign, items, todo_stem=jsonl_path.stem, annotator=annotator
+            ).encode("utf-8")
+            files[paths.labels_todo_path(campaign, ".html", name, annotator)] = (
+                render_labeling_page(campaign, name, annotator, items)
+            )
+        target = paths.labels_todo_path(campaign, ".md", name, annotators[0])
     document = {
         "schema": SAMPLE_SCHEMA,
         "campaign": campaign,
@@ -823,22 +973,27 @@ def _sample_stratified(
         ],
         "reservoir": dict(counts),
         "strata": strata,
+        "annotators": list(annotators) if annotators is not None else None,
     }
     validate(document)
-    _write_atomic(
-        {jsonl_path: jsonl_bytes, target: markdown, manifest_path: canonical_bytes(document)}
-    )
+    files[manifest_path] = canonical_bytes(document)
+    _write_atomic(files)
     logger.info(
         "Échantillon stratifié de %d critères (taille demandée %d, graine %d, jury %s) écrit "
-        "dans %s, %s et %s",
+        "dans %s",
         len(drawn_units),
         size,
         seed,
         ", ".join(jury),
-        jsonl_path,
-        target,
-        manifest_path,
+        ", ".join(str(path) for path in files),
     )
+    if annotators is not None:
+        logger.info(
+            "Annotateurs %s : remettre à chacun son seul .html (ou .md et .jsonl) ; un export de "
+            "la page s'importe par calibrate-import ; les étiquettes s'ajoutent à "
+            "calibration/labels.jsonl à la fin, par Anaël seul",
+            ", ".join(annotators),
+        )
     return target
 
 
@@ -916,6 +1071,14 @@ def _configure_sample(parser: argparse.ArgumentParser) -> None:
         metavar="NOM",
         help="nom de l'échantillon stratifié (^[a-z0-9][a-z0-9-]{0,31}$ ; avec --strata seulement)",
     )
+    parser.add_argument(
+        "--annotators",
+        default=None,
+        metavar="A1,A2,…",
+        help="pseudonymes des annotateurs (au moins deux, ^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$) : un "
+        "jeu labels-todo-<c>-<nom>-<A>.{jsonl,md,html} à l'aveugle par annotateur ; avec --strata "
+        "seulement",
+    )
 
 
 def _execute(command: str, campaign: str, action: Any, refused: str) -> int:
@@ -963,6 +1126,7 @@ def _run_sample(args: argparse.Namespace) -> int:
             strata=args.strata,
             false_share=args.false_share,
             name=args.name,
+            annotators=args.annotators,
         ),
         "Échantillon refusé",
     )
@@ -980,7 +1144,8 @@ CALIBRATE = (
 CALIBRATE_SAMPLE = (
     SAMPLE_COMMAND,
     "Échantillon de critères à étiqueter : écrit calibration/labels-todo-<c>.{jsonl,md} "
-    "(avec --strata --name : labels-todo-<c>-<nom>.{jsonl,md} et sample-<c>-<nom>.json) "
+    "(avec --strata --name : labels-todo-<c>-<nom>.{jsonl,md} et sample-<c>-<nom>.json ; avec "
+    "--annotators : labels-todo-<c>-<nom>-<A>.{jsonl,md,html} par annotateur, à l'aveugle) "
     "(lecture seule, sans réseau ni verrou)",
     _configure_sample,
     _run_sample,

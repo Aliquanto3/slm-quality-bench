@@ -1030,7 +1030,32 @@ CALIBRATION_SAMPLE_V1: dict[str, Any] = _closed(
             {"total": _COUNT, "excluded_labeled": _COUNT, "excluded_sampled": _COUNT}
         ),
         "strata": _closed({"false": _SAMPLE_STRATUM, "true": _SAMPLE_STRATUM}),
-    }
+        # Pseudonymes des annotateurs, dans l'ordre de la commande ; ``null`` sans ``--annotators``.
+        # Facultatif au schéma (story 11.2, schéma non publié) ; toujours écrit par le banc.
+        "annotators": {
+            "oneOf": [
+                {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"},
+                },
+                {"type": "null"},
+            ]
+        },
+    },
+    required=[
+        "schema",
+        "campaign",
+        "name",
+        "seed",
+        "size",
+        "false_share",
+        "generation_manifest",
+        "jury",
+        "restricting",
+        "reservoir",
+        "strata",
+    ],
 )
 
 SCHEMAS: dict[str, dict[str, Any]] = {
