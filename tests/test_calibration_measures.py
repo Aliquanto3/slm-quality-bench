@@ -464,6 +464,10 @@ def test_criterion_type_ignores_case_accents_and_partial_words():
     # Mots entiers : « sans » dans « sensation » ou « ton » dans « bouton » ne comptent pas.
     assert criterion_type("La sensation de froid est-elle décrite ?") == "contenu"
     assert criterion_type("Le bouton rouge est-il cité ?") == "contenu"
+    # « ton » possessif (« ton texte ») n'est pas un registre ; le nom après un déterminant l'est.
+    assert criterion_type("Ton texte cite-t-il la date ?") == "contenu"
+    assert criterion_type("Est-ce que ton message cite Paris ?") == "contenu"
+    assert criterion_type("Un ton chaleureux est-il gardé ?") == "registre"
     assert criterion_type("L'informatique est-elle citée ?") == "contenu"
     # Le comptage l'emporte sur l'interdit, l'interdit sur la forme, la forme sur le registre.
     assert criterion_type("Le texte compte-t-il trois phrases sans adjectif ?") == "comptage"

@@ -156,6 +156,16 @@ def test_bootstrap_strata_keeps_stratum_sizes():
     assert second == (None, None)
 
 
+def test_bootstrap_strata_refuses_vectors_of_varying_length():
+    lengths = iter([2, 3])
+
+    def statistic(sample):
+        return [0.5] * next(lengths)
+
+    with pytest.raises(ValueError, match="3 composantes, 2 attendues"):
+        bootstrap_strata({"a": [1, 2]}, statistic, n_resamples=2)
+
+
 def test_stratified_rates_weights_each_stratum():
     pairs = {
         "false": [(False, False)] * 3 + [(True, False)],  # acc 0,75 ; P(H=V, J=V) 0

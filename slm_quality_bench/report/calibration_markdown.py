@@ -285,8 +285,9 @@ def _classes(report: Mapping[str, Any]) -> list[str]:
         return lines + [f"{NO_LABELS[0].upper()}{NO_LABELS[1:]} : classes non mesurées."]
     lines += [
         "Mesures brutes (non pondérées). Classe positive : étiquette humaine vraie. VP : juge vrai, humain vrai ; FN : juge faux, "
-        "humain vrai ; FP : juge vrai, humain faux ; VN : juge faux, humain faux. TPR = VP/(VP+FN) "
-        "et TNR = VN/(VN+FP) ne dépendent pas de la part de vrais dans l'échantillon, alors que "
+        "humain vrai ; FP : juge vrai, humain faux ; VN : juge faux, humain faux. TPR = VP/(VP+FN), "
+        "part des critères vrais que le juge reconnaît vrais, et TNR = VN/(VN+FP), part des "
+        "critères faux qu'il reconnaît faux, ne dépendent pas de la part de vrais dans l'échantillon, alors que "
         "l'accord brut en dépend : avec une forte part de vrais, un juge qui répond toujours « vrai "
         "» a déjà un accord élevé. π de Scott : accord corrigé du hasard (marge commune des deux "
         "évaluateurs). Intervalles de Wilson à 95 %. Un petit effectif donne un intervalle large.",
@@ -409,6 +410,20 @@ def _stratified(report: Mapping[str, Any]) -> list[str]:
         strata_rows,
     )
     lines.append("")
+    if block["sizes_match"] is False:
+        mismatched = [item for item in block["recorded_sizes"] if item["matches"] is False]
+        lines += [
+            "**Attention** : les tailles de strate ont changé depuis le tirage (un juge du jury "
+            "ajouté, relancé ou modifié, ou des unités notées autrement). Les poids ci-dessus "
+            "viennent des verdicts actuels ; au tirage, "
+            + " ; ".join(
+                f"`{item['manifest']}` comptait {fr_int(item['false'])} unités « faux » et "
+                f"{fr_int(item['true'])} « vrai »"
+                for item in mismatched
+            )
+            + ". Vérifier l'écart avant de lire les mesures pondérées.",
+            "",
+        ]
     if block["unstratified_labeled"]:
         lines += [
             f"Unités étiquetées hors strate (privées ou jury sans verdict) : "

@@ -145,8 +145,10 @@ _FORM_RE = _words(
     "salutation",
     "formule",
 )
+# « ton » seulement en nom, après un déterminant (« le ton », « un ton ») : le possessif
+# (« ton texte ») n'est pas un critère de registre.
+_TONE_RE = re.compile(r"\b(?:le|un|du|au|ce|son|leur|quel|meme)\s+tons?\b")
 _REGISTER_RE = _words(
-    "ton",
     "registre",
     "vouvoie",
     "tutoie",
@@ -169,8 +171,8 @@ def criterion_type(text: str) -> str:
     """Type d'un critère d'après le texte de sa question, premier qui s'applique : ``comptage``
     (``is_counting``), ``interdit`` (« exempt de », « sans », « aucun(e) », « évite », « ne … pas »,
     « n'… pas », « ni »), ``forme`` (longueur, format, liste, puces, titre, objet, signature,
-    paragraphe, ligne, tableau, majuscule, structure, salutation, formule), ``registre`` (ton,
-    registre, vouvoie, tutoie, poli, courtois, formel, familier, neutre, bienveillant), sinon
+    paragraphe, ligne, tableau, majuscule, structure, salutation, formule), ``registre`` (« ton »
+    après un déterminant, registre, vouvoie, tutoie, poli, courtois, formel, familier, neutre, bienveillant), sinon
     ``contenu``. Mots entiers, sans tenir compte de la casse ni des accents ; les pluriels et
     féminins réguliers comptent."""
     if is_counting(text):
@@ -180,7 +182,7 @@ def criterion_type(text: str) -> str:
         return "interdit"
     if _FORM_RE.search(folded):
         return "forme"
-    if _REGISTER_RE.search(folded):
+    if _TONE_RE.search(folded) or _REGISTER_RE.search(folded):
         return "registre"
     return "contenu"
 
@@ -657,12 +659,15 @@ class Strata:
     premier manifeste par nom), ``manifests`` (noms, ordre alphabétique) et ``assignment`` (clé →
     ``"false"`` ou ``"true"``, pour chaque unité publique à verdict booléen de tout le jury,
     recalculée depuis les verdicts actuels). ``status`` : ``computed`` ou ``jury_unavailable``
-    (un juge du jury absent, discordant ou sans ligne : aucune strate)."""
+    (un juge du jury absent, discordant ou sans ligne : aucune strate). ``recorded`` : par
+    manifeste, ``(nom, population « false », population « true », même jury que retenu)``, tailles
+    consignées au tirage, comparées aux tailles recalculées."""
 
     jury: tuple[str, ...]
     manifests: tuple[str, ...]
     assignment: Mapping[str, str]
     status: str = "computed"
+    recorded: tuple[tuple[str, int, int, bool], ...] = ()
 
 
 def stratum_of(false_votes: int, jury_size: int) -> str:
@@ -754,6 +759,8 @@ def stratified_report(
         "population": len(strata.assignment),
         "strata": {},
         "unstratified_labeled": 0,
+        "recorded_sizes": [],
+        "sizes_match": None,
         "bootstrap": {"resamples": stats_agreement.BOOTSTRAP_RESAMPLES, "seed": BOOTSTRAP_SEED},
         "configurations": [],
     }
@@ -761,6 +768,24 @@ def stratified_report(
         return block
     population = len(strata.assignment)
     sizes = {name: sum(1 for s in strata.assignment.values() if s == name) for name in STRATA}
+    # Tailles consignées au tirage contre tailles recalculées (jury retenu seulement) : un juge
+    # ajouté ou modifié depuis le tirage déplace les W_s ; l'écart est publié, jamais corrigé.
+    block["recorded_sizes"] = [
+        {
+            "manifest": name,
+            "false": recorded_false,
+            "true": recorded_true,
+            "same_jury": same_jury,
+            "matches": (
+                (recorded_false, recorded_true) == (sizes["false"], sizes["true"])
+                if same_jury
+                else None
+            ),
+        }
+        for name, recorded_false, recorded_true, same_jury in strata.recorded
+    ]
+    compared = [item["matches"] for item in block["recorded_sizes"] if item["same_jury"]]
+    block["sizes_match"] = all(compared) if compared else None
     weights = {name: (sizes[name] / population if population else 0.0) for name in STRATA}
     labeled = {
         name: [k for k in labels.values if strata.assignment.get(k) == name] for name in STRATA

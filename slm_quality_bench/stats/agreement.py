@@ -174,17 +174,24 @@ def bootstrap_strata[T](
 ) -> list[tuple[float | None, float | None]]:
     """Bootstrap stratifié : chaque strate (ordre alphabétique des noms) est rééchantillonnée
     avec remise à sa taille. ``statistic`` rend un vecteur ; un intervalle par composante,
-    les tirages sans valeur étant écartés composante par composante."""
+    les tirages sans valeur étant écartés composante par composante. Un vecteur de longueur
+    différente d'un tirage à l'autre lève ``ValueError`` (erreur de programmation)."""
     names = sorted(groups)
     rng = random.Random(seed)
-    columns: list[list[float | None]] = []
+    columns: list[list[float | None]] | None = None
     for _ in range(n_resamples):
         sample = {name: rng.choices(groups[name], k=len(groups[name])) for name in names}
         values = list(statistic(sample))
-        while len(columns) < len(values):
-            columns.append([])
-        for column, value in zip(columns, values, strict=False):
+        if columns is None:
+            columns = [[] for _ in values]
+        if len(values) != len(columns):
+            raise ValueError(
+                f"bootstrap_strata : vecteur de {len(values)} composantes, {len(columns)} attendues"
+            )
+        for column, value in zip(columns, values, strict=True):
             column.append(value)
+    if columns is None:
+        return []
     return [_interval(column) for column in columns]
 
 

@@ -2184,6 +2184,16 @@ def test_stratified_weights_and_raw_measures_are_both_published(jury_env):
     assert block["strata"]["true"]["population"] == 466
     assert block["strata"]["true"]["labeled"] == 4
     assert block["bootstrap"] == {"resamples": 1000, "seed": 0}
+    assert block["recorded_sizes"] == [
+        {
+            "manifest": "sample-sample-test-t.json",
+            "false": 14,
+            "true": 466,
+            "same_jury": True,
+            "matches": True,
+        }
+    ]
+    assert block["sizes_match"] is True
     mimo = next(c for c in block["configurations"] if c["id"] == "mimo")
     assert mimo["status"] == "estimable" and mimo["n"] == {"false": 4, "true": 4}
     assert mimo["accuracy"]["value"] == pytest.approx(0.75)
@@ -2198,6 +2208,39 @@ def test_stratified_weights_and_raw_measures_are_both_published(jury_env):
     assert "## Mesures pondérées par strate" in markdown
     assert "la mesure brute flatte le TNR des juges du jury" in markdown
     assert "99,0" in markdown and "8,3" in markdown
+
+
+def test_strata_sizes_changed_since_the_draw_are_flagged(jury_env):
+    # Tailles consignées au tirage différentes des tailles recalculées (juge du jury relancé
+    # depuis, par exemple) : les poids restent ceux d'aujourd'hui, l'écart est publié.
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    path = paths.sample_manifest_path(CAL, "t")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["strata"]["false"]["population"] = 20
+    manifest["strata"]["true"]["population"] = 460
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    write_labels(_label_stratum(manifest["strata"]["true"]["keys"], [True, True, True, False]))
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    assert block["strata"]["false"]["population"] == 14
+    assert block["sizes_match"] is False
+    assert block["recorded_sizes"][0]["matches"] is False
+    assert (block["recorded_sizes"][0]["false"], block["recorded_sizes"][0]["true"]) == (20, 460)
+    markdown = _cal_markdown()
+    assert "les tailles de strate ont changé depuis le tirage" in markdown
+    assert "`sample-sample-test-t.json` comptait 20 unités « faux » et 460 « vrai »" in markdown
+    assert "tailles de strate au tirage (faux 20, vrai 460)" in _log("calibrate", CAL)
+
+
+def test_manifest_of_another_jury_is_not_compared(jury_env):
+    assert _stratified("--size", "6", "--name", "t") == 0
+    assert _sample("--strata", "opus,mimo", "--size", "4", "--name", "u", campaign=CAL) == 0
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    other = block["recorded_sizes"][1]
+    assert other["same_jury"] is False and other["matches"] is None
+    assert block["sizes_match"] is True
+    assert "ont changé depuis le tirage" not in _cal_markdown()
 
 
 def test_stratum_without_labels_is_not_estimable(jury_env):

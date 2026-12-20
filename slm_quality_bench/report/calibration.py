@@ -708,14 +708,35 @@ def read_strata(
             ", ".join(jury),
         )
     names = tuple(document["_file"] for document in documents)
+    recorded = tuple(
+        (
+            document["_file"],
+            int(document["strata"]["false"]["population"]),
+            int(document["strata"]["true"]["population"]),
+            other == jury,
+        )
+        for document, other in zip(documents, juries, strict=True)
+    )
     assignment = assign_strata(units, jury, judges)
     if assignment is None:
         logger.warning(
             "Jury %s : un juge est absent ou discordant, pondération par strate impossible",
             ", ".join(jury),
         )
-        return Strata(jury, names, {}, "jury_unavailable")
-    return Strata(jury, names, assignment)
+        return Strata(jury, names, {}, "jury_unavailable", recorded)
+    sizes = {name: sum(1 for s in assignment.values() if s == name) for name in ("false", "true")}
+    for name, recorded_false, recorded_true, same_jury in recorded:
+        if same_jury and (recorded_false, recorded_true) != (sizes["false"], sizes["true"]):
+            logger.warning(
+                "%s : tailles de strate au tirage (faux %d, vrai %d) différentes des tailles "
+                "recalculées (faux %d, vrai %d) : poids de la pondération à vérifier",
+                name,
+                recorded_false,
+                recorded_true,
+                sizes["false"],
+                sizes["true"],
+            )
+    return Strata(jury, names, assignment, recorded=recorded)
 
 
 def _todo_keys(campaign: str, skip: Sequence[Path]) -> set[str]:
