@@ -996,6 +996,8 @@ LABEL_V1: dict[str, Any] = {
 _SAMPLE_GROUPS = _closed({"qwen": _COUNT, "non_qwen": _COUNT})
 _SAMPLE_STRATUM = _closed(
     {
+        "population": _COUNT,
+        "population_by_group": _SAMPLE_GROUPS,
         "pool": _COUNT,
         "pool_by_group": _SAMPLE_GROUPS,
         "quota": _COUNT,
@@ -1018,6 +1020,10 @@ CALIBRATION_SAMPLE_V1: dict[str, Any] = _closed(
         "jury": {
             "type": "array",
             "minItems": 1,
+            "items": _closed({"id": _NON_EMPTY, "manifest_hash": _HASH}),
+        },
+        "restricting": {
+            "type": "array",
             "items": _closed({"id": _NON_EMPTY, "manifest_hash": _HASH}),
         },
         "reservoir": _closed(

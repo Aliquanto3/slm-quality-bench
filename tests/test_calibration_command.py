@@ -1132,6 +1132,9 @@ def test_stratified_sample_draws_each_stratum_and_writes_a_valid_manifest(jury_e
     assert [j["id"] for j in manifest_doc["jury"]] == ["opus", "mimo", "gemini-decision"]
     assert all(len(j["manifest_hash"]) == 64 for j in manifest_doc["jury"])
     assert manifest_doc["reservoir"] == {"total": 480, "excluded_labeled": 0, "excluded_sampled": 0}
+    assert [j["id"] for j in manifest_doc["restricting"]] == ["gemini-decision", "mimo", "opus"]
+    assert (strata["false"]["population"], strata["true"]["population"]) == (14, 466)
+    assert strata["false"]["population_by_group"] == strata["false"]["pool_by_group"]
     # JSON canonique : octets = canonical_bytes du document relu.
     assert paths.sample_manifest_path(CAL, "t").read_bytes() == canonical_bytes(manifest_doc)
     log = _log("calibrate-sample", CAL)
@@ -1293,6 +1296,15 @@ def test_stratified_second_name_excludes_keys_already_drawn(jury_env):
     assert not drawn_t & drawn_u
     assert second["reservoir"] == {"total": 480, "excluded_labeled": 0, "excluded_sampled": 8}
     assert second["strata"]["false"]["pool"] == 14 - 4
+    # Population avant exclusion inchangée d'un tirage à l'autre : N_s de la pondération.
+    assert (second["strata"]["false"]["population"], second["strata"]["true"]["population"]) == (
+        14,
+        466,
+    )
+    assert (
+        second["strata"]["false"]["population_by_group"]
+        == first["strata"]["false"]["population_by_group"]
+    )
     assert _manifest("t") == first
     assert "8 unités déjà tirées par un manifeste d'échantillon" in _log("calibrate-sample", CAL)
 
@@ -1309,6 +1321,8 @@ def test_stratified_ignores_manifests_of_another_campaign_with_a_longer_name(jur
 def _manifest_stub(env):
     keys = unit_keys(env)
     stratum = {
+        "population": 1,
+        "population_by_group": {"qwen": 1, "non_qwen": 0},
         "pool": 1,
         "pool_by_group": {"qwen": 1, "non_qwen": 0},
         "quota": 1,
@@ -1325,6 +1339,7 @@ def _manifest_stub(env):
         "false_share": 0.5,
         "generation_manifest": "a" * 64,
         "jury": [{"id": "opus", "manifest_hash": "b" * 64}],
+        "restricting": [{"id": "opus", "manifest_hash": "b" * 64}],
         "reservoir": {"total": 1, "excluded_labeled": 0, "excluded_sampled": 0},
         "strata": {"false": stratum, "true": {**stratum, "keys": [keys[1]]}},
     }
@@ -1347,6 +1362,7 @@ def test_stratified_excludes_labeled_keys_and_counts_them(jury_env):
     doc = _manifest("t")
     assert doc["reservoir"] == {"total": 480, "excluded_labeled": 3, "excluded_sampled": 0}
     assert doc["strata"]["false"]["pool"] == 11
+    assert doc["strata"]["false"]["population"] == 14
     assert not set(keys[:3]) & (
         set(doc["strata"]["false"]["keys"]) | set(doc["strata"]["true"]["keys"])
     )

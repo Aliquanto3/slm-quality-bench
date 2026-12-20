@@ -655,6 +655,7 @@ def calibrate_sample(
         if all((data.verdicts or {})[unit.key].verdict is not None for data in restricting)
     ]
     total = len(reservoir)
+    population = list(reservoir)
     labels = read_labels(campaign, unit_keys)
     already = [unit for unit in reservoir if unit.key in labels.campaign_keys]
     if already:
@@ -697,6 +698,8 @@ def calibrate_sample(
             seed=seed,
             false_share=false_share,
             name=name,
+            population=population,
+            restricting=restricting,
             counts={"total": total, "excluded_labeled": len(already), "excluded_sampled": sampled},
         )
     sample = draw_sample(reservoir, size, seed)
@@ -739,17 +742,28 @@ def _sample_stratified(
     seed: int,
     false_share: float,
     name: str,
+    population: Sequence[Unit],
+    restricting: Sequence[JudgeData],
     counts: Mapping[str, int],
 ) -> Path:
     """Strate « false » : plus de la moitié du jury dit faux ; sinon « true » (égalité d'un jury
     pair comprise). Quotas ``floor(size × F + 0.5)`` et reste ; ``draw_sample`` par strate."""
     campaign = inputs.campaign
-    pools: dict[str, list[Unit]] = {"false": [], "true": []}
-    for unit in reservoir:
+
+    def stratum_of(unit: Unit) -> str:
         false_votes = sum(
             1 for judge_id in jury if not (judges[judge_id].verdicts or {})[unit.key].verdict
         )
-        pools["false" if false_votes * 2 > len(jury) else "true"].append(unit)
+        return "false" if false_votes * 2 > len(jury) else "true"
+
+    # Population : réservoir avant exclusion des clés déjà étiquetées ou tirées ; ses tailles
+    # par strate servent à la pondération (N_s), le pool (après exclusion) au tirage.
+    populations: dict[str, list[Unit]] = {"false": [], "true": []}
+    for unit in population:
+        populations[stratum_of(unit)].append(unit)
+    pools: dict[str, list[Unit]] = {"false": [], "true": []}
+    for unit in reservoir:
+        pools[stratum_of(unit)].append(unit)
     n_false = math.floor(size * false_share + 0.5)
     quotas = {"false": n_false, "true": size - n_false}
     drawn_units: list[Unit] = []
@@ -759,6 +773,8 @@ def _sample_stratified(
         chosen = draw_sample(pool, quota, seed).items if pool and quota else []
         drawn_units.extend(chosen)
         strata[stratum] = {
+            "population": len(populations[stratum]),
+            "population_by_group": _group_counts(populations[stratum]),
             "pool": len(pool),
             "pool_by_group": _group_counts(pool),
             "quota": quota,
@@ -801,6 +817,9 @@ def _sample_stratified(
         "generation_manifest": inputs.generation_hash,
         "jury": [
             {"id": judge_id, "manifest_hash": judges[judge_id].manifest_hash} for judge_id in jury
+        ],
+        "restricting": [
+            {"id": data.id, "manifest_hash": data.manifest_hash} for data in restricting
         ],
         "reservoir": dict(counts),
         "strata": strata,
