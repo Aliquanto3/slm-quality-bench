@@ -381,3 +381,20 @@ EvalDojo (module 1, visionneuse de verdict) importe les jugements du pilote. Le 
 - **Manque 2 : la justification du juge.** Elle n'existe pas : les juges LLM répondent `{"verdict": booléen}` (`VERDICT_SCHEMA`). En demander une change la sortie structurée, donc `prompt_template_hash` et l'instrument : les verdicts ne seraient plus comparables à ceux d'`opus` sur les campagnes passées. Recommandation : un juge distinct (par exemple `opus-rationale`) lancé sur le seul pilote, sans toucher à `opus`, avec `--max-cost-usd`. Coût à estimer avant lancement (ordre de grandeur : `opus-replay`, ~2,80 $ sur 875 unités, plus les tokens de la justification). **Décision d'Anaël du 2026-12-20 : juge distinct accepté, à lancer sur l'API Anthropic (budget disponible).**
 - **Manque 3 (mineur) : la version de modèle renvoyée par le fournisseur.** `model` porte l'identifiant demandé ; la version effectivement servie, quand l'API la renvoie, n'est pas consignée.
 - Tant que ces manques demeurent, EvalDojo affiche « absent » pour le prompt et la justification ; la clé d'instrument, elle, est complète dès qu'il lit le manifeste de jugement.
+- **Livré le 2026-12-20 (story H, PR #108, `main` 4b321ab) : les trois manques sont comblés pour le pilote, par le juge `opus-rationale`.**
+  - **Le juge.** Même modèle (`claude-opus-5-5`) et mêmes réglages qu'`opus`, plus la clé `rationale: true`. Sa sortie structurée donne d'abord le verdict, puis la justification (choix technique : rester au plus près d'`opus`). Son gabarit a son propre `prompt_template_hash` (`c2ebb382…`).
+  - **Ce qui ne change pas.** `opus` garde son gabarit, son `VERDICT_SCHEMA` et ses empreintes (figées par un test), et reste le juge des campagnes.
+  - **Où sont les champs.** Ils sont dans `judgment-opus-rationale/judgment.jsonl`, en lignes `qb.judgment/2`, plutôt que dans un fichier à part : une ligne par unité garde l'écriture atomique à la reprise. On y trouve les champs de `/1`, plus :
+    - `rationale` ;
+    - `prompt` (`{system, user}`, exactement tels qu'envoyés) ;
+    - `model_version` (le `model` renvoyé par l'API).
+  - **Questions privées.** Pour une question privée, `prompt` et `rationale` sont toujours nuls ; de toute façon, un juge cloud n'en reçoit aucune.
+  - **Lecteurs.** `grade`, `calibrate` et `relabel` lisent `/1` et `/2`. Format décrit dans `slm_quality_bench/questions/SOURCES.md`.
+  - **Lancement sur `pilot-20261017`** (875 unités, le 2026-12-20 de 19:39 à 20:53) :
+    - estimation de 4 à 5 $, avec un plafond `--max-cost-usd 7.5` ;
+    - 35 lots de 25 ;
+    - **jugement complet : 875 lignes, dont 0 en erreur** (779 vrais, 96 faux) ;
+    - **coût réel : 4,10 $** (1 232 928 tokens d'entrée, 163 622 de sortie, tarif de lot) ;
+    - `model_version` vaut `claude-opus-5-5` sur toutes les lignes ;
+    - verdict identique à celui d'`opus` sur 868 unités sur 875.
+  - **Reste côté EvalDojo :** importer `qb.judgment/2` (en plus de `/1`) depuis `judgment-opus-rationale/`.
