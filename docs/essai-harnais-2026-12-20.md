@@ -87,6 +87,6 @@ Trois passages de plus, tous avec le **proxy piège** : `HTTPS_PROXY`, `HTTP_PRO
 
 ## Reste à faire du § 5
 
-1. Règle de pare-feu sortante pour CodeAF `do` (droits d'administrateur), ou exclusion de `do`.
+1. ~~Règle de pare-feu pour CodeAF `do`~~ : `do` exclu du banc (décision d'Anaël du 2026-12-20) ; CodeAF reste au banc par `exec` seul. La comparaison orchestration contre exécutant seul n'est plus mesurée.
 2. Template tolérant pour Codex et Claude Code sur llama-server.
 3. Identifier pourquoi Goose garde sa requête de titre (valeur attendue de `GOOSE_DISABLE_SESSION_NAMING`).

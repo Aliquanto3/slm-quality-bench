@@ -42,7 +42,7 @@ Trois profils se dégagent :
 - **invites minimales** (environ 1 k tokens) : témoin, Pi, mini-swe-agent, et FreeHand s'il tourne sous Windows (le plus minimal, ~0,35 k tokens) ;
 - **agents de code complets** (10 k tokens et plus) : OpenCode, Codex CLI, Vibe, Claude Code ;
 - **agent généraliste MCP** : Goose ;
-- **orchestration multi-rôles** : CodeAF (`do` contre `exec`).
+- **orchestration multi-rôles** : CodeAF, réduit à `exec` (un exécutant) : `do` exclu du banc par Anaël le 2026-12-20, car ses sous-processus contournent le blocage du trafic sortant (voir `docs/essai-harnais-2026-12-20.md`).
 
 La question de fond que le banc tranche : **un petit modèle s'en sort-il mieux avec un harnais minimal ?**
 
