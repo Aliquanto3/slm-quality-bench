@@ -120,14 +120,31 @@ def labels_path() -> Path:
     return calibration_dir() / "labels.jsonl"
 
 
-def labels_todo_path(campaign: str, suffix: str, name: str | None = None) -> Path:
+def labels_todo_path(
+    campaign: str, suffix: str, name: str | None = None, annotator: str | None = None
+) -> Path:
     """Échantillon à étiqueter d'une campagne : ``calibration/labels-todo-<c><suffix>`` (``.jsonl``
     ou ``.md``, réécrits par ``calibrate-sample``) ; tirage stratifié nommé :
-    ``labels-todo-<c>-<name><suffix>``. Seul endroit où ces noms se construisent."""
+    ``labels-todo-<c>-<name><suffix>`` ; jeu d'un annotateur :
+    ``labels-todo-<c>-<name>-<A><suffix>`` (``.jsonl``, ``.md`` ou ``.html``). Seul endroit où
+    ces noms se construisent."""
     stem = f"labels-todo-{check_id(campaign, 'campagne')}"
     if name is not None:
         stem += f"-{check_id(name, 'nom d’échantillon')}"
+        if annotator is not None:
+            stem += f"-{check_id(annotator, 'annotateur')}"
+    elif annotator is not None:
+        raise ValueError("annotateur sans nom d'échantillon")
     return calibration_dir() / f"{stem}{suffix}"
+
+
+def labels_export_name(campaign: str, name: str, annotator: str) -> str:
+    """Nom du fichier que la page d'étiquetage fait télécharger :
+    ``labels-export-<c>-<name>-<A>.jsonl`` (lu par ``calibrate-import``)."""
+    return (
+        f"labels-export-{check_id(campaign, 'campagne')}-{check_id(name, 'nom d’échantillon')}"
+        f"-{check_id(annotator, 'annotateur')}.jsonl"
+    )
 
 
 def sample_manifest_path(campaign: str, name: str) -> Path:

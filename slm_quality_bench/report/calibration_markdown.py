@@ -104,6 +104,9 @@ def _header(report: Mapping[str, Any]) -> list[str]:
             f"- À étiqueter (`label` nul) : {fr_int(labels['to_label'])} ; indécidables : "
             f"{fr_int(labels['undecidable'])} ; d'autres campagnes : "
             f"{fr_int(labels['other_campaigns'])} (ignorées).",
+            f"- Auteurs : {fr_int(labels['authors'])} ; clés étiquetées par au moins deux "
+            f"auteurs : {fr_int(labels['multi_annotated'])} ; égalités sans étiquette de "
+            f"référence : {fr_int(labels['ties'])}.",
         ]
         if labels["used"] == 0:
             lines += ["", "Étiquettes absentes : aucune étiquette vraie ou fausse à comparer."]
@@ -403,30 +406,66 @@ def _fence(text: str) -> str:
 TRACK_NAMES = {"think_off": "sans réflexion (think_off)", "think_on": "avec réflexion (think_on)"}
 
 
+def labeling_guide() -> list[tuple[str, list[str]]]:
+    """Consigne commune d'un annotateur : paragraphes ``(texte, puces)``, balisage gras entre
+    doubles astérisques. Même texte dans le ``.md`` et en tête de la page HTML
+    (``labeling_page``)."""
+    return [
+        (
+            "Pour chaque item, lire la consigne et la réponse, puis décider si la réponse, telle "
+            "qu'elle est écrite, satisfait le critère (une question fermée).",
+            [
+                "**Vrai** : la réponse satisfait le critère ;",
+                "**Faux** : elle ne le satisfait pas ;",
+                "**Indécidable** : impossible de trancher (critère ambigu, réponse tronquée…).",
+            ],
+        )
+    ]
+
+
 def render_labels_todo(
-    campaign: str, items: Sequence[Mapping[str, Any]], *, todo_stem: str | None = None
+    campaign: str,
+    items: Sequence[Mapping[str, Any]],
+    *,
+    todo_stem: str | None = None,
+    annotator: str | None = None,
 ) -> str:
     """Consigne courte, puis chaque item : numéro (= rang de la ligne de
     ``labels-todo-<c>.jsonl``), question, piste, critère, consigne et réponse ; ni modèle ni
-    clé. ``todo_stem`` : nom du fichier sans extension, si ce n'est pas ``labels-todo-<c>``."""
+    clé. ``todo_stem`` : nom du fichier sans extension, si ce n'est pas ``labels-todo-<c>``.
+    ``annotator`` : jeu d'un annotateur (``author`` déjà rempli, consigne à l'aveugle)."""
     stem = todo_stem or f"labels-todo-{campaign}"
-    lines = [
-        f"# Critères à étiqueter : campagne `{campaign}`",
-        "",
-        "Pour chaque item, lire la consigne et la réponse, puis décider si la réponse, telle "
-        "qu'elle est écrite, satisfait le critère. Reporter la décision dans la ligne de même "
-        f"rang de `{stem}.jsonl` (item 1 = ligne 1 de ce fichier-là) :",
-        "",
-        '- `"label"` : `true`, `false` ou `"undecidable"` (laisser `null` pour plus tard) ;',
-        '- `"author"` : votre nom ; `"labeled_at"` : la date (`AAAA-MM-JJ`) ;',
-        '- `"note"` : remarque facultative (sinon `null`).',
-        "",
-        "Une fois rempli, **ajouter** ses lignes à la fin de `calibration/labels.jsonl` (le "
-        "créer s'il est absent), sans jamais le remplacer : il garde les étiquettes des autres "
-        "campagnes et des tirages précédents. Fichier en UTF-8 sans BOM, une ligne par "
-        "étiquette, chaque ligne terminée par un retour à la ligne, la dernière comprise. Ce "
-        "fichier contient des réponses de modèles : il reste sous `data/`, hors dépôt.",
-    ]
+    if annotator is None:
+        lines = [
+            f"# Critères à étiqueter : campagne `{campaign}`",
+            "",
+            "Pour chaque item, lire la consigne et la réponse, puis décider si la réponse, telle "
+            "qu'elle est écrite, satisfait le critère. Reporter la décision dans la ligne de même "
+            f"rang de `{stem}.jsonl` (item 1 = ligne 1 de ce fichier-là) :",
+            "",
+            '- `"label"` : `true`, `false` ou `"undecidable"` (laisser `null` pour plus tard) ;',
+            '- `"author"` : votre nom ; `"labeled_at"` : la date (`AAAA-MM-JJ`) ;',
+            '- `"note"` : remarque facultative (sinon `null`).',
+            "",
+            "Une fois rempli, **ajouter** ses lignes à la fin de `calibration/labels.jsonl` (le "
+            "créer s'il est absent), sans jamais le remplacer : il garde les étiquettes des autres "
+            "campagnes et des tirages précédents. Fichier en UTF-8 sans BOM, une ligne par "
+            "étiquette, chaque ligne terminée par un retour à la ligne, la dernière comprise. Ce "
+            "fichier contient des réponses de modèles : il reste sous `data/`, hors dépôt.",
+        ]
+    else:
+        lines = [f"# Critères à étiqueter : campagne `{campaign}`", ""]
+        for text, bullets in labeling_guide():
+            lines += [text, ""]
+            lines += [f"- {bullet}" for bullet in bullets]
+            if bullets:
+                lines.append("")
+        lines += [
+            f"Les décisions se prennent dans la page `{stem}.html` (mêmes items, mêmes numéros) : "
+            "elle les garde dans le navigateur, puis « Exporter » télécharge le fichier à renvoyer "
+            "à la personne qui coordonne l'étiquetage. Ce fichier-ci en est une copie texte. Il "
+            "contient des réponses de modèles : ne pas le diffuser.",
+        ]
     for item in items:
         lines += [
             "",

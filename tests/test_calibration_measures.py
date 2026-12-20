@@ -24,6 +24,8 @@ from slm_quality_bench.report.calibration_measures import (
     is_counting,
     judge_cost,
     measures,
+    order_items,
+    order_items_for,
     proposal,
     qwen_bias,
     stability,
@@ -406,3 +408,17 @@ def test_sample_follows_the_hash_rules_and_is_deterministic():
         assert first in keys
     assert [u.key for u in draw_sample(units, 4, 9).items] == keys
     assert [u.key for u in draw_sample(units, 4, 10).items] != keys
+
+
+def test_order_items_for_gives_each_annotator_a_stable_permutation_of_their_own():
+    units = [_unit(_key("m:1b", i, 1)) for i in range(20)]
+    orders = {a: order_items_for(units, 5, a) for a in ("A1", "A2", "A3")}
+    for ordered in orders.values():
+        assert sorted(u.key for u in ordered) == sorted(u.key for u in units)
+    assert len({tuple(u.key for u in ordered) for ordered in orders.values()}) == 3
+    assert orders["A1"] != order_items(units, 5)
+    # Indépendant de l'ordre d'entrée, stable, et fonction de la graine.
+    assert order_items_for(list(reversed(units)), 5, "A2") == orders["A2"]
+    assert order_items_for(units, 6, "A2") != orders["A2"]
+    # Valeur écrite en dur : première clé de A1 (graine 5), pour détecter un changement de sel.
+    assert orders["A1"][0].key == "c|m:1b|think_off|writing/writing-fr/0009|0|c1"

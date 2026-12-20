@@ -26,7 +26,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..common.canonical import sha256_hex
@@ -155,8 +155,18 @@ class JudgeData:
 
 @dataclass(frozen=True)
 class Labels:
-    """Étiquettes lues : ``values`` = étiquettes ``true``/``false`` de la campagne ;
-    ``campaign_keys`` = toutes ses clés présentes, quelle que soit l'étiquette."""
+    """Étiquettes lues. Comptes **en lignes** de ``labels.jsonl`` : ``lines``, ``to_label``
+    (``label`` nul), ``undecidable``, ``other_campaigns``. Comptes **en clés** : ``values``,
+    ``campaign_keys``, ``multi_keys``, ``ties``.
+
+    - ``values`` : étiquette de référence ``true``/``false`` par clé de la campagne, la majorité
+      stricte des étiquettes ``true``/``false`` des auteurs de la clé (``undecidable`` et nul ne
+      votent pas ; un seul auteur garde son étiquette ; une égalité retire la clé) ;
+    - ``campaign_keys`` : toutes ses clés présentes, quelle que soit l'étiquette ;
+    - ``by_author`` : auteur → {clé → ``True`` | ``False`` | ``"undecidable"``}, lignes non
+      nulles de la campagne ;
+    - ``multi_keys`` : clés étiquetées (non nul) par au moins deux auteurs ;
+    - ``ties`` : clés retirées de ``values`` par une égalité."""
 
     file_present: bool
     lines: int
@@ -165,6 +175,9 @@ class Labels:
     undecidable: int
     other_campaigns: int
     campaign_keys: frozenset[str] = frozenset()  # toutes les clés de la campagne, nulles comprises
+    by_author: Mapping[str, Mapping[str, bool | str]] = field(default_factory=dict)
+    multi_keys: frozenset[str] = frozenset()
+    ties: int = 0
 
 
 def _finite(value: float | None) -> float | None:
@@ -646,6 +659,9 @@ def build_report(
             "undecidable": labels.undecidable,
             "to_label": labels.to_label,
             "other_campaigns": labels.other_campaigns,
+            "authors": len(labels.by_author),
+            "multi_annotated": len(labels.multi_keys),
+            "ties": labels.ties,
         },
         "settings": {
             "min_agreement": min_agreement,
@@ -692,6 +708,13 @@ def order_items(units: Sequence[Unit], seed: int) -> list[Unit]:
     """Ordre final des items à étiqueter : empreinte ``[seed, "calibration-order", key]``."""
     order = _hash_key(seed, "calibration-order")
     return sorted(units, key=lambda u: order(u.key))
+
+
+def order_items_for(units: Sequence[Unit], seed: int, annotator: str) -> list[Unit]:
+    """Ordre propre à un annotateur : empreinte ``[seed, "calibration-order", A, key]``."""
+    return sorted(
+        units, key=lambda u: (sha256_hex([seed, "calibration-order", annotator, u.key]), u.key)
+    )
 
 
 @dataclass(frozen=True)

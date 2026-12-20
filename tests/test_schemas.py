@@ -708,3 +708,11 @@ def test_calibration_sample_schema_accepts_a_valid_plan():
 def test_calibration_sample_schema_refuses_invalid_plans(overrides):
     with pytest.raises(SchemaValidationError):
         validate(_sample_manifest(**overrides))
+
+
+def test_calibration_sample_schema_annotators_field():
+    assert validate(_sample_manifest(annotators=None)) == "qb.calibration_sample/1"
+    assert validate(_sample_manifest(annotators=["A1", "A2", "A3"])) == "qb.calibration_sample/1"
+    for bad in (["A1"], [], ["A1", "a b"], ["A1", "_x"], ["A1", ""], "A1,A2", [1, 2]):
+        with pytest.raises(SchemaValidationError):
+            validate(_sample_manifest(annotators=bad))

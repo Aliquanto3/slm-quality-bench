@@ -149,3 +149,18 @@ def test_origin_dir_prefers_new_folder_when_both_exist(_isolated_data_root, recw
     new.mkdir()
     assert paths.origin_dir() == new
     assert not [w for w in recwarn if issubclass(w.category, FutureWarning)]
+
+
+def test_annotator_files_and_export_name_are_built_in_one_place(tmp_path, monkeypatch):
+    monkeypatch.setenv("QUALITY_BENCH_DATA", str(tmp_path))
+    for suffix in (".jsonl", ".md", ".html"):
+        assert (
+            paths.labels_todo_path("c1", suffix, "t", "A1").name == f"labels-todo-c1-t-A1{suffix}"
+        )
+    assert paths.labels_export_name("c1", "t", "A1") == "labels-export-c1-t-A1.jsonl"
+    with pytest.raises(ValueError, match="sans nom"):
+        paths.labels_todo_path("c1", ".md", None, "A1")
+    with pytest.raises(ValueError, match="annotateur invalide"):
+        paths.labels_todo_path("c1", ".md", "t", "../x")
+    with pytest.raises(ValueError, match="annotateur invalide"):
+        paths.labels_export_name("c1", "t", "a/b")
