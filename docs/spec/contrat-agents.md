@@ -103,6 +103,7 @@ Une ligne par passage (harnais, modèle, tâche, passage), écrite par le runner
 - `egress` : cibles `hôte:port` des connexions sortantes vues (proxy piège ou relevé direct) ; `outside_writes` : chemins écrits hors du dossier de travail et hors de `config_dir` du passage (profil redirigé, `TEMP`, configuration et journaux du harnais, § 6). 50 entrées au plus chacune. Une liste non vide impose `invalide` avec le motif correspondant, sauf `bench_error`.
 - `bench_error` : texte de l'erreur du banc (relais arrêté, Ollama en panne, vérificateur qui lève…), renseigné si et seulement si `invalid_reason = bench_error`.
 - `output_tail` : fin de la sortie standard et d'erreur du harnais, 4 096 octets UTF-8 au plus (`output_tail()`). Elle peut contenir une sortie de modèle : ces lignes ne sortent que vers le dépôt privé de résultats.
+- Facultatifs, ajoutés par le runner (11.7, choix 11 : la version ne change pas) : `task_path_seen` (booléen : le journal du harnais cite un chemin du paquet de tâches, signalé sans invalider, voir la limite connue du § 3) et `requests_in_flight` (`in_flight` du bilan du relais, `null` sans bilan).
 
 ### Requête `qb.agent_request/1` (`requests.jsonl`)
 
@@ -172,7 +173,7 @@ Limites connues (11.6) :
 
 ## 7. Chemins et constantes
 
-- `agent-campaigns/<c>/` sous `$QUALITY_BENCH_DATA` : `manifest.json`, `runs.jsonl`, `requests.jsonl`, journaux.
+- `agent-campaigns/<c>/` sous `$QUALITY_BENCH_DATA` : `manifest.json`, `runs.jsonl`, `requests.jsonl`, journaux (`log-agents-run.log`), verrou `agents-run.lock` et fichier d'arrêt `STOP` (11.7). YAML de campagne : `slm_quality_bench/campaigns/<c>.yaml`, `kind: agents` (forme : docstring de `agents/runner.py`) ; `status` le reconnaît par ce `kind`, sans importer `agents/` (`monitor/agent_status.py`).
 - Dossiers de travail : `$QUALITY_BENCH_AGENT_RUNS`, par défaut `C:\tools\harnais\runs\`, hors de tout dépôt ; jamais synchronisés. Harnais installés : `$QUALITY_BENCH_HARNESS_ROOT`, par défaut `C:\tools\harnais`.
 - Constantes de `agents/schema.py` : `HARNESSES`, `KINDS`, `FAMILIES`, `LEVELS`, `DEFAULT_TIMEOUT_S`, `VERDICTS`, `NEAR_MISS_REASONS`, `INVALID_REASONS`, `NUM_CTX` (16 384), `PASSES` (3), `MODEL_CAP_H` (24), `OUTPUT_TAIL_BYTES` (4 096).
 
