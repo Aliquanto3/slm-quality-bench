@@ -57,3 +57,11 @@ Base à jour (`origin/main` 5beb9c7) : pas de rebase. Relu `git diff ef4ee09 a39
 - **Nit**, low, relecteur — recoupement famille/niveau/id dans `validate_run` : vérifié correct pour le code (`code-n2-01`, `N2`) ; le contrat ne définit pas de tâche piège à part. Aucun écart.
 - **Nit**, low, relecteur — `OrphanLinesError` : dossier neuf ou dossier sans lignes accepté ; refus aussi sur un `runs.jsonl` vide (0 octet), sans conséquence tant que le runner écrit le manifeste avant toute ligne (à tenir en 11.4).
 - **Nit**, low, relecteur — `package-data` : motifs limités à `agents/tasks/bureau|code` du paquet ; les tâches privées vivent sous `$QUALITY_BENCH_DATA`, hors paquet. Un `__pycache__` local y serait embarqué (sans contenu privé). Aucun correctif.
+
+### Passe 3 (2026-12-21, SHA revu c2a981e, CI verte)
+
+Base à jour (`origin/main` 5beb9c7) : pas de rebase. Relu `git diff a39bd7c c2a981e` ; cas limites exécutés (attendu avec guillemets ou espaces voulus, BOM + guillemets, sortie et attendu vides, CRLF).
+
+- **Important**, medium, relecteur — classement non monotone de `compare_text`, contraire au contrat § 3 : comparer à l'attendu normalisé excusait un caractère attendu et absent dès que la sortie avait un autre défaut (`'"Leau"'` contre « L'eau » → `presque guillemets` alors que `Leau` → `echec` ; `x = 1 ` contre `  x = 1`, indentation Python perdue → `presque espaces`). Corrigé : la comparaison à l'attendu normalisé exige que la sortie, fins de ligne en `\n`, contienne l'attendu dans l'ordre (elle n'a fait qu'ajouter des espaces ou des guillemets) ; contrat § 3 précisé ; `test_compare_text_missing_expected_char_never_near` (4 cas, rouges avant le correctif) et `test_compare_text_extra_form_on_expected_with_quotes_and_spaces`.
+- **Nit**, low, relecteur — `'abc'` contre `"abc"` (guillemets simples pour doubles) passe de `presque` à `echec` : conforme à la règle « guillemet attendu absent → `echec` ». Aucun correctif.
+- **Nit**, low, relecteur — sortie `""` contre attendu vide → `presque guillemets`, `\r\n` contre vide → `presque fin_de_ligne`, vide contre vide → `reussi` : cohérent avec § 3. Aucun correctif.

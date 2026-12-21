@@ -302,6 +302,35 @@ def test_compare_text_apostrophe_in_expected():
     assert compare_text(b"Leau bout \xc3\xa0 100 \xc2\xb0C.\n", expected).verdict == "echec"
 
 
+@pytest.mark.parametrize(
+    "actual, expected",
+    [
+        # Un défaut de forme en plus ne rend pas un caractère attendu et absent excusable :
+        # la sortie doit contenir l'attendu, dans l'ordre (classement monotone).
+        (b'"Leau"', "L'eau\n"),
+        (b"x = 1 \n", "  x = 1"),
+        (b"'abc'", '"abc"'),
+        (b"a\r\nb \r\n", "a  \nb\n"),
+    ],
+)
+def test_compare_text_missing_expected_char_never_near(actual, expected):
+    assert compare_text(actual, expected) == VerifierResult.failure(
+        "contenu différent de l'attendu"
+    )
+
+
+def test_compare_text_extra_form_on_expected_with_quotes_and_spaces():
+    assert compare_text(b"'L'eau'", "L'eau") == VerifierResult.near(
+        "guillemets", "forme fautive : guillemets"
+    )
+    assert compare_text(b"  x \r\n", "  x") == VerifierResult.near(
+        "fin_de_ligne", "forme fautive : fin_de_ligne, espaces"
+    )
+    assert compare_text(b'\xef\xbb\xbf"abc"', "abc") == VerifierResult.near(
+        "bom", "forme fautive : bom, guillemets"
+    )
+
+
 def test_compare_text_quotes_kept_when_expected():
     assert compare_text(b'"abc"\n', '"abc"') == VerifierResult.success()
     assert compare_text(b'"abc"  \r\n', '"abc"') == VerifierResult.near(
