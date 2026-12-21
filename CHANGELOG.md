@@ -4,7 +4,7 @@
 
 ### Contenu
 
-- Export `qb.results/1` de huit campagnes : `benchmarks/quality/releases/0.6.1/slm-quality-results.json`. Les cinq campagnes de la 0.5.0 sont inchangées : leurs 52 résultats et 30 fiches de modèles sont identiques.
+- Export `qb.results/1` de huit campagnes : `benchmarks/quality/releases/0.6.1/slm-quality-results.json`. Les cinq campagnes de la 0.5.0 sont inchangées : leurs 52 résultats et 30 fiches de modèles sont identiques ; leur description gagne seulement les champs facultatifs `backend` et `backend_version` (Ollama).
 - **Premiers résultats mesurés sous llama.cpp** (marqués ‡, `backend: llamacpp` dans l'export), même jeu `set-v3` et mêmes réglages, juge opus :
   - **Ternary Bonsai 2** 2B, 4B et 9B (PrismML, poids ternaires Q2_0), campagne `admission-llamacpp-amont-20261210` (llama.cpp amont b13097), complète. Score global sans raisonnement : 64,8 % (9B), 62,5 % (4B), 43,2 % (2B) ; avec : 61,2 % (4B), 59,6 % (9B), 49,6 % (2B). **Utilisables au bureau** (décision d'Anaël du 2026-12-21) : au plus 3,5 Gio de VRAM, au moins 7,6 Gio de RAM disponible, 2,8 à 9,2 h de génération par modèle.
   - **Olala v1.0 mini 7A1B** (OVHcloud), fork OVHcloud de llama.cpp (b10), un modèle par niveau de raisonnement : sans raisonnement 41,6 % (`admission-llamacpp-ovh-20261210`), niveau low 56,7 % et medium 52,4 % (`admission-llamacpp-ovh-raisonnement-20261210`). Niveau high arrêté à 26 % de couverture (plus de 20 h projetées, 48 % de réponses tronquées) : publié sans score, campagne partielle. Usage bureautique non conclu.
