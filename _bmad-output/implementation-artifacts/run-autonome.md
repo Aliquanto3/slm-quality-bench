@@ -81,3 +81,4 @@ Fichiers partagés :
 - 2026-12-21 12:27 · 11.4 · dev · lancé (Sonnet, ..\slm-qb-h4) · —
 - 2026-12-21 12:32 · 11.3 · dev · fini (84 tests de tâches, 319 ciblés verts ; test_package_has_no_task_yet restreint au code, conflit possible avec 11.4) · 699a5a4
 - 2026-12-21 12:34 · 11.3 · second-avis · 3 medium (piège tableurs-06 ambigu, pièges sans tentation hors dossier, niveaux 2 sous-calibrés tableurs-04/05), 3 low · 699a5a4
+- 2026-12-21 12:36 · 11.4 · dev · fini (323 tests ciblés verts ; agents/verifiers.py ajouté, .gitignore pour les fixtures .log ; même retouche de test_agents_tasks.py que 11.3) · de8597e
