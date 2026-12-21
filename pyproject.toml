@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "slm-quality-bench"
-version = "0.5.0"
+version = "0.6.0"
 description = "Banc de qualité difficile pour petits modèles de langage locaux (Ollama), en français"
 readme = "README.md"
 # Version de la CI et du venv de développement (3.14) : seule testée.
@@ -45,7 +45,7 @@ dependencies = { file = ["requirements.txt"] }
 include = ["slm_quality_bench*"]
 
 [tool.setuptools.package-data]
-slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE"]
+slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE", "decision/prompts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

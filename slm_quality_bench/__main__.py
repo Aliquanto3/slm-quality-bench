@@ -19,7 +19,12 @@ from slm_quality_bench.common.telemetry import disable_telemetry
 
 disable_telemetry()
 
+from slm_quality_bench.decision.commands import DECIDE  # noqa: E402
+
 # Imports des modules de sous-commandes : ici, après disable_telemetry() (noqa: E402).
+from slm_quality_bench.decision.importers.commands import FETCH_DECISION  # noqa: E402
+from slm_quality_bench.decision.scoring import SCORE_DECISIONS  # noqa: E402
+from slm_quality_bench.decision.set_builder import BUILD_DECISION_SET  # noqa: E402
 from slm_quality_bench.generation.commands import GENERATE  # noqa: E402
 from slm_quality_bench.grading.commands import GRADE  # noqa: E402
 from slm_quality_bench.judge.commands import JUDGE  # noqa: E402
@@ -30,6 +35,7 @@ from slm_quality_bench.questions.review import REVIEW_SAMPLE  # noqa: E402
 from slm_quality_bench.questions.set_builder import BUILD_SET  # noqa: E402
 from slm_quality_bench.relabel import RELABEL_MACHINE  # noqa: E402
 from slm_quality_bench.report.calibration import CALIBRATE, CALIBRATE_SAMPLE  # noqa: E402
+from slm_quality_bench.report.calibration_import import CALIBRATE_IMPORT  # noqa: E402
 from slm_quality_bench.report.commands import REPORT  # noqa: E402
 from slm_quality_bench.report.pilot_commands import PILOT  # noqa: E402
 from slm_quality_bench.report.release import EXPORT_RELEASE  # noqa: E402
@@ -47,6 +53,10 @@ SUBCOMMANDS: list[Subcommand] = [
     FETCH,
     FETCH_NLTK,
     BUILD_SET,
+    FETCH_DECISION,
+    BUILD_DECISION_SET,
+    DECIDE,
+    SCORE_DECISIONS,
     REVIEW_SAMPLE,
     GENERATE,
     JUDGE,
@@ -57,6 +67,7 @@ SUBCOMMANDS: list[Subcommand] = [
     PILOT,
     STATUS,
     CALIBRATE_SAMPLE,
+    CALIBRATE_IMPORT,
     CALIBRATE,
 ]
 

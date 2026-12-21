@@ -1,0 +1,614 @@
+{
+  "cpu-d1-2b-q4": {
+    "id": "d1-2b-q4",
+    "label": "cpu",
+    "ngl": 0,
+    "gguf": "d1-2B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-2B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "0",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "64904",
+      "--device",
+      "none"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.54,
+    "vram_loaded_mib": 0,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 34.2,
+    "ollama_loaded_after": []
+  },
+  "cpu-d1-3b-q4": {
+    "id": "d1-3b-q4",
+    "label": "cpu",
+    "ngl": 0,
+    "gguf": "d1-3B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-3B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "0",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "61188",
+      "--device",
+      "none"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 2.03,
+    "vram_loaded_mib": 0,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 76.7,
+    "ollama_loaded_after": []
+  },
+  "cpu-kev-4b-q4": {
+    "id": "kev-4b-q4",
+    "label": "cpu",
+    "ngl": 0,
+    "gguf": "Kev-4B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "Kev-4B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "0",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "49605",
+      "--device",
+      "none"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 3.03,
+    "vram_loaded_mib": 0,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 156.8,
+    "ollama_loaded_after": [
+      "qwen2.5:1.5b"
+    ]
+  },
+  "gpu-d1-2b-q4": {
+    "id": "d1-2b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-2B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-2B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "57326"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.54,
+    "vram_loaded_mib": 1191,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 3.6,
+    "ollama_loaded_after": []
+  },
+  "gpu-d1-2b-q4-sonde-defaut": {
+    "id": "d1-2b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-2B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-2B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "61822"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.53,
+    "vram_loaded_mib": 1191,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "long_probes": [
+      {
+        "repeat": 8,
+        "status": 200,
+        "input_tokens": 333,
+        "seconds": 0.08,
+        "error": null,
+        "vram_mib": 1193
+      },
+      {
+        "repeat": 20,
+        "status": 500,
+        "input_tokens": null,
+        "seconds": 0.03,
+        "error": "{\"error\":{\"code\":500,\"message\":\"input (777 tokens) is too large to process. increase the physical batch size (current batch size: 512)\",\"type\":\"server_error\"}}",
+        "vram_mib": 1193
+      },
+      {
+        "repeat": 45,
+        "status": 500,
+        "input_tokens": null,
+        "seconds": 0.0,
+        "error": "{\"error\":{\"code\":500,\"message\":\"input (1702 tokens) is too large to process. increase the physical batch size (current batch size: 512)\",\"type\":\"server_error\"}}",
+        "vram_mib": 1193
+      },
+      {
+        "repeat": 120,
+        "status": 500,
+        "input_tokens": null,
+        "seconds": 0.01,
+        "error": "{\"error\":{\"code\":500,\"message\":\"input (4477 tokens) is too large to process. increase the physical batch size (current batch size: 512)\",\"type\":\"server_error\"}}",
+        "vram_mib": 1193
+      }
+    ]
+  },
+  "gpu-d1-2b-q4-sonde-ub8192": {
+    "id": "d1-2b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-2B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-2B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "58705",
+      "-b",
+      "8192",
+      "-ub",
+      "8192"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.53,
+    "vram_loaded_mib": 2361,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "long_probes": [
+      {
+        "repeat": 8,
+        "status": 200,
+        "input_tokens": 333,
+        "seconds": 0.06,
+        "error": null,
+        "vram_mib": 2363
+      },
+      {
+        "repeat": 20,
+        "status": 200,
+        "input_tokens": 777,
+        "seconds": 0.13,
+        "error": null,
+        "vram_mib": 2367
+      },
+      {
+        "repeat": 45,
+        "status": 200,
+        "input_tokens": 1702,
+        "seconds": 0.3,
+        "error": null,
+        "vram_mib": 2377
+      },
+      {
+        "repeat": 120,
+        "status": 200,
+        "input_tokens": 4477,
+        "seconds": 0.83,
+        "error": null,
+        "vram_mib": 2399
+      }
+    ]
+  },
+  "gpu-d1-2b-q8": {
+    "id": "d1-2b-q8",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-2B-Q8_0.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-2B-Q8_0.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "49996"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.53,
+    "vram_loaded_mib": 1903,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 4.1,
+    "ollama_loaded_after": []
+  },
+  "gpu-d1-2b-q8-sonde-ub8192": {
+    "id": "d1-2b-q8",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-2B-Q8_0.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-2B-Q8_0.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "58741",
+      "-b",
+      "8192",
+      "-ub",
+      "8192"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.54,
+    "vram_loaded_mib": 3073,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "long_probes": [
+      {
+        "repeat": 8,
+        "status": 200,
+        "input_tokens": 333,
+        "seconds": 0.07,
+        "error": null,
+        "vram_mib": 3075
+      },
+      {
+        "repeat": 20,
+        "status": 200,
+        "input_tokens": 777,
+        "seconds": 0.12,
+        "error": null,
+        "vram_mib": 3079
+      },
+      {
+        "repeat": 45,
+        "status": 200,
+        "input_tokens": 1702,
+        "seconds": 0.28,
+        "error": null,
+        "vram_mib": 3087
+      },
+      {
+        "repeat": 120,
+        "status": 200,
+        "input_tokens": 4477,
+        "seconds": 0.78,
+        "error": null,
+        "vram_mib": 3109
+      }
+    ]
+  },
+  "gpu-d1-3b-q4": {
+    "id": "d1-3b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-3B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-3B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "64011"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.52,
+    "vram_loaded_mib": 1901,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 6.4,
+    "ollama_loaded_after": []
+  },
+  "gpu-d1-3b-q4-sonde-defaut": {
+    "id": "d1-3b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-3B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-3B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "60841"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 1.53,
+    "vram_loaded_mib": 1901,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "long_probes": [
+      {
+        "repeat": 8,
+        "status": 200,
+        "input_tokens": 331,
+        "seconds": 0.11,
+        "error": null,
+        "vram_mib": 1905
+      },
+      {
+        "repeat": 20,
+        "status": 200,
+        "input_tokens": 775,
+        "seconds": 0.2,
+        "error": null,
+        "vram_mib": 1909
+      },
+      {
+        "repeat": 45,
+        "status": 200,
+        "input_tokens": 1700,
+        "seconds": 0.41,
+        "error": null,
+        "vram_mib": 1917
+      },
+      {
+        "repeat": 120,
+        "status": 200,
+        "input_tokens": 4475,
+        "seconds": 1.09,
+        "error": null,
+        "vram_mib": 1917
+      }
+    ]
+  },
+  "gpu-d1-3b-q8": {
+    "id": "d1-3b-q8",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "d1-3B-Q8_0.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "d1-3B-Q8_0.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "50403"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 2.04,
+    "vram_loaded_mib": 3045,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 6.6,
+    "ollama_loaded_after": []
+  },
+  "gpu-kev-4b-q4": {
+    "id": "kev-4b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "Kev-4B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "Kev-4B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "64279"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 2.54,
+    "vram_loaded_mib": 3797,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 9.6,
+    "ollama_loaded_after": []
+  },
+  "gpu-kev-4b-q4-sonde-defaut": {
+    "id": "kev-4b-q4",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "Kev-4B-Q4_K_M.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "Kev-4B-Q4_K_M.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "60864"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 2.56,
+    "vram_loaded_mib": 3797,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "long_probes": [
+      {
+        "repeat": 8,
+        "status": 200,
+        "input_tokens": 328,
+        "seconds": 0.25,
+        "error": null,
+        "vram_mib": 3799
+      },
+      {
+        "repeat": 20,
+        "status": 200,
+        "input_tokens": 784,
+        "seconds": 0.53,
+        "error": null,
+        "vram_mib": 3803
+      },
+      {
+        "repeat": 45,
+        "status": 200,
+        "input_tokens": 1734,
+        "seconds": 0.9,
+        "error": null,
+        "vram_mib": 3803
+      },
+      {
+        "repeat": 120,
+        "status": 200,
+        "input_tokens": 4584,
+        "seconds": 2.4,
+        "error": null,
+        "vram_mib": 3803
+      }
+    ]
+  },
+  "gpu-kev-4b-q8": {
+    "id": "kev-4b-q8",
+    "label": "gpu",
+    "ngl": 99,
+    "gguf": "Kev-4B-Q8_0.gguf",
+    "sha256_ok": true,
+    "argv": [
+      "llama-server.exe",
+      "-m",
+      "Kev-4B-Q8_0.gguf",
+      "-c",
+      "8192",
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "55422"
+    ],
+    "vram_before_launch_mib": 0,
+    "load_s": 3.53,
+    "vram_loaded_mib": 5179,
+    "probe": {
+      "status": 200,
+      "body": null
+    },
+    "essai_s": 13.9,
+    "ollama_loaded_after": [
+      "qwen2.5:1.5b"
+    ]
+  }
+}

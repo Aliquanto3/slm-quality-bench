@@ -10,11 +10,25 @@
 # Prix : informatifs (manifeste, informative.prices), par million de tokens, en USD.
 # Bloquant (config_hash, reprise refusée s'il change) : kind, endpoint, model, réglages qui
 # changent un verdict (max_tokens, effort, thinking, max_attempts), weights_sha256,
-# server_version. Juge local : server_version est lu au lancement sur Ollama (ollama-<version>)
+# server_version, et rationale (anthropic_batch, faux par défaut, émis seulement s'il est vrai :
+# lignes qb.judgment/2 avec justification, prompt et version de modèle servie). Juge local : server_version est lu au lancement sur Ollama (ollama-<version>)
 # et figé dans blocking.judge.server_version du manifeste du jugement (une autre version refuse
 # la reprise) ; laissé à null ici, il reste hors de config_hash (s'il est renseigné, le serveur
 # doit répondre cette version). Exploitation non bloquante : poll_s, timeout_s, retry_wait_s,
-# batch_size, chars_per_token, unload_after, ollama_url, api_key_env.
+# batch_size, chars_per_token, unload_after, ollama_url, api_key_env, binary, gguf, wait_s.
+#
+# systemone, server: llamacpp (défaut : ollama) : le banc lance llama-server (llama.cpp b13097,
+# GGUF portant {arch}.decision.type, sinon statut 501), juge, puis l'arrête. Clés : binary et
+# gguf (chemins absolus), build (ex. b13097), ngl (entier ≥ 0 ; 0 = processeur seul, --device
+# none), ctx (8192 par défaut), wait_s ; weights_sha256 obligatoire (sha256 du GGUF, contrôlé
+# avant le lancement) ; endpoint, ollama_url et unload_after interdits (port libre choisi par le
+# banc). server, build, ngl et ctx entrent dans config_hash ; server_version = llamacpp-<build_info>.
+# Juges llamacpp réels : essai des modèles de décision de 2 à 5 B (docs/mesures/).
+#
+# systemone, api: gemini (défaut : typesafe) : API Decisions de Google (POST /v1beta/decisions,
+# en-tête x-goog-api-key, champ input, criteria en true_description / false_description). Exige
+# local: false, endpoint https, api_key_env et prices ; api entre dans config_hash et change le
+# prompt_template_hash. Juge hébergé : questions privées refusées, --max-cost-usd obligatoire.
 judges:
   # Winnow-E4B (EldanRing/Winnow-E4B, GGUF Q8_0, Apache-2.0) importé dans Ollama comme
   # modèle à capacité « decision » ; Ollama sert /v1/systemone (décision d'Anaël, story 7).
@@ -29,6 +43,139 @@ judges:
     # sha256 du GGUF importé, à relever à l'import (comparé à SHA256SUMS du dépôt).
     weights_sha256: null
     server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # Modèles de décision essayés à la story 2 de la piste décision (2026-12-15), servis par la
+  # bibliothèque d'Ollama (≥ 0.40) sur /v1/systemone ; mesures dans docs/mesures/.
+  # Convai laya multilingue (322 M, mmBERT, Apache-2.0), bf16.
+  laya-ml:
+    kind: systemone
+    local: true
+    endpoint: http://127.0.0.1:11434
+    model: laya:322m-multilingual-bf16
+    ollama_url: http://127.0.0.1:11434
+    unload_after: true
+    weights_sha256: 4d8ab9c0f270c1484afaed70dffbac3bf3c0c1a572a183700b48a62fb2af46f4  # blob du GGUF dans Ollama
+    server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # LiquidAI d1-omni (587 M, licence LFM v1.0 : plutôt usage personnel, usage commercial limité
+  # pour une entité de 10 M$ de chiffre d'affaires annuel ou plus), Q8_0.
+  d1-omni:
+    kind: systemone
+    local: true
+    endpoint: http://127.0.0.1:11434
+    model: d1-omni:600m
+    ollama_url: http://127.0.0.1:11434
+    unload_after: true
+    weights_sha256: cd94463f4cac9c700ec6750df8df005bb6846de410e159d1f5e985e1171693d3  # blob du GGUF dans Ollama
+    server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # kev 0,8 B (Apache-2.0), Q8_0.
+  kev-08b:
+    kind: systemone
+    local: true
+    endpoint: http://127.0.0.1:11434
+    model: kev:0.8b-q8_0
+    ollama_url: http://127.0.0.1:11434
+    unload_after: true
+    weights_sha256: 4780371d62fdeef50d8855a402b5f12835cad86c56122a9562133d5a273397c1  # blob du GGUF dans Ollama
+    server_version: null  # lu au lancement (/api/version), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # Modèles de décision de 2 à 5 B (essai du 2026-12-15, docs/mesures/decision-2-5b-20261215/),
+  # servis par llama-server b13097 lancé par le banc (story F) depuis les GGUF publiés sur
+  # Hugging Face, téléchargés sous data/quality_bench/sources/gguf/decision/ (hors dépôt).
+  # LiquidAI d1 2B (licence LFM v1.0 : plutôt usage personnel, usage commercial limité pour une
+  # entité de 10 M$ de chiffre d'affaires annuel ou plus), Q4_K_M puis Q8_0.
+  d1-2b-q4:
+    kind: systemone
+    local: true
+    model: d1-2b-q4
+    server: llamacpp
+    binary: C:/tools/llama-b13097/llama-server.exe
+    build: b13097
+    gguf: C:/Users/Utilisateur/Documents/GitHub/slm-quality-bench/data/quality_bench/sources/gguf/decision/d1-2b/d1-2B-Q4_K_M.gguf
+    ngl: 99
+    weights_sha256: adca5789ad30ae6027e8e936749bb9f19673097492ab26fa1c5b69643ca50b4b  # sha256 du GGUF publié
+    server_version: null  # lu au lancement (/props), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  d1-2b-q8:
+    kind: systemone
+    local: true
+    model: d1-2b-q8
+    server: llamacpp
+    binary: C:/tools/llama-b13097/llama-server.exe
+    build: b13097
+    gguf: C:/Users/Utilisateur/Documents/GitHub/slm-quality-bench/data/quality_bench/sources/gguf/decision/d1-2b/d1-2B-Q8_0.gguf
+    ngl: 99
+    weights_sha256: 073313d92b53b0ac8193db6e906cb3c78a98183d244b15b7b8f5426115c6738c  # sha256 du GGUF publié
+    server_version: null  # lu au lancement (/props), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # LiquidAI d1 3B (licence LFM v1.0, mêmes réserves que d1 2B), Q4_K_M puis Q8_0.
+  d1-3b-q4:
+    kind: systemone
+    local: true
+    model: d1-3b-q4
+    server: llamacpp
+    binary: C:/tools/llama-b13097/llama-server.exe
+    build: b13097
+    gguf: C:/Users/Utilisateur/Documents/GitHub/slm-quality-bench/data/quality_bench/sources/gguf/decision/d1-3b/d1-3B-Q4_K_M.gguf
+    ngl: 99
+    weights_sha256: 16aff27ea2eefdc32b9897f43854a5d3170c1dc8dccb9c756905af30a4e22402  # sha256 du GGUF publié
+    server_version: null  # lu au lancement (/props), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  d1-3b-q8:
+    kind: systemone
+    local: true
+    model: d1-3b-q8
+    server: llamacpp
+    binary: C:/tools/llama-b13097/llama-server.exe
+    build: b13097
+    gguf: C:/Users/Utilisateur/Documents/GitHub/slm-quality-bench/data/quality_bench/sources/gguf/decision/d1-3b/d1-3B-Q8_0.gguf
+    ngl: 99
+    weights_sha256: 2f0942d5a5f64cf69c3356d2be439b71644b1f0eb3a580912a5a0179eeaba77d  # sha256 du GGUF publié
+    server_version: null  # lu au lancement (/props), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  # Kev 4B (Apache-2.0 ; anglais seulement d'après sa fiche), Q4_K_M puis Q8_0.
+  kev-4b-q4:
+    kind: systemone
+    local: true
+    model: kev-4b-q4
+    server: llamacpp
+    binary: C:/tools/llama-b13097/llama-server.exe
+    build: b13097
+    gguf: C:/Users/Utilisateur/Documents/GitHub/slm-quality-bench/data/quality_bench/sources/gguf/decision/kev-4b/Kev-4B-Q4_K_M.gguf
+    ngl: 99
+    weights_sha256: 33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9  # sha256 du GGUF publié
+    server_version: null  # lu au lancement (/props), voir l'en-tête
+    max_attempts: 3
+    retry_wait_s: 10
+    timeout_s: 600
+  kev-4b-q8:
+    kind: systemone
+    local: true
+    model: kev-4b-q8
+    server: llamacpp
+    binary: C:/tools/llama-b13097/llama-server.exe
+    build: b13097
+    gguf: C:/Users/Utilisateur/Documents/GitHub/slm-quality-bench/data/quality_bench/sources/gguf/decision/kev-4b/Kev-4B-Q8_0.gguf
+    ngl: 99
+    weights_sha256: 7c2ebed90560522c2801389db482ac1dc4c36d828f201f6074c1d60e433948da  # sha256 du GGUF publié
+    server_version: null  # lu au lancement (/props), voir l'en-tête
     max_attempts: 3
     retry_wait_s: 10
     timeout_s: 600
@@ -96,6 +243,40 @@ judges:
       checked: 2026-10-17
   # Rejeu d'Opus : mêmes règles que haiku-replay (alias, identifiant distinct).
   opus-replay: *opus
+  # Rejeux 2 et 3 d'Opus (demande d'EvalDojo, décision d'Anaël du 2026-12-20) : trois rejeux de la
+  # même clé d'instrument pour mesurer le bruit de test-retest. Alias d'opus, seul l'identifiant
+  # diffère. calibrate n'apparie que <id>-replay : ces deux juges y figurent comme juges à part.
+  opus-replay-2: *opus
+  opus-replay-3: *opus
+  # Juge à justification (demande d'EvalDojo, décision d'Anaël du 2026-12-20) : même modèle et
+  # mêmes réglages qu'opus, sortie {verdict, rationale} (verdict d'abord), lignes qb.judgment/2
+  # (rationale, prompt, model_version). Pilote seulement, jamais juge de campagne. rationale
+  # entre dans config_hash et change prompt_template_hash ; opus reste inchangé. batch_size 25 :
+  # 25 × 8 192 tokens ≈ 2,05 $ au tarif de lot par lot estimé (réglage d'exploitation).
+  # Entrée complète, sans fusion YAML « << » : le chargeur refuse une clé redéfinie (batch_size)
+  # après fusion. Toute valeur hors rationale et batch_size doit rester égale à celle d'opus
+  # (test_opus_rationale_shares_opus_settings_but_not_its_hashes).
+  opus-rationale:
+    kind: anthropic_batch
+    endpoint: https://api.anthropic.com
+    model: claude-opus-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    max_tokens: 8192
+    effort: medium
+    thinking: {type: adaptive}
+    rationale: true
+    batch_size: 25
+    poll_s: 60
+    max_attempts: 3
+    retry_wait_s: 30
+    timeout_s: 600
+    chars_per_token: 2.5
+    prices:
+      input_per_mtok: 4.0
+      output_per_mtok: 20.0
+      batch_discount: 0.5
+      source: "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing, Batch processing, Tokenizer)"
+      checked: 2026-10-17
   # MiMo-V2.6-Pro (Xiaomi), API compatible OpenAI ; thinking envoyé seulement s'il est réglé.
   mimo:
     kind: openai_chat
@@ -131,3 +312,27 @@ judges:
       output_per_mtok: 0.0
       source: "OpenRouter et llmreference.com (agrégateurs, relevés le 2026-10-07, non revérifiés depuis)"
       checked: 2026-10-07
+  # Gemini Decision 2 (API Decisions de Google, préversion du 2026-12-15) : même contrat noul que
+  # les juges systemone, dialecte api: gemini. Offre PAYANTE obligatoire (l'offre gratuite sert à
+  # améliorer les produits de Google, avec relecture humaine possible : elle contaminerait le
+  # banc). Préversion : nom de modèle non daté, Google peut le changer ; seuils à recaler d'une
+  # version à l'autre selon sa doc. Français non documenté. Clé : variable GEMINI_API_KEY.
+  gemini-decision: &gemini_decision
+    kind: systemone
+    api: gemini
+    local: false
+    endpoint: https://generativelanguage.googleapis.com
+    model: gemini-decision-2
+    api_key_env: GEMINI_API_KEY
+    max_attempts: 3
+    retry_wait_s: 30
+    timeout_s: 300
+    chars_per_token: 3.0
+    prices:
+      input_per_mtok: 0.10
+      output_per_mtok: 0.0
+      source: "https://aistudio.google.com/docs/decisions-api (offre payante, relevé le 2026-12-16)"
+      checked: 2026-12-16
+  # Rejeu de Gemini Decision 2 (calibration renforcée, story 11.3) : mêmes règles que
+  # haiku-replay (alias, identifiant distinct).
+  gemini-decision-replay: *gemini_decision

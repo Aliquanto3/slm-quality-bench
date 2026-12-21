@@ -100,3 +100,17 @@ def test_report_graph_imports_no_network_library():
                 assert module != library and not module.startswith(
                     library + "."
                 ), f"{relative} importe {module}"
+
+
+def test_stats_graph_reaches_the_decision_modules():
+    reached = {_rel(_module_path(name)) for name in _graph(["stats"])}
+    assert {"stats/decision.py", "stats/selective.py", "stats/bootstrap.py"} <= reached
+
+
+@pytest.mark.parametrize("directory", ["generation", "grading", "judge", "report"])
+def test_decision_scoring_stays_out_of_forbidden_package_dirs(directory):
+    """AD-20 : ``decision/`` (donc ``score-decisions``) n'importe ni ``generation/``, ni
+    ``grading/``, ni ``judge/``, ni ``report/``."""
+    reached = {_rel(_module_path(name)) for name in _graph(["decision"])}
+    assert "decision/scoring.py" in reached
+    assert not [r for r in reached if r.startswith(directory + "/")], reached

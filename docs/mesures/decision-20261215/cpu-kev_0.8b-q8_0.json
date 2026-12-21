@@ -1,0 +1,57 @@
+{
+  "model": "kev:0.8b-q8_0",
+  "label": "cpu",
+  "first_request": {
+    "status": 200,
+    "seconds": 1.39,
+    "error": null,
+    "body": null
+  },
+  "ollama_ps": [
+    {
+      "name": "kev:0.8b-q8_0",
+      "size": 2645850848,
+      "size_vram": 0,
+      "context_length": 73728
+    }
+  ],
+  "latency_s": {
+    "1": {
+      "n": 30,
+      "p50": 0.272,
+      "p95": 0.369
+    },
+    "4": {
+      "n": 30,
+      "p50": 0.696,
+      "p95": 0.83
+    }
+  },
+  "vram_mib": {
+    "baseline": 7,
+    "peak": 7
+  },
+  "ram_mib": {
+    "available_before": 13206,
+    "available_min": 10939,
+    "runner_peak_working_set": {
+      "6696": 69,
+      "27428": 28,
+      "21180": 32
+    }
+  },
+  "contract": {
+    "requests": 60,
+    "non_conform": 0,
+    "first_errors": [],
+    "last_usage": {
+      "input_tokens": 273,
+      "output_tokens": 0
+    }
+  },
+  "synthetic": {
+    "n": 120,
+    "accuracy": 0.667,
+    "brier": 0.193
+  }
+}

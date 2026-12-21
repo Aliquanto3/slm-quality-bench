@@ -147,3 +147,16 @@ def question(**overrides: Any) -> dict[str, Any]:
     record = copy.deepcopy(_QUESTION)
     record.update(overrides)
     return with_hashes(record)
+
+
+def judgment_v2(line: dict, **extra) -> dict:
+    """Ligne ``qb.judgment/1`` convertie en ``qb.judgment/2`` (juge à justification)."""
+    record = {
+        **line,
+        "schema": "qb.judgment/2",
+        "rationale": None if line["verdict"] is None else "Justification de test.",
+        "prompt": {"system": "Système de test.", "user": "Message de test."},
+        "model_version": "claude-opus-5-5-20261001",
+    }
+    record.update(extra)
+    return record

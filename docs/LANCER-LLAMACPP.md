@@ -74,3 +74,4 @@ Aucun contenu de réponse n'est consigné ; aucune requête de chat. Arguments d
 3. [x] Refaire l'essai Olala si le fork ou le contexte (`-c`) change ; relever `--version` de chaque build et le consigner dans le manifeste de campagne (`backend_version`, story 3.6) : fait le 2026-12-10 aux paliers 8 192, 16 384 et 32 768 (section ci-dessus). Au lancement, VRAM utilisée à vide de quelques MiB seulement : sinon le palier 32 768 passe sous 1 Gio libre.
 4. Un seul serveur à la fois, aucun téléchargement pendant la campagne.
 5. Fixer l'échantillonnage dans `generation.llamacpp.sampling` (AD-19) : les défauts de `llama-server` diffèrent de ceux d'Ollama.
+6. Juge de décision servi par llama-server (`server: llamacpp` dans `judges.yaml`, le banc lance et arrête le serveur lui-même) : voir `docs/spec/juge-et-calibration.md`, section « Juge local servi par `llama-server` ».

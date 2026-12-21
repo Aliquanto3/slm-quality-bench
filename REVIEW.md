@@ -5,9 +5,9 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 ## 1. Invariants non négociables
 
 - Dépôt public : aucun fichier de `data/`, aucune question privée, aucun extrait de réponse de modèle, ni dans le code, les tests, les docs, les journaux ou les messages de commit.
-- `benchmarks/quality/` n'est écrit que par `build-set`, `report` et `export-release` ; seules `references/aa-<date>.json` s'éditent à la main.
+- `benchmarks/quality/` n'est écrit que par `build-set`, `report` et `export-release`, et par `build-decision-set` pour `decision-sets/<set>/index.jsonl` et `manifest.json` seulement ; seules `references/aa-<date>.json` s'éditent à la main.
 - Sens des imports (spine, « Sens des dépendances ») : `generation/` n'importe ni `grading/`, ni `judge/`, ni `stats/`, ni `report/` ; `stats/` n'importe rien du paquet ; `llamacpp/` et `ollama/` n'importent que `common/`.
-- Seuls `ollama/client.py` et `llamacpp/client.py` construisent des requêtes de modèle (AD-9, AD-19) ; hôte `localhost` ou `127.0.0.1` seulement.
+- Seuls `ollama/client.py` et `llamacpp/client.py` construisent des requêtes de modèle (AD-9, AD-19) ; hôte `localhost` ou `127.0.0.1` seulement. Exception d'AD-20 : une requête hébergée de décision (Gemini) ne part que de `decision/hosted.py`, pour les seuls items `cloud_ok`, filtrés par le code (`decision/campaign.py`), comme `judge/` pour les juges en ligne.
 - Un seul écrivain par fichier (AD-2) ; JSON canonique et empreintes (AD-4) ; un champ requis ajouté, ou un champ dont le sens ou le type change, incrémente `qb.<type>/<n>` ; un champ facultatif ajouté ne l'incrémente pas (les anciens lecteurs l'ignorent).
 - Erreur du banc ≠ échec du modèle : aucun `except` ne convertit l'un en l'autre.
 - `disable_telemetry()` en tête de la CLI et avant tout import de `huggingface_hub`.

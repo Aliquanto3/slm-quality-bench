@@ -655,3 +655,64 @@ def test_label_missing_field_refused():
     del record["note"]
     with pytest.raises(SchemaValidationError):
         validate(record)
+
+
+# -- Plan de tirage d'un échantillon stratifié : qb.calibration_sample/1 --------------------
+
+
+def _sample_manifest(**overrides):
+    stratum = {
+        "population": 4,
+        "population_by_group": {"qwen": 2, "non_qwen": 2},
+        "pool": 3,
+        "pool_by_group": {"qwen": 1, "non_qwen": 2},
+        "quota": 2,
+        "drawn": 1,
+        "drawn_by_group": {"qwen": 0, "non_qwen": 1},
+        "keys": ["a|b|c|d|e|f"],
+    }
+    record = {
+        "schema": "qb.calibration_sample/1",
+        "campaign": "c1",
+        "name": "t",
+        "seed": 0,
+        "size": 4,
+        "false_share": 0.5,
+        "generation_manifest": "a" * 64,
+        "jury": [{"id": "opus", "manifest_hash": "b" * 64}],
+        "restricting": [{"id": "opus", "manifest_hash": "b" * 64}],
+        "reservoir": {"total": 6, "excluded_labeled": 0, "excluded_sampled": 0},
+        "strata": {"false": stratum, "true": dict(stratum)},
+    }
+    record.update(overrides)
+    return record
+
+
+def test_calibration_sample_schema_accepts_a_valid_plan():
+    assert validate(_sample_manifest()) == "qb.calibration_sample/1"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"extra": 1},
+        {"name": "Bad"},
+        {"size": 0},
+        {"false_share": 1.1},
+        {"jury": []},
+        {"generation_manifest": "xyz"},
+        {"reservoir": {"total": 6, "excluded_labeled": 0}},
+        {"restricting": [{"id": "opus"}]},
+    ],
+)
+def test_calibration_sample_schema_refuses_invalid_plans(overrides):
+    with pytest.raises(SchemaValidationError):
+        validate(_sample_manifest(**overrides))
+
+
+def test_calibration_sample_schema_annotators_field():
+    assert validate(_sample_manifest(annotators=None)) == "qb.calibration_sample/1"
+    assert validate(_sample_manifest(annotators=["A1", "A2", "A3"])) == "qb.calibration_sample/1"
+    for bad in (["A1"], [], ["A1", "a b"], ["A1", "_x"], ["A1", ""], "A1,A2", [1, 2]):
+        with pytest.raises(SchemaValidationError):
+            validate(_sample_manifest(annotators=bad))

@@ -60,11 +60,13 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  main["__main__"] --> questions & generation & grading & judge & report & common
+  main["__main__"] --> questions & generation & grading & judge & report & common & decision
+  report -.->|"section décider ou rédiger (AD-20)"| decision
   generation --> ollama & llamacpp & envs & questions & common
   llamacpp --> common
   grading --> envs & questions & common
-  judge --> ollama & questions & common
+  judge --> ollama & llamacpp & questions & common
+  decision["decision (AD-20)"] --> ollama & llamacpp & questions & stats & common
   report --> stats & questions & common
   questions --> common
   questions -.->|"multi_turn.py seul (AD-5)"| envs
@@ -73,7 +75,7 @@ flowchart TD
   stats["stats (aucun import du paquet)"]
 ```
 
-Une flèche est une permission d'import ; toute autre est interdite. `generation/` n'importe jamais `grading/`, `judge/`, `stats/`, `report/` ni `questions/importers/`. Les phases se lisent par fichiers, jamais par import.
+Une flèche est une permission d'import ; toute autre est interdite. `generation/` n'importe jamais `grading/`, `judge/`, `stats/`, `report/` ni `questions/importers/`. Les phases se lisent par fichiers, jamais par import. `judge/` importe `llamacpp/` (story F de la piste décision, 2026-12-15) pour lancer et arrêter le `llama-server` d'un juge `systemone` `server: llamacpp` sans dupliquer le lancement, le Job Object ni l'arrêt ; jamais `generation/`.
 
 ### AD-1 — Emplacement, isolement, langue [ADOPTED]
 
@@ -443,7 +445,7 @@ grading:
 }
 ```
 
-  - **Local :** le juge est écrit contre le **contrat** `POST /v1/systemone` avec des questions `noul` (probabilité de vrai), sur une URL `localhost`, et non contre un serveur précis. `verdict = probability ≥ 0,5`. Il prend `machine.lock` (AD-12) et refuse de démarrer si `/api/ps` liste un modèle de génération chargé.
+  - **Local :** le juge est écrit contre le **contrat** `POST /v1/systemone` avec des questions `noul` (probabilité de vrai), sur une URL `localhost`, et non contre un serveur précis. Forme du contrat (corrigée le 2026-12-15 d'après l'OpenAPI TypeSafe 0.2.0, la doc Ollama ≥ 0.35 et llama-server PR #29818) : `{model, state, questions}` où `state` = message système, ligne vide, consigne et réponse, et `questions` est un objet indexé par l'id du critère (`{type: "noul", instructions, criteria: {true, false}}`, 1 à 64 par requête, au-delà la génération est découpée) ; réponse `{model, answers, usage}` avec `answers` indexé par les mêmes noms (noms manquants ou en trop : réponse illisible) et `usage.input_tokens`/`output_tokens`. Statut 501 (GGUF sans métadonnée de décision) ou 402/401/403/404 : arrêt de lancement ; 400, 413, 422 : échec de l'unité. `verdict = probability ≥ 0,5`. Il prend `machine.lock` (AD-12) et refuse de démarrer si `/api/ps` liste un modèle de génération chargé.
   - **Cloud :** Haiku 5.5 par le SDK `anthropic` (Message Batches, verdict par sortie structurée, effort et réflexion consignés dans `blocking.judge`, car la température n'est pas réglable) ; MiMo-V2.6-Pro par le SDK `openai` sur `https://api.xiaomimimo.com/v1`.
   - **Lots :** l'identifiant de chaque lot soumis et ses clés sont écrits dans `batches.jsonl` **avant** l'attente des résultats. Une reprise relit les lots en cours au lieu de les resoumettre.
   - **Cascade :** elle n'est pas un juge lancé. `report/calibration.py` la simule hors ligne depuis `judgment-winnow/` et `judgment-haiku/` pour régler ses seuils. Si elle est retenue, elle devient l'entrée `winnow-cascade-haiku@<seuils>` de `judges.yaml`.
@@ -540,6 +542,21 @@ Amendement du 2026-12-09 (décisions d'Anaël : chantiers C et D de `docs/deferr
   - **Publication (AD-18) :** `campaigns[]` prend `backend` et `backend_version` : ajoutés aux `properties` de `qb.results-1.schema.json` mais pas à `required` (les fichiers publiés avant restent valides), toujours écrits par le producteur (`"ollama"` et la version d'Ollama pour une campagne Ollama). Le rapport et la page publique marquent **‡** tout résultat mesuré sous llama.cpp, sur la même frontière de Pareto, avec en note l'écart de calibration mesuré sur `gemma4:e4b-it-qat` (même blob, deux moteurs). Aucun score n'est corrigé par cet écart.
   - **Tests :** `tests/llamacpp_fake.py` simule `/health` (503 puis 200), `/props` et `/v1/chat/completions` en SSE par `httpx2.MockTransport` ; le lancement du processus, le Job Object, `nvidia-smi` et l'horloge sont injectés (aucun binaire lancé dans les tests) ; les journaux de serveur lus par `precheck` sont des fixtures écrites à la main.
 
+### AD-20 — Piste décision : questions, lignes et campagnes à part [ADOPTED]
+
+Adopté le 2026-12-16 (décisions 9 à 15 de `docs/spec/fiche-piste-decision.md`). Détail : `docs/spec/contrat-decision.md`.
+
+- **Binds:** CAP-11 Décider ou rédiger (nouvelle).
+- **Prevents:** une question de décision, qui n'a ni `messages`, ni correcteur, ni palier `num_ctx`, forcée dans `qb.question/1` ; une probabilité d'option portée par `qb.generation/1`, que tous les correcteurs et rapports lisent.
+- **Rule:**
+  - Schémas propres : `qb.decision_item/1` (un état et ses questions typées) et `qb.decision/1` (une ligne par modèle, appareil, item et mode). AD-5 et AD-7 sont inchangés.
+  - Commandes propres : `build-decision-set`, `decide` et `score-decisions`, dans le sous-paquet `decision/`. `decide` prend `machine.lock` (AD-12) et suit AD-13.
+  - Une requête hébergée (Gemini) ne part que de `decision/hosted.py`, comme celle d'un juge en ligne. Elle ne porte que des items `cloud_ok`, contrôlés par le code.
+  - Les schémas de décision vivent dans `decision/` (`items.py`, `schema.py`) et non dans `common/schemas.py`. C'est une exception à REVIEW §2 : seuls `decision/` et `report/decision.py` les lisent.
+  - `decision/` peut importer `stats/` (calcul des mesures). Les importeurs de décision vivent dans `decision/importers/` : `questions/` n'importe jamais `decision/`.
+  - `HARNESS_DIRS` garde sa liste. Le manifeste de décision hache `common`, `ollama`, `llamacpp`, `stats` et `decision`.
+  - Ce texte remplace l'« amendement d'AD-7 » qu'envisageait le découpage indicatif du 2026-12-15.
+
 ## Consistency Conventions
 
 | Concern | Convention |
@@ -634,6 +651,7 @@ flowchart LR
 | CAP-8 Pilote | `report/pilot.py`, campagnes `pilot-*` et `pilot-*-replay` | AD-4, AD-8, AD-14, AD-17 |
 | CAP-9 Admission, vitesse et mémoire | `common/memory.py`, `generation/`, campagnes `admission-*` | AD-7, AD-12, AD-14, AD-18 |
 | CAP-10 Publication des résultats | `report/` (`export-release`), `slm_quality_bench/models.yaml`, `docs/schemas/` | AD-4, AD-6, AD-17, AD-18 |
+| CAP-11 Décider ou rédiger | `decision/`, `stats/`, `report/` | AD-12, AD-13, AD-17, AD-20 |
 
 ## Deferred
 

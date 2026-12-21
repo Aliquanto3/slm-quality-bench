@@ -35,18 +35,48 @@ def _load(tmp_path, text):
     return load_judges(path)
 
 
+DECISION_JUDGES = {"laya-ml", "d1-omni", "kev-08b"}
+# Modèles de décision de 2 à 5 B servis par llama-server lancé par le banc (essai du 2026-12-15).
+DECISION_LLAMACPP_JUDGES = {
+    f"{model}-{quant}" for model in ("d1-2b", "d1-3b", "kev-4b") for quant in ("q4", "q8")
+}
+
+
 def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
     judges = load_judges(paths.judges_config_path())
-    assert set(judges) == {
-        "winnow",
-        "haiku",
-        "haiku-replay",
-        "opus",
-        "opus-replay",
-        "mimo",
-        "decider",
-    }
+    assert (
+        set(judges)
+        == {
+            "winnow",
+            "haiku",
+            "haiku-replay",
+            "opus",
+            "opus-replay",
+            "opus-replay-2",
+            "opus-replay-3",
+            "opus-rationale",
+            "mimo",
+            "decider",
+            "gemini-decision",
+            "gemini-decision-replay",
+        }
+        | DECISION_JUDGES
+        | DECISION_LLAMACPP_JUDGES
+    )
     assert judges["winnow"].local and judges["winnow"].prices is None
+    for judge_id in DECISION_JUDGES:
+        # Modèles de décision de la piste décision (story 2) : locaux, servis par Ollama, GGUF
+        # épinglé par l'empreinte de son blob.
+        judge = judges[judge_id]
+        assert judge.kind == "systemone" and judge.local and judge.prices is None
+        assert judge.endpoint == "http://127.0.0.1:11434"
+        assert judge.weights_sha256 and len(judge.weights_sha256) == 64
+    for judge_id in DECISION_LLAMACPP_JUDGES:
+        judge = judges[judge_id]
+        assert judge.kind == "systemone" and judge.local and judge.server == "llamacpp"
+        assert judge.endpoint is None and judge.options["build"] == "b13097"
+        assert judge.options["ngl"] == 99 and judge.options["ctx"] == 8192
+        assert judge.weights_sha256 and len(judge.weights_sha256) == 64
     assert judges["decider"].endpoint is None and judges["decider"].cloud
     assert judges["haiku"].settings["effort"] in ("low", "medium", "high", "xhigh", "max")
     assert judges["mimo"].endpoint == "https://api.xiaomimimo.com/v1"
@@ -75,14 +105,33 @@ def test_opus_judge_declares_model_effort_and_checked_prices():
     assert 0.001 < cost < 0.01
 
 
-def test_opus_replay_equals_opus_except_its_id():
+@pytest.mark.parametrize("replay_id", ["opus-replay", "opus-replay-2", "opus-replay-3"])
+def test_opus_replay_equals_opus_except_its_id(replay_id):
     """Alias YAML d'``opus`` : seul l'identifiant (donc le dossier et ``config_hash``) diffère."""
     judges = load_judges(paths.judges_config_path())
-    opus, replay = judges["opus"], judges["opus-replay"]
-    assert replay.id == "opus-replay" and replay.config_hash != opus.config_hash
+    opus, replay = judges["opus"], judges[replay_id]
+    assert replay.id == replay_id and replay.config_hash != opus.config_hash
     for name in ("kind", "endpoint", "model", "settings", "options", "prices"):
         assert getattr(replay, name) == getattr(opus, name), name
     assert replay.cloud and prompt_template_hash(replay.kind) == prompt_template_hash(opus.kind)
+
+
+def test_gemini_decision_replay_equals_gemini_decision_except_its_id():
+    """Rejeu de stabilité (story 11.3) : alias YAML de ``gemini-decision``, seul l'identifiant
+    (donc le dossier et ``config_hash``) diffère."""
+    judges = load_judges(paths.judges_config_path())
+    gemini, replay = judges["gemini-decision"], judges["gemini-decision-replay"]
+    assert replay.id == "gemini-decision-replay" and replay.config_hash != gemini.config_hash
+    for name in ("kind", "endpoint", "model", "settings", "options", "prices"):
+        assert getattr(replay, name) == getattr(gemini, name), name
+    assert (replay.weights_sha256, replay.server_version) == (
+        gemini.weights_sha256,
+        gemini.server_version,
+    )
+    assert replay.cloud and replay.api == gemini.api == "gemini"
+    assert prompt_template_hash(replay.kind, replay.api) == prompt_template_hash(
+        gemini.kind, gemini.api
+    )
 
 
 def test_haiku_replay_equals_haiku_except_its_id():
@@ -258,3 +307,82 @@ def test_cloud_judge_values_are_checked(tmp_path, old, new, field):
     attente nulle entre deux lectures de lot : refusés."""
     with pytest.raises(ConfigError, match=field):
         _load(tmp_path, HAIKU.replace(old, new))
+
+
+# Valeurs relevées avant l'ajout du dialecte Gemini : ne doivent pas bouger (reprises de campagne).
+FROZEN_CONFIG_HASHES = {
+    "winnow": "e0f39e2899d09bee65c3cd16d612e5220add3844b4c0596c1344e2b4f14a6e0f",
+    "laya-ml": "73f1d92546fcca5903cfe91a8c3a79378da5f06dd7a4982c9f8164f6fbc65d1a",
+    "d1-2b-q4": "0f1c0ad40c9e40df97df578141c192a0054e0633ea1ad68970050ccd4668a9b9",
+    "kev-4b-q8": "04aea44f21c90c3fb4378f94f1727c93df6a88ad6cbe8b390c1d583e4456fa1b",
+    "haiku": "bbe56670f7a124a66f919c910b203c22ea5b57efa5ea77acefd76f859f5a53d9",
+    "opus": "5c32f34b516aa8ad320ab03725aea22cfaa4102ec3c15b071cd82e988b1fcf0d",
+    "mimo": "4ff9cc80b84399b958c9703e4384c1cb44a051cecf79e5d6efbcc62cd9d499aa",
+    "decider": "b2ec8c2d663a0ed72252d03d8b52656ae2a9a1f670846a8995cb9a2e57a18b19",
+}
+FROZEN_PROMPT_HASHES = {
+    "systemone": "d2556991e2b4da22cdb38a37ff07bbf5f0344824f2d03a1ef11f45f0534df44d",
+    "anthropic_batch": "a54d1b89ead09710cd9ef599c610c29c43c59cb629bf1cd99dc86548138788f6",
+    "openai_chat": "7f24ccdb78bb2378f846c9006fcc5473cdf95caf59caa99498251e41d683df89",
+}
+
+
+def test_existing_judge_hashes_are_frozen():
+    judges = load_judges(paths.judges_config_path())
+    for judge_id, expected in FROZEN_CONFIG_HASHES.items():
+        assert judges[judge_id].config_hash == expected, judge_id
+    for kind, expected in FROZEN_PROMPT_HASHES.items():
+        assert prompt_template_hash(kind) == expected, kind
+        assert prompt_template_hash(kind, "typesafe") == expected, kind
+
+
+GEMINI = """
+judges:
+  g:
+    kind: systemone
+    api: gemini
+    local: false
+    endpoint: https://generativelanguage.googleapis.com
+    model: gemini-decision-2
+    api_key_env: GEMINI_API_KEY
+    prices: {input_per_mtok: 0.10, output_per_mtok: 0.0, source: test, checked: 2026-12-16}
+"""
+
+
+def test_versioned_gemini_decision_judge():
+    judge = load_judges(paths.judges_config_path())["gemini-decision"]
+    assert judge.api == "gemini" and judge.cloud and judge.kind == "systemone"
+    assert judge.endpoint == "https://generativelanguage.googleapis.com"
+    assert judge.model == "gemini-decision-2"
+    assert judge.options["api_key_env"] == "GEMINI_API_KEY"
+    assert judge.prices["input_per_mtok"] == 0.10 and judge.prices["output_per_mtok"] == 0.0
+    assert judge.settings["api"] == "gemini"
+    assert load_judges(paths.judges_config_path())["winnow"].api == "typesafe"
+
+
+def test_gemini_api_enters_config_hash_and_prompt_hash(tmp_path):
+    gemini = _load(tmp_path, GEMINI)["g"]
+    typesafe = _load(tmp_path, GEMINI.replace("    api: gemini\n", ""))["g"]
+    assert typesafe.api == "typesafe" and "api" not in typesafe.settings
+    assert gemini.config_hash != typesafe.config_hash
+    assert prompt_template_hash("systemone", "gemini") != prompt_template_hash("systemone")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "field"),
+    [
+        ("local: false", "local: true", "local: false"),
+        ("    api_key_env: GEMINI_API_KEY\n", "", "api_key_env"),
+        (
+            "    prices: {input_per_mtok: 0.10, output_per_mtok: 0.0, source: test, checked: 2026-12-16}\n",
+            "",
+            "prices",
+        ),
+        ("https://generativelanguage", "http://generativelanguage", "https"),
+        ("api: gemini", "api: openai", "api"),
+    ],
+)
+def test_gemini_api_requirements_are_refused(tmp_path, old, new, field):
+    assert old in GEMINI
+    with pytest.raises(ConfigError, match=field):
+        _load(tmp_path, GEMINI.replace(old, new))
