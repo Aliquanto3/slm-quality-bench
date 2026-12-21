@@ -138,3 +138,4 @@ Fichiers partagés :
 - 2026-12-21 17:19 · 11.7 · fusion · PR #126 fusionnée (CI verte sur bca9af2), MERGED vérifié ; V3 terminée · eaed9ad
 - 2026-12-21 17:19 · 11.8 · dev · lancé (Sonnet, ..\slm-qb-h8, feat/agents-scores), avec la retouche keepawake sans écran pour les campagnes d'agents · —
 - 2026-12-21 17:25 · 11.8 · dev · fini (66 tests ciblés verts ; agent_scores.jsonl, agent_summary.json, agent_report.md ; --prefix-cache-validated à poser après vérification au pilote ; Holm par modèle ; rapport Markdown seul, agents/ n'importe pas report/ ; keep_awake(display=False) pour le runner ; PR #128) ; second avis lancé · 8537bb2
+- 2026-12-21 17:28 · 11.8 · second-avis · 1 medium (max_request_tokens = 0 compté tenu au palier 8 192 ; décision : 0 = mesure absente), 4 low (seuil 8 192 inclus, libellé « Trop longs », oracle partagé, lecture sans verrou) ; revue passe 1 lancée (Opus) · 8537bb2
