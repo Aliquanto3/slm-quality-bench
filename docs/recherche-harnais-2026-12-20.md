@@ -38,6 +38,8 @@ Recherche web du 2026-12-20, avant cadrage. Sources surtout secondaires (guides,
 
 Le témoin, Pi, mini-swe-agent, OpenCode, Codex CLI, Mistral Vibe, Goose et CodeAF, soit 8 harnais, plus FreeHand si son runtime tourne sous Windows. Claude Code s'ajoute en point de repère, avec un échec probable au palier 8 192.
 
+**Candidat hors liste v1 : Copilot CLI** (ajouté le 2026-12-21, car les clients d'Anaël utilisent Copilot). Modèle local par les variables `COPILOT_PROVIDER_*`, mode sans interface `-p`, et `COPILOT_OFFLINE=true` pour couper tout trafic. Essai du 2026-12-21 (`docs/essai-harnais-2026-12-20.md`, section Copilot CLI) : la version complète pèse environ 14,5 k tokens et se trouve hors jeu au palier 8 192. Réduite à 4 outils (`--available-tools`), elle pèse environ 5,2 k tokens et tient aux deux paliers. Son entrée au banc reste à décider par Anaël.
+
 Trois profils se dégagent :
 - **invites minimales** (environ 1 k tokens) : témoin, Pi, mini-swe-agent, et FreeHand s'il tourne sous Windows (le plus minimal, ~0,35 k tokens) ;
 - **agents de code complets** (10 k tokens et plus) : OpenCode, Codex CLI, Vibe, Claude Code ;
