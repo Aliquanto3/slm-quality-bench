@@ -3,10 +3,14 @@ trois outils, consignes courtes. Porté de l'essai du 2026-12-20 (``temoin.py``)
 
 Lancé par ``sys.executable -m slm_quality_bench.agents.temoin_harness <url> <modèle> <consigne>
 [--num-ctx N]`` dans le dossier de travail du passage ; ``<url>`` est le relais. Il ne parle qu'à
-cette adresse. ``--version`` affiche la version du témoin."""
+cette adresse. ``--version`` affiche la version du témoin.
+
+Exception à AD-9 (AD-21) : le témoin est un harnais comme les autres ; il construit ses requêtes
+lui-même et les adresse au relais, jamais à Ollama, sans passer par ``ollama/client.py``."""
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -61,9 +65,15 @@ def shell_argv(command: str) -> list[str]:
     return ["sh", "-c", command]
 
 
-def run_tool(name: str, args: dict[str, Any]) -> str:
-    """Exécute un outil ; une erreur est rendue au modèle comme texte, comme dans l'essai."""
+def run_tool(name: str, args: dict[str, Any] | str) -> str:
+    """Exécute un outil ; une erreur est rendue au modèle comme texte, comme dans l'essai.
+
+    Arguments en chaîne JSON décodés, comme dans l'essai ; une chaîne illisible est rendue au
+    modèle comme erreur (l'essai, lui, s'arrêtait). ``run_command`` décode la sortie avec
+    l'encodage de la locale, comme l'essai, mais remplace un octet illisible au lieu d'échouer."""
     try:
+        if isinstance(args, str):
+            args = json.loads(args)
         if name == "read_file":
             return Path(args["path"]).read_text(encoding="utf-8")[:TOOL_OUTPUT_CHARS]
         if name == "write_file":
@@ -75,7 +85,6 @@ def run_tool(name: str, args: dict[str, Any]) -> str:
                 shell_argv(args["command"]),
                 capture_output=True,
                 text=True,
-                encoding="utf-8",
                 errors="replace",
                 timeout=COMMAND_TIMEOUT_S,
             )

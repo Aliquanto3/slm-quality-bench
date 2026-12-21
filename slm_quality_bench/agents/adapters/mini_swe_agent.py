@@ -46,6 +46,9 @@ class MiniSweAgentAdapter:
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
         return {
             "MSWEA_CONFIG_DIR": str(ctx.config_dir),
+            # Sans elle, mini-swe-agent crée son dossier sous le vrai profil (platformdirs lit le
+            # dossier connu de Windows, pas APPDATA) et y charge un ``.env``.
+            "MSWEA_GLOBAL_CONFIG_DIR": str(ctx.config_dir / "mini-swe-agent"),
             "MSWEA_COST_TRACKING": "ignore_errors",
             "LITELLM_LOCAL_MODEL_COST_MAP": "True",
             "MSWEA_SILENT_STARTUP": "1",

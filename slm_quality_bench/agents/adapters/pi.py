@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 
 from ...common.canonical import plain_json
 from . import RunContext
-from ._common import LOCAL_KEY, NPM_MODULES, relay_v1, semver
+from ._common import LOCAL_KEY, npm_modules, relay_v1, semver
 
-_CLI = NPM_MODULES / "@mariozechner" / "pi-coding-agent" / "dist" / "cli.js"
+
+def pi_cli() -> Path:
+    return npm_modules() / "@mariozechner" / "pi-coding-agent" / "dist" / "cli.js"
 
 
 class PiAdapter:
@@ -16,7 +19,7 @@ class PiAdapter:
     expected_version = "0.73.1"
 
     def version_command(self) -> list[str]:
-        return ["node", str(_CLI), "--version"]
+        return ["node", str(pi_cli()), "--version"]
 
     def parse_version(self, output: str) -> str:
         return semver(output, self.id)
@@ -24,7 +27,7 @@ class PiAdapter:
     def command(self, ctx: RunContext) -> list[str]:
         return [
             "node",
-            str(_CLI),
+            str(pi_cli()),
             "-p",
             "--provider",
             "ollama",

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from pathlib import Path
 
 from . import RunContext
-from ._common import COMPLETION_RESERVE, LOCAL_KEY, MAX_TURNS, TOOLS_DIR, relay_v1, semver
+from ._common import COMPLETION_RESERVE, LOCAL_KEY, MAX_TURNS, harness_root, relay_v1, semver
 
-_BINARY = TOOLS_DIR / "bin" / "codeaf.exe"
+
+def codeaf_binary() -> Path:
+    return harness_root() / "bin" / "codeaf.exe"
 
 
 class CodeafAdapter:
@@ -15,14 +18,14 @@ class CodeafAdapter:
     expected_version = "0.9.0"
 
     def version_command(self) -> list[str]:
-        return [str(_BINARY), "--version"]
+        return [str(codeaf_binary()), "--version"]
 
     def parse_version(self, output: str) -> str:
         return semver(output, self.id)
 
     def command(self, ctx: RunContext) -> list[str]:
         return [
-            str(_BINARY),
+            str(codeaf_binary()),
             "exec",
             ctx.instruction,
             "--dir",

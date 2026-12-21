@@ -18,10 +18,12 @@ import pytest
 
 from slm_quality_bench.agents.adapters import HarnessAdapter, RunContext, discover_adapters
 from slm_quality_bench.agents.adapters._common import (
-    clean_environment,
+    HARNESS_ROOT_ENV,
     harness_environment,
-    is_secret_name,
+    is_system_name,
+    system_environment,
 )
+from slm_quality_bench.agents.egress import EgressGuard
 from slm_quality_bench.agents.relay import Relay
 from slm_quality_bench.agents.tasks import load_task
 from slm_quality_bench.agents.temoin_harness import run_tool
@@ -44,10 +46,30 @@ PARENT = {
     "GITHUB_TOKEN": "ghp_parent",
     "GH_TOKEN": "gh-parent",
     "MY_SERVICE_TOKEN": "tok-parent",
+    "AWS_SECRET_ACCESS_KEY": "aws-parent",
+    "AZURE_OPENAI_KEY": "azure-parent",
+    "CODEAF_SYNC_URL": "https://sync.example",
+    "OPENAI_BASE_URL": "https://api.example/v1",
+    "NODE_OPTIONS": "--require=C:/hook.js",
+    "MSWEA_GLOBAL_CONFIG_DIR": "C:/Users/u/AppData/Roaming/mini-swe-agent",
+    "APPDATA": "C:/Users/u/AppData/Roaming",
+    "USERPROFILE": "C:/Users/u",
+    "HOME": "C:/Users/u",
+    "TEMP": "C:/Users/u/AppData/Local/Temp",
     "PATH": "/usr/bin",
+    "SystemRoot": "C:/Windows",
+    "LC_ALL": "fr_FR.UTF-8",
     "TOKENIZERS_PARALLELISM": "false",
 }
-SECRET_VALUES = {"sk-ant-parent", "sk-openai-parent", "ghp_parent", "gh-parent", "tok-parent"}
+SECRET_VALUES = {
+    "sk-ant-parent",
+    "sk-openai-parent",
+    "ghp_parent",
+    "gh-parent",
+    "tok-parent",
+    "aws-parent",
+    "azure-parent",
+}
 
 
 @pytest.fixture
@@ -70,6 +92,7 @@ def ctx(tmp_path: Path) -> RunContext:
 
 
 def test_registry_lists_the_five_adapters_with_pinned_versions(registry):
+    assert set(IDS) <= set(registry)  # un registre vide ou incomplet échoue ici
     for harness_id in IDS:
         assert registry[harness_id].id == harness_id
         assert registry[harness_id].expected_version == VERSIONS[harness_id]
@@ -91,26 +114,69 @@ def test_command_carries_instruction_model_and_relay(registry, ctx, harness_id):
 
 
 @pytest.mark.parametrize("harness_id", IDS)
-def test_environment_has_no_inherited_key_or_token(registry, ctx, harness_id):
+def test_environment_keeps_only_the_whitelist_and_redirects_the_profile(registry, ctx, harness_id):
     adapter = registry[harness_id]
     env = harness_environment(adapter, ctx, PARENT)
     for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN", "GH_TOKEN"):
         # CodeAF seul pose une valeur factice (« ollama ») pour OPENAI_API_KEY, jamais celle du parent.
         assert env.get(name) in (None, "ollama")
-    assert "MY_SERVICE_TOKEN" not in env
+    for name in (
+        "MY_SERVICE_TOKEN",
+        "AWS_SECRET_ACCESS_KEY",
+        "AZURE_OPENAI_KEY",
+        "CODEAF_SYNC_URL",
+        "OPENAI_BASE_URL",
+        "NODE_OPTIONS",
+        "TOKENIZERS_PARALLELISM",
+    ):
+        assert name not in env
     assert not SECRET_VALUES & set(env.values())
+    assert not any(value.startswith("C:/Users/u") for value in env.values())
     assert env["PATH"] == "/usr/bin"
-    assert env["TOKENIZERS_PARALLELISM"] == "false"  # pas de faux positif sur « TOKEN »
-    assert str(ctx.workdir) not in {value for value in env.values() if value == str(ctx.config_dir)}
+    assert env["SystemRoot"] == "C:/Windows"
+    assert env["LC_ALL"] == "fr_FR.UTF-8"
+    home = ctx.config_dir / "home"
+    assert env["USERPROFILE"] == env["HOME"] == str(home)
+    assert env["APPDATA"] == str(home / "AppData" / "Roaming")
+    assert env["LOCALAPPDATA"] == str(home / "AppData" / "Local")
+    assert env["XDG_CONFIG_HOME"] == str(home / ".config")
+    assert env["TEMP"] == env["TMP"] == str(ctx.config_dir / "tmp")
+    for name in ("USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CACHE_HOME", "TEMP"):
+        assert Path(env[name]).is_dir()
+    assert not ctx.workdir.exists()
 
 
-def test_clean_environment_rules():
-    assert clean_environment(
-        {"a_api_key": "1", "B_SECRET": "2", "DB_PASSWORD": "3", "HOME": "h"}
-    ) == {"HOME": "h"}
-    assert is_secret_name("copilot_github_token")
-    assert not is_secret_name("PATH")
-    assert not is_secret_name("TOKENIZERS_PARALLELISM")
+def test_proxy_variables_are_added_last_and_keep_node_env_proxy(registry, ctx):
+    base = harness_environment(registry["pi"], ctx, PARENT)
+    guard = EgressGuard(snapshot=lambda pids: [])
+    try:
+        env = guard.env(base)
+    finally:
+        guard.stop()
+    assert env["NODE_USE_ENV_PROXY"] == "1"
+    assert env["HTTPS_PROXY"] == guard._trap.url
+    assert "NODE_OPTIONS" not in env
+    assert env["APPDATA"] == base["APPDATA"]
+
+
+def test_whitelist_rules():
+    assert system_environment(
+        {"Path": "p", "PATHEXT": ".EXE", "COMSPEC": "cmd", "LANG": "fr", "LC_CTYPE": "x", "X": "y"}
+    ) == {"Path": "p", "PATHEXT": ".EXE", "COMSPEC": "cmd", "LANG": "fr", "LC_CTYPE": "x"}
+    assert is_system_name("ProgramFiles(x86)")
+    assert not is_system_name("PSModulePath")
+    assert not is_system_name("NODE_OPTIONS")
+
+
+def test_harness_root_follows_its_variable(registry, ctx, monkeypatch, tmp_path):
+    monkeypatch.delenv(HARNESS_ROOT_ENV, raising=False)
+    assert registry["codeaf"].command(ctx)[0] == str(
+        Path(r"C:\tools\harnais") / "bin" / "codeaf.exe"
+    )
+    monkeypatch.setenv(HARNESS_ROOT_ENV, str(tmp_path / "h"))
+    assert registry["codeaf"].command(ctx)[0] == str(tmp_path / "h" / "bin" / "codeaf.exe")
+    cli = tmp_path / "h" / "npm" / "node_modules" / "@mariozechner" / "pi-coding-agent"
+    assert registry["pi"].command(ctx)[1] == str(cli / "dist" / "cli.js")
 
 
 @pytest.mark.parametrize("harness_id", IDS)
@@ -196,6 +262,8 @@ def test_mini_swe_agent_uses_its_launcher_and_own_venv(registry, ctx):
     ]
     env = adapter.environment(ctx)
     assert env["MSWEA_CONFIG_DIR"] == str(ctx.config_dir)
+    # Son dossier global (et le ``.env`` qu'il y charge) reste sous config_dir, jamais le profil.
+    assert env["MSWEA_GLOBAL_CONFIG_DIR"] == str(ctx.config_dir / "mini-swe-agent")
     assert env["MSWEA_COST_TRACKING"] == "ignore_errors"
     assert env["LITELLM_LOCAL_MODEL_COST_MAP"] == "True"
 
@@ -265,6 +333,83 @@ def test_temoin_tools(tmp_path):
     assert run_tool("read_file", {"path": str(tmp_path / "absent")}).startswith("erreur : ")
     assert run_tool("inconnu", {}) == "outil inconnu : inconnu"
     assert "bonjour" in run_tool("run_command", {"command": "echo bonjour"})
+
+
+def test_temoin_decodes_string_arguments_like_the_trial(tmp_path):
+    target = tmp_path / "b.txt"
+    encoded = json.dumps({"path": str(target), "content": "x"})
+    assert run_tool("write_file", encoded) == "écrit"
+    assert target.read_text(encoding="utf-8") == "x"
+    assert run_tool("read_file", "{pas du json").startswith("erreur : ")
+
+
+MINI_STUB = {
+    "__init__.py": "from pathlib import Path\npackage_dir = Path(__file__).resolve().parent\n",
+    "config/__init__.py": (
+        "def get_config_from_spec(spec):\n"
+        "    assert str(spec).endswith('default.yaml'), spec\n"
+        "    return {'agent': {'system_template': 's', 'step_limit': 250},\n"
+        "            'model': {'model_kwargs': {'drop_params': True}},\n"
+        "            'environment': {'timeout': 60}}\n"
+    ),
+    "agents/__init__.py": "",
+    "agents/default.py": (
+        "import json\n"
+        "class DefaultAgent:\n"
+        "    def __init__(self, model, env, **kwargs):\n"
+        "        self.seen = {'model': model.kwargs, 'env': env.kwargs, 'agent': kwargs}\n"
+        "    def run(self, task):\n"
+        "        return json.dumps({**self.seen, 'task': task}, ensure_ascii=False)\n"
+    ),
+    "environments/__init__.py": "",
+    "environments/local.py": (
+        "class LocalEnvironment:\n    def __init__(self, **kwargs):\n        self.kwargs = kwargs\n"
+    ),
+    "models/__init__.py": "",
+    "models/litellm_textbased_model.py": (
+        "class LitellmTextbasedModel:\n"
+        "    def __init__(self, **kwargs):\n        self.kwargs = kwargs\n"
+    ),
+}
+
+
+def test_mini_lance_builds_the_agent_from_its_arguments(registry, ctx, tmp_path):
+    """``mini_lance.py`` exécuté pour de vrai, devant une doublure de ``minisweagent`` (paquet
+    externe, installé dans son seul venv d'outil)."""
+    stub = tmp_path / "stub"
+    for relative, text in MINI_STUB.items():
+        path = stub / "minisweagent" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    workdir = tmp_path / "ws"
+    workdir.mkdir()
+    command = [sys.executable, *registry["mini_swe_agent"].command(ctx)[1:]]
+    env = {**harness_environment(registry["mini_swe_agent"], ctx), "PYTHONPATH": str(stub)}
+    done = subprocess.run(
+        command,
+        cwd=workdir,
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    seen = json.loads(done.stdout)
+    assert seen["task"] == ctx.instruction
+    assert seen["agent"] == {"system_template": "s", "step_limit": 15, "cost_limit": 0.0}
+    assert seen["model"] == {
+        "model_name": "openai/qwen3.5:4b",
+        "model_kwargs": {
+            "drop_params": True,
+            "api_base": "http://127.0.0.1:43210/v1",
+            "api_key": "ollama",
+        },
+        "cost_tracking": "ignore_errors",
+        "context_window": 16384,
+    }
+    assert seen["env"] == {"timeout": 60, "cwd": str(workdir)}
 
 
 class ScriptedOllama:
