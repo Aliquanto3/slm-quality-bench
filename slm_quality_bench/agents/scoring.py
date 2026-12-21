@@ -27,11 +27,14 @@ Règles de lecture (le contrat fait foi) :
   ``tokens_in`` dans 28 passages sur 240). Correctif 11.9 : le relais mesure ``prompt_chars``
   (caractères du prompt, indépendants du cache) ; la taille du plus gros contexte est estimée
   par ``max(max_request_tokens, ceil(max_prompt_chars × r))``, où ``r`` (tokens par caractère)
-  est propre au modèle : p90 (rang le plus proche) de ``tokens_in / prompt_chars`` sur les
-  requêtes de la campagne où les deux valent plus que 0. Le cache ne fait que baisser ce
-  ratio : les valeurs hautes sont celles où il ne joue pas. Un passage sans ``max_prompt_chars``
-  (ancienne campagne), ou d'un modèle sans ``r``, garde le comportement d'avant et la mise en
-  garde ; ``--prefix-cache-validated`` ne sert plus qu'à ces anciennes campagnes.
+  est propre au modèle (``prompt_ratios``) : sur les requêtes d'au moins 2 000 caractères
+  (le gabarit de chat, que ``prompt_chars`` ignore, y pèse peu), médiane des ratios
+  ``tokens_in / prompt_chars`` de la bande haute (au moins 0,7 × le plus grand ratio du
+  modèle). Le cache ne fait que baisser un ratio : la bande haute réunit les requêtes
+  réévaluées en entier, même minoritaires (souvent une par passage). Moins de 20 requêtes
+  dans la bande : pas de ``r`` pour le modèle. Un passage sans ``max_prompt_chars`` (ancienne
+  campagne), ou d'un modèle sans ``r``, garde le comportement d'avant et la mise en garde ;
+  ``--prefix-cache-validated`` ne sert plus qu'à ces anciennes campagnes.
 - Comparaisons appariées : par modèle, pour chaque paire de harnais, sur les (tâche, passage)
   où les deux ont un passage hors ``bench_error`` (paires complètes seulement, leur nombre est
   publié) ; McNemar exact sur ``reussi``, Holm sur toutes les paires du modèle.
@@ -98,7 +101,11 @@ def outcome(run: Mapping[str, Any]) -> str:
     return str(run["verdict"])
 
 
-PROMPT_QUANTILE = 0.9
+# Calibrage de ``r`` (tokens par caractère, correctif 11.9 et sa revue) : taille minimale des
+# requêtes retenues, bande haute relative au plus grand ratio, effectif minimal de la bande.
+PROMPT_MIN_CHARS = 2000
+PROMPT_BAND = 0.7
+PROMPT_MIN_BAND = 20
 
 Ratios = Mapping[str, float]
 
@@ -128,23 +135,45 @@ def _context(run: Mapping[str, Any], ratios: Ratios | None) -> int | None:
 
 
 def prompt_ratios(runs: Sequence[Mapping[str, Any]], requests: Iterable[Mapping[str, Any]]) -> dict:
-    """``r`` par modèle : p90 de ``tokens_in / prompt_chars`` (rang le plus proche) sur les
-    requêtes dont les deux valent plus que 0, avec leur nombre ``n``."""
+    """Calibrage de ``r`` par modèle : ``{"r", "n", "n_band"}``. ``n`` : requêtes d'au moins
+    ``PROMPT_MIN_CHARS`` caractères dont ``tokens_in`` et ``prompt_chars`` valent plus que 0 ;
+    ``n_band`` : celles dont le ratio atteint ``PROMPT_BAND`` × le plus grand ; ``r`` : médiane
+    de la bande, ``None`` si elle compte moins de ``PROMPT_MIN_BAND`` requêtes (pas d'estimation
+    pour ce modèle). Un ratio aberrant très haut vide la bande : pas de ``r`` plutôt qu'un ``r``
+    trop bas (jamais un palier 8 192 tenu à tort)."""
     model_of = {run["key"]: run["model"] for run in runs}
     samples: dict[str, list[float]] = defaultdict(list)
     for req in requests:
         tokens, chars = req["tokens_in"], req.get("prompt_chars")
         model = model_of.get(req["run_key"])
-        if model is not None and tokens and chars:
+        if model is not None and tokens and chars and chars >= PROMPT_MIN_CHARS:
             samples[model].append(tokens / chars)
     result = {}
     for model, values in sorted(samples.items()):
-        values.sort()
+        floor = PROMPT_BAND * max(values)
+        band = [v for v in values if v >= floor]
         result[model] = {
-            "r": values[max(math.ceil(PROMPT_QUANTILE * len(values)) - 1, 0)],
+            "r": statistics.median(band) if len(band) >= PROMPT_MIN_BAND else None,
             "n": len(values),
+            "n_band": len(band),
         }
     return result
+
+
+def usable_ratios(calibration: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
+    """``r`` des modèles calibrés seulement (les autres gardent le comportement d'avant)."""
+    return {model: v["r"] for model, v in calibration.items() if v["r"] is not None}
+
+
+def read_calibration_requests(campaign: str) -> list[dict[str, Any]]:
+    """Lignes de ``requests.jsonl`` pour le calibrage ; fichier illisible (ligne corrompue d'une
+    ancienne campagne) : avertissement et liste vide, donc comportement d'avant sans échec."""
+    path = schema.agent_requests_path(campaign)
+    try:
+        return schema.read_requests(path)
+    except (JsonlReadError, schema.AgentSchemaError) as exc:
+        logger.warning("Calibrage de r impossible, palier 8 192 non estimé (%s) : %s", path, exc)
+        return []
 
 
 def _tier_small(run: Mapping[str, Any], ratios: Ratios | None = None) -> str:
@@ -399,6 +428,7 @@ def summarize(
     ratios: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     blocking = manifest["blocking"]
+    usable = usable_ratios(ratios or {})
     return {
         "schema": SUMMARY_SCHEMA_ID,
         "campaign": manifest["campaign"],
@@ -410,12 +440,13 @@ def summarize(
         "progress": _progress(manifest, runs),
         "max_request_tokens_validated": cache_validated,
         "prompt_ratio": dict(ratios or {}),
-        "prompt_ratio_quantile": PROMPT_QUANTILE,
+        "prompt_ratio_method": {
+            "min_chars": PROMPT_MIN_CHARS,
+            "band": PROMPT_BAND,
+            "min_band": PROMPT_MIN_BAND,
+        },
         "tier_unestimated_runs": sum(
-            1
-            for r in runs
-            if outcome(r) != "bench_error"
-            and _estimated(r, {m: v["r"] for m, v in (ratios or {}).items()}) is None
+            1 for r in runs if outcome(r) != "bench_error" and _estimated(r, usable) is None
         ),
         "small_tier": SMALL_TIER,
         "alpha": ALPHA,
@@ -455,9 +486,8 @@ def _write_bytes(path: Path, data: bytes) -> None:
 def score_campaign(campaign: str, *, cache_validated: bool = False) -> tuple[Path, Path, Path]:
     """Écrit les trois sorties dans le dossier de la campagne ; rend leurs chemins."""
     manifest, runs = load_runs(campaign)
-    requests = schema.read_requests(schema.agent_requests_path(campaign))
-    calibration = prompt_ratios(runs, requests)
-    ratios = {model: value["r"] for model, value in calibration.items()}
+    calibration = prompt_ratios(runs, read_calibration_requests(campaign))
+    ratios = usable_ratios(calibration)
     lines = [clean(line) for line in score_lines(manifest, runs, ratios)]
     summary = clean(
         summarize(manifest, runs, lines, cache_validated=cache_validated, ratios=calibration)
