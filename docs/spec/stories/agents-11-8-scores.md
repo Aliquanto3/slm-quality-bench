@@ -44,7 +44,9 @@ Aucun. `agents/schema.py` n'est pas touché.
 
 ### Passe 1 (2026-12-21, SHA revu 8537bb2, CI verte)
 
-Branche à jour sur `origin/main` (pas de rebase). Second avis (Haiku) repris point par point.
+Branche à jour sur `origin/main` (pas de rebase). Second avis (Haiku) repris point par point. CI de 8537bb2 rouge (un test, ci-dessous) : corrigée dans cette passe, la passe est jugée sur la CI verte du commit de correctif.
+
+- **Important**, high, relecteur (suite complète, CI rouge de 8537bb2) : `__main__` importe `agents/scoring.py`, qui importait `stats/multiple.py` (statsmodels, donc pandas et pyarrow) au chargement : `tests/test_downloads.py::test_cli_loads_without_network_libraries` échoue (la CLI ne doit charger ni pyarrow ni huggingface_hub). Corrigé : `holm` importé localement dans `paired_comparisons`, comme `decision/scoring.py`.
 
 - **Important**, medium, second avis : `max_request_tokens == 0` (relais et schéma l'acceptent ; `prompt_eval_count` nul possible avec le cache de préfixe) comptait le passage « tenu » au palier 8 192. Corrigé : 0 vaut mesure absente (`excluded_unmeasured`), aussi exclu de « Plus longue requête » ; tests `test_small_tier_is_deduced_from_the_longest_request`, `test_zero_tokens_is_excluded_even_when_failing`.
 - **Nit**, low, second avis : seuil `> 8 192` (8 192 exactement tenu) contre la fiche « reste sous 8 192 ». Corrigé : tenu si `< 8 192` (à 8 192 tokens d'entrée, plus de place pour la réponse), choix 3, docstring, rapport et test (8 191 tenu, 8 192 trop long) alignés ; fiche inchangée (déjà « sous »). Tokens de sortie de la plus longue requête non relevés : consigné comme limite (borne optimiste), pas inventé.

@@ -56,7 +56,6 @@ from ..common.config import ConfigError
 from ..common.jsonl import JsonlReadError, rewrite_jsonl
 from ..common.logs import setup_logging
 from ..stats.mcnemar import discordant_counts, mcnemar_exact
-from ..stats.multiple import holm
 from ..stats.wilson import wilson_interval
 from . import schema
 from .scoring_report import render_report
@@ -208,6 +207,9 @@ def _order(values: Iterable[Any]) -> list[Any]:
 def paired_comparisons(runs: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """McNemar exact par paire de harnais et par modèle, paires complètes seulement ; Holm sur
     toutes les paires d'un même modèle."""
+    # Import local : statsmodels charge pandas et pyarrow, que la CLI ne doit pas charger.
+    from ..stats.multiple import holm
+
     by_model: dict[str, dict[str, dict[tuple[str, int], float]]] = defaultdict(
         lambda: defaultdict(dict)
     )
