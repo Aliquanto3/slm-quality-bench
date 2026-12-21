@@ -91,7 +91,7 @@ FreeHand, Kilo Code, Qwen Code, smolagents ; llama-server ; version complète de
 | 7.10 (mixte) | Jeu de tâches de code : 12 tâches réelles (N1 à N3), environnement partagé, vérificateurs par tests cachés | 7.1 |
 | 7.5 | Adaptateurs : témoin, Pi, mini-swe-agent, CodeAF `exec`, Copilot | 7.2 |
 | 7.6 | Adaptateurs : Goose, Codex, OpenCode, Vibe, Claude Code | 7.2 |
-| 7.7 | Runner, reprise, `status` | 7.5, 7.6 |
+| 7.7 | Runner, reprise, `status`, synchronisation horaire vers le dépôt privé de résultats (`agents-sync`, aucun échec du run si le push échoue) | 7.5, 7.6 |
 | 7.8 | Scores, palier 8 192 déduit, rapport | 7.7 |
 | 7.9 (mixte) | Pilote : 1 modèle, tous les harnais, 1 passage par tâche, recalage de la durée ; puis campagnes bureau et code | 7.8, 7.10 |
 
@@ -111,5 +111,5 @@ Vagues : V0 7.1 ; V1 7.2 · 7.3 · 7.4 ; V2 7.5 · 7.6 · 7.10 ; V3 7.7 ; V4 7.8
 
 - **Pilotage à distance** par le Remote Control de l'app Claude ; notification sur téléphone à chaque décision qui revient à Anaël et à la fin de chaque campagne.
 - **Extinction de la tour : seulement sur demande explicite d'Anaël**, jamais automatiquement à la fin d'un run (`shutdown /s /t 600`, annulable par `shutdown /a`).
-- **Synchronisation en ligne régulière des résultats** (au moins toutes les heures pendant une campagne, et à chaque fin de story ou de campagne) : manifeste, `runs.jsonl`, `requests.jsonl` et scores, jamais les dossiers de travail. Destination privée, car les lignes contiennent des sorties de modèles et, pour le code, des extraits de dépôts privés.
+- **Synchronisation en ligne régulière des résultats** (au moins toutes les heures pendant une campagne, et à chaque fin de story ou de campagne) : manifeste, `runs.jsonl`, `requests.jsonl` et scores, jamais les dossiers de travail. Destination : dépôt GitHub **privé** `Aliquanto3/slm-quality-bench-resultats` (créé le 2026-12-21, clone à côté du banc dans `Documents\GitHub\slm-quality-bench-resultats`), commit et push sur `main` sans PR ; jamais le dépôt public, car les lignes contiennent des sorties de modèles et, pour le code, des extraits de dépôts privés.
 - **Préparation vérifiée le 2026-12-21** : les 4 modèles sont présents dans Ollama (`qwen3.5:4b`, `gemma4:e4b-it-qat`, `lfm2.5:8b-a1b-q4_K_M`, `hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL`) ; mise en veille et hibernation sur « jamais » sur secteur ; Windows Update suspendu jusqu'au 2027-01-01 ; mises à jour automatiques d'Ollama coupées.
