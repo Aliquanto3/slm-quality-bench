@@ -108,7 +108,7 @@ Candidat essayé hors de la liste v1, parce que les clients d'Anaël utilisent C
 
 - **Version** : Copilot CLI 1.0.129 (npm, `%APPDATA%\npm`), lancé par `node …\@github\copilot\npm-loader.js`. Le `copilot` du PATH est le raccourci de VS Code et ne trouve pas la CLI.
 - **Modèle et tâche** : les mêmes que ci-dessus (`qwen3.5:4b` sous l'alias `harnais-qwen35-4b`, tâche `bonjour.txt`). La réflexion est coupée au relais et le proxy piège est actif, comme aux passages complémentaires.
-- **Fournisseur** : variables `COPILOT_PROVIDER_*` (type `openai`, `COPILOT_PROVIDER_BASE_URL` sur le relais `127.0.0.1:11500/v1`, API `/v1/chat/completions`), avec `COPILOT_MODEL` réglé sur l'alias. `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` donne le budget d'invite et `COPILOT_PROVIDER_MAX_OUTPUT_TOKENS` vaut 2 048. La détection d'Ollama par `OLLAMA_HOST` n'a pas été essayée, ni llama-server.
+- **Fournisseur** : variables `COPILOT_PROVIDER_*` (type `openai`, `COPILOT_PROVIDER_BASE_URL` sur le relais `127.0.0.1:11500/v1`, API `/v1/chat/completions`), avec `COPILOT_MODEL` réglé sur l'alias. `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` donne le budget d'invite et `COPILOT_PROVIDER_MAX_OUTPUT_TOKENS` vaut 2 048. La détection d'Ollama par `OLLAMA_HOST` et llama-server sont essayés plus bas (« Autres branchements »).
 - **Isolation** : `COPILOT_HOME` et `COPILOT_CACHE_HOME` vierges sous `C:\tools\harnais\runs\<variante>\cfg`, dossier de travail à côté, hors de tout dépôt. `GH_TOKEN`, `GITHUB_TOKEN` et `COPILOT_GITHUB_TOKEN` sont retirés de l'environnement. Réglages : `COPILOT_OFFLINE=true`, `COPILOT_AUTO_UPDATE=false`, `COPILOT_TELEMETRY_DISABLED=true`.
 - **Ligne de commande** : `-p <tâche> --allow-all-tools --allow-all-paths --no-custom-instructions --no-auto-update --disable-builtin-mcps --no-ask-user --stream off`. Variante réduite : `--available-tools` suivi des outils gardés.
 - **Mesure de la taille réelle** : Copilot refuse d'envoyer la requête quand ses consignes et ses outils dépassent le budget déclaré (voir plus bas). Les tailles ont donc été mesurées avec un alias temporaire à 32 768 de contexte et un budget de 30 720, puis vérifiées avec l'alias du banc (16 384, confirmé par `ollama ps`). L'alias temporaire est supprimé.
@@ -152,7 +152,17 @@ Les consignes fixes pèsent 22,5 k caractères dans la version complète et 14,8
 - **Lanceur** : sous Windows, appeler `node` sur `npm-loader.js`. Le `copilot` du PATH peut être celui de VS Code.
 - La version complète expose des outils propres à Copilot (`run_dynamic_workflow`, `sql`, `task` et les agents) qu'aucun autre harnais du banc ne propose. Leur effet sur un petit modèle reste à mesurer, si la version complète entre au banc comme repère.
 
-### Reste à faire pour Copilot
+### Autres branchements (2026-12-21)
 
-1. Détection d'Ollama par `OLLAMA_HOST` (pointé sur le relais), au lieu des variables `COPILOT_PROVIDER_*`.
-2. Branchement sur llama-server, par `providers.json` (type `openai`) ou par les variables `COPILOT_PROVIDER_*`, avec la version à 4 outils.
+Version à 4 outils, qwen3.5:4b, réflexion coupée, proxy piège actif.
+
+| Branchement | Budget déclaré, contexte du serveur | 1re requête (tokens) | Requête la plus longue | Tâche | Durée | Trafic sortant |
+|---|---|---|---|---|---|---|
+| Détection d'Ollama par `OLLAMA_HOST` (relais), avec `COPILOT_OFFLINE=true` | —, 16 384 | — | — | **refus de Copilot au démarrage** : « Offline mode requires a local model provider. Set COPILOT_PROVIDER_BASE_URL to configure one. » | 5 s | aucun |
+| Détection d'Ollama par `OLLAMA_HOST` (relais), sans `COPILOT_OFFLINE` | —, 16 384 | — | — | **échec avant toute requête au modèle** : Copilot trouve un jeton GitHub enregistré sur le poste (alors que les variables de jeton sont retirées) et veut le valider auprès de `api.github.com` ; le proxy piège refuse, Copilot s'arrête | 5 s | `api.github.com` refusé par le proxy piège |
+| llama-server (b13097, même GGUF, template d'origine du GGUF), variables `COPILOT_PROVIDER_*` | 16 384, 16 384 | 5 201 | 5 336 | réussie | 9 s, 2 requêtes | aucun |
+| llama-server, idem | 8 192, 16 384 | 5 198 | 5 331 | réussie | 9 s, 2 requêtes | aucun |
+
+- **`OLLAMA_HOST` est inutilisable au banc** : la détection d'Ollama exige la connexion à GitHub, que le mode hors ligne coupe. Je ne l'ai pas essayée avec un vrai accès réseau, car elle enverrait le jeton GitHub du poste à `api.github.com`, contre AD-15. Le banc garde les variables `COPILOT_PROVIDER_*`, qui marchent hors ligne et pour Ollama comme pour llama-server.
+- **llama-server** : Copilot réussit avec le template d'origine du GGUF. Contrairement à Codex et Claude Code, il n'envoie de message système qu'en tête et n'a pas besoin du template tolérant. Les tailles sont les mêmes que sur Ollama, à 20 tokens près.
+- `providers.json` (type `openai`) n'a pas été essayé : `copilot help providers-env` le présente comme l'équivalent enregistré des mêmes variables, et les variables suffisent pour un banc lancé par script.

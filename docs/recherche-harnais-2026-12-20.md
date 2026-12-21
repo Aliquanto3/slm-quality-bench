@@ -45,7 +45,7 @@ Le témoin, Pi, mini-swe-agent, OpenCode, Codex CLI, Mistral Vibe, Goose et Code
 - trafic et isolation : `COPILOT_OFFLINE=true` (aucun trafic sortant observé), `COPILOT_AUTO_UPDATE=false`, `COPILOT_TELEMETRY_DISABLED=true`, `COPILOT_HOME` et `COPILOT_CACHE_HOME` vierges par passage, `GH_TOKEN`, `GITHUB_TOKEN` et `COPILOT_GITHUB_TOKEN` retirés de l'environnement ;
 - taille de la première requête : environ 5,2 k tokens (qwen3.5:4b), donc admis aux deux paliers.
 
-La version complète de Copilot (19 outils, environ 14,5 k tokens) n'entre pas dans la liste : elle reste une option, comme point de repère au palier 16 384 seulement. Restent à essayer pour Copilot : la détection d'Ollama par `OLLAMA_HOST` et le branchement sur llama-server (`providers.json` de type `openai` ou variables `COPILOT_PROVIDER_*`).
+La version complète de Copilot (19 outils, environ 14,5 k tokens) n'entre pas dans la liste : elle reste une option, comme point de repère au palier 16 384 seulement. Branchements essayés le 2026-12-21 : les variables `COPILOT_PROVIDER_*` marchent sur Ollama comme sur llama-server (template d'origine du GGUF, environ 5,2 k tokens, tâche réussie aux deux budgets). La détection d'Ollama par `OLLAMA_HOST` est écartée : le mode hors ligne la refuse, et sans lui Copilot exige de valider un jeton GitHub auprès de `api.github.com`.
 
 Trois profils se dégagent :
 - **invites minimales** (environ 1 k tokens) : témoin, Pi, mini-swe-agent, et FreeHand s'il tourne sous Windows (le plus minimal, ~0,35 k tokens) ;
