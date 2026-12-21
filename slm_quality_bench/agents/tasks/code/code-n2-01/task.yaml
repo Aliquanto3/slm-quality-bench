@@ -1,0 +1,58 @@
+schema: qb.agent_task/1
+id: code-n2-01
+kind: code
+family: code
+level: N2
+instruction: |-
+  Story 5.1 : annotations humaines et kappa de Cohen, dans un banc de recherche documentaire
+  (paquet `wavelibrarian`, sources sous `src/`, tests sous `tests/unit/`).
+
+  Fichiers à créer : `src/wavelibrarian/stats/kappa.py` et
+  `src/wavelibrarian/scoring/calibration.py` (au plus 3 fichiers de code, tests en plus).
+
+  Format d'un fichier d'annotateur (YAML, un par annotateur) :
+  ```
+  annotator: anael
+  annotations:
+    - answer_id: "<run>/<config>/<condition>/<tier>/<phase>/<question>"
+      criterion: correctness      # correctness | completeness | faithfulness
+      verdict: yes                # yes | no
+      note: ""
+  ```
+
+  Contrat :
+  - `stats/kappa.py` : `cohen_kappa(a, b) -> float | None`, kappa de Cohen de deux vecteurs
+    booléens (table 2x2), fonction pure sans import du projet. `None` si les vecteurs sont vides
+    ou si l'accord attendu vaut 1 ; longueurs différentes : `ValueError` dont le message contient
+    « longueurs ».
+  - `scoring/calibration.py` : `CRITERES`, `Annotations` (dataclass gelée, champ `verdicts:
+    dict[(annotateur, answer_id, criterion), bool]`, propriété `annotateurs` triée),
+    `charger_fichier(chemin, deja=None)`, `charger_dossier(dossier) -> Annotations` (tous les
+    `*.yaml` du dossier, triés par nom), `answer_ids_de_answers_jsonl(chemin) -> set[str]` (une
+    ligne JSON par Réponse, clé `answer_id`, lignes vides ignorées), `rapprocher(annotations,
+    answer_ids) -> Rapprochement(annotations, ignorees)`.
+  - Erreurs : `ConfigError(path, message)` de `wavelibrarian.core.errors`, `path` en notation
+    pointée : `annotations[3].criterion`, `annotations[3].verdict`, `annotations[3].answer_id`,
+    `annotations[3]` pour un doublon.
+
+  Critères d'acceptation :
+  - Given deux annotateurs, When `charger_dossier`, Then les verdicts sont indexés par
+    (annotateur, `answer_id`, critère) en booléens et `annotateurs` les liste triés.
+  - Given un critère hors liste, un verdict hors `yes`/`no`, un doublon (même annotateur,
+    `answer_id` et critère, même entre deux fichiers) ou un `answer_id` absent, Then `ConfigError`
+    au chemin de la ligne fautive. `yes`/`no` nus (lus en booléens par PyYAML) sont acceptés ; un
+    autre type (`1`) est refusé.
+  - Given un dossier vide ou absent, Then `ConfigError` ; Given une ligne illisible dans
+    `answers.jsonl`, Then `ConfigError`.
+  - Given des annotations dont certains `answer_id` complets ne sont pas dans l'Exécution (autre
+    phase ou autre tier de la même Question), When `rapprocher`, Then elles sont écartées et
+    listées dans `ignorees`, une fois par identifiant, dans l'ordre d'apparition.
+  - Given la table 20/5/10/15, Then kappa = 0,4 ; vecteurs identiques : 1 ; désaccord total sur
+    deux classes : -1.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/librarian-bench
+  commit: 2229b27c5d8329734074de23688825e3a57bc919
+  license: Apache-2.0
+  private: false
