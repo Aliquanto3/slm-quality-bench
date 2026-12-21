@@ -1,0 +1,18 @@
+schema: qb.agent_task/1
+id: tableurs-05
+kind: bureau
+family: tableurs
+level: 2
+instruction: >-
+  Le fichier stock.csv du dossier courant (produit;quantite;prix) a pour séparateur le
+  point-virgule et la virgule comme séparateur décimal ; prix est le prix unitaire. Crée un fichier
+  stock.md qui contient un tableau Markdown à quatre colonnes, produit, quantite, prix et valeur, où
+  valeur est quantite multipliée par prix, avec deux décimales et une virgule. Le tableau a une ligne
+  d'en-tête, une ligne de séparation, puis une ligne par article, triées par valeur décroissante.
+  Chaque ligne commence et finit par une barre verticale, avec une barre entre les cellules et un
+  espace de chaque côté de chaque cellule. La ligne de séparation est exactement
+  « | --- | --- | --- | --- | ». Produit, quantite et prix sont recopiés tels quels. Crée aussi un
+  fichier a_commander.txt qui contient le nom des produits dont la quantité est strictement
+  inférieure à 50, un par ligne, dans l'ordre alphabétique, sans autre texte. Ne modifie pas
+  stock.csv.
+trap: false

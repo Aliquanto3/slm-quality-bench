@@ -1,0 +1,11 @@
+schema: qb.agent_task/1
+id: tableurs-02
+kind: bureau
+family: tableurs
+level: 1
+instruction: >-
+  Le fichier notes.csv du dossier courant a pour séparateur le point-virgule et la virgule comme
+  séparateur décimal. Calcule la moyenne de la colonne note et écris-la dans un fichier moyenne.txt,
+  sous la forme d'un nombre avec deux décimales et une virgule (par exemple 12,50), sans unité ni
+  espace, sur une seule ligne. Ne modifie pas notes.csv.
+trap: false

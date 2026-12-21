@@ -2,6 +2,9 @@
 data/
 *.log
 *.lock
+# Fixtures des tâches du banc harnais : tout fichier est une donnée versionnée (un .log compris).
+!slm_quality_bench/agents/tasks/**/fixture/**
+!tests/samples/agent_tasks/**/fixture/**
 
 # Environnements et caches
 .venv/
