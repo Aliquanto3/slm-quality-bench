@@ -26,6 +26,10 @@ def goose_exe() -> Path:
 class GooseAdapter:
     id = "goose"
     expected_version = "1.64.0"
+    # Catalogue de modèles contacté à chaque démarrage (fonctionnalité de compilation
+    # ``online-model-meta``) : bloqué par le proxy piège et relevé, sans invalider le passage
+    # (décision d'Anaël du 2026-12-21, option A).
+    startup_hosts = frozenset({"models.dev:443"})
 
     def version_command(self) -> list[str]:
         return [str(goose_exe()), "--version"]

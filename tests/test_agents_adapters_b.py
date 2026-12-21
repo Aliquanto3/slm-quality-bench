@@ -375,3 +375,9 @@ def test_claude_code_permission_mode_switch(ctx: RunContext, monkeypatch):
     argv = adapter("claude_code").command(ctx)
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
     assert argv[argv.index("--disallowedTools") + 1] == "WebFetch,WebSearch"
+
+
+def test_goose_declares_models_dev_as_startup_host():
+    from slm_quality_bench.agents.adapters.goose import GooseAdapter
+
+    assert GooseAdapter.startup_hosts == frozenset({"models.dev:443"})

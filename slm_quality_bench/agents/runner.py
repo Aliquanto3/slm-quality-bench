@@ -338,6 +338,7 @@ class Outcome:
     timed_out: bool = False
     bench_error: str | None = None
     egress: list[str] = field(default_factory=list)
+    egress_startup: list[str] = field(default_factory=list)  # hôtes de démarrage : relevés seuls
     outside_writes: list[str] = field(default_factory=list)
 
 
@@ -477,6 +478,20 @@ def expected_tool_versions(
         hook = getattr(adapters[harness], "tool_versions", None)
         for tool, version in (hook() if hook is not None else {}).items():
             out[f"{harness}.{tool}"] = version
+    return out
+
+
+def expected_startup_hosts(
+    adapters: Mapping[str, HarnessAdapter], harnesses: Iterable[str]
+) -> dict[str, list[str]]:
+    """Hôtes de démarrage connus des harnais de la campagne (attribut facultatif
+    ``startup_hosts``, ``hôte:port``) : relevés mais non invalidants, donc bloquants au manifeste.
+    """
+    out: dict[str, list[str]] = {}
+    for harness in harnesses:
+        hosts = getattr(adapters[harness], "startup_hosts", ())
+        if hosts:
+            out[harness] = sorted(hosts)
     return out
 
 
@@ -755,6 +770,8 @@ class CampaignRunner:
             "task_path_seen": task_path_seen,
             "requests_in_flight": tally.in_flight if tally is not None else None,
         }
+        if outcome.egress_startup:
+            record["egress_startup"] = outcome.egress_startup[: schema.LIST_MAX_ITEMS]
         schema.validate_run(record, key)
         if not self.keep_workdirs:
             _remove_tree(folder)
@@ -815,7 +832,12 @@ class CampaignRunner:
                         _kill_tree(process, job)  # harnais et descendants, avant end_run
             finally:
                 tally = relay.end_run()
-            outcome.egress = guard.stop()
+            targets = guard.stop()
+            known = getattr(adapter, "startup_hosts", ())
+            outcome.egress_startup = [t for t in targets if t in known]
+            outcome.egress = [t for t in targets if t not in known]
+            # Sonde en échec : erreur du banc dès qu'il ne reste aucune cible hors liste (un
+            # hôte de démarrage connu ne prouve pas que la fenêtre ratée était vide).
             if guard.probe_failures and not outcome.egress:
                 outcome.bench_error = "relevé du trafic sortant en échec"
             outcome.outside_writes = changed_paths(before, tree_state(roots, exclude))
@@ -946,6 +968,11 @@ def run_campaign(
                     # Outils auxiliaires épinglés (ripgrep d'OpenCode) : bloquants, émis seulement
                     # si un harnais de la campagne en déclare (champ facultatif, choix 11).
                     manifest["blocking"]["tools"] = tools
+                startup = expected_startup_hosts(adapters, cfg.harnesses)
+                if startup:
+                    # Hôtes de démarrage connus (Goose, models.dev) : changent le verdict,
+                    # émis seulement si un harnais en déclare (champ facultatif, choix 11).
+                    manifest["blocking"]["startup_hosts"] = startup
                 existing = schema.ensure_manifest(schema.agent_manifest_path(campaign), manifest)
                 runs_dir.mkdir(parents=True, exist_ok=True)
 
