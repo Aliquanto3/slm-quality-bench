@@ -98,3 +98,4 @@ Fichiers partagés :
 - 2026-12-21 13:17 · 11.3 · fusion · PR #121 fusionnée (CI verte sur 8e63935), MERGED vérifié · d419b8a
 - 2026-12-21 13:17 · 11.4 · review · passe 2 lancée avec rebase sur main et réalignement des tests CRLF de la 11.3 · 1ed9947
 - 2026-12-21 13:17 · 11.6 · dev · lancé (Sonnet, ..\slm-qb-h6) · —
+- 2026-12-21 13:19 · 11.5 · dev · fini (260 tests ciblés verts, témoin de bout en bout reussi) ; contrat : environment() = ajouts seulement, retrait des clés par _common.harness_environment appelé par le runner, envoyé à 11.6 · ecab422
