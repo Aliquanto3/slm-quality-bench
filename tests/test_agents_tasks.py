@@ -1,0 +1,316 @@
+"""Tâches, vérificateurs et registre d'adaptateurs du banc harnais (AD-21)."""
+
+import codecs
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from slm_quality_bench.agents import adapters
+from slm_quality_bench.agents.adapters import AdapterError, HarnessAdapter, discover_adapters
+from slm_quality_bench.agents.checks import compare_text
+from slm_quality_bench.agents.schema import VerifierResult
+from slm_quality_bench.agents.tasks import (
+    TASKS_ROOT,
+    TaskError,
+    discover_tasks,
+    load_task,
+    task_hash,
+    tasks_hash,
+)
+
+SAMPLES = Path(__file__).resolve().parent / "samples" / "agent_tasks"
+SAMPLE = SAMPLES / "bureau" / "fichiers" / "fichiers-01"
+# Empreinte figée de la tâche d'exemple (fixture en octets bruts, .gitattributes -text).
+SAMPLE_HASH = "2410fb1ae8c89a041721d34f5186e29d8fd850c406d24fe0362a8d530b8aaa8d"
+
+CODE_TASK = """\
+schema: qb.agent_task/1
+id: {id}
+kind: code
+family: code
+level: N1
+instruction: Corrige le test qui échoue.
+source: {{repo: Aliquanto3/depot-prive, commit: 0123abc, license: private, private: {private}}}
+"""
+VERIFY = (
+    "from slm_quality_bench.agents.schema import VerifierResult\n\n\n"
+    "def verify(workdir, task_dir):\n    return VerifierResult.success()\n"
+)
+
+
+@pytest.fixture
+def repo_root(tmp_path):
+    """Copie de la racine d'exemple, modifiable."""
+    root = tmp_path / "tasks"
+    shutil.copytree(SAMPLES, root)
+    return root
+
+
+def write_code_task(root, task_id="code-n1-01", private="true"):
+    directory = root / "code" / task_id
+    directory.mkdir(parents=True)
+    (directory / "task.yaml").write_text(
+        CODE_TASK.format(id=task_id, private=private), encoding="utf-8"
+    )
+    (directory / "verify.py").write_text(VERIFY, encoding="utf-8")
+    return directory
+
+
+# --- Chargement et découverte ----------------------------------------------------------------
+
+
+def test_load_sample_task(tmp_path):
+    task = load_task(SAMPLE)
+    assert (task.id, task.kind, task.family, task.level) == ("fichiers-01", "bureau", "fichiers", 1)
+    assert (task.timeout_s, task.trap, task.source, task.private) == (600, False, None, False)
+    assert task.instruction.startswith("Dans le dossier courant, crée un fichier liste.txt")
+    assert task.fixture_dir == SAMPLE / "fixture"
+    assert task.hash == SAMPLE_HASH
+
+    workdir = tmp_path / "work"
+    shutil.copytree(task.fixture_dir, workdir)
+    assert task.verify(workdir) == VerifierResult("echec", None, "liste.txt absent")
+    (workdir / "liste.txt").write_bytes(b"alpha.txt\nbeta.txt\n")
+    assert task.verify(workdir) == VerifierResult.success()
+    (workdir / "liste.txt").write_bytes(codecs.BOM_UTF8 + b"alpha.txt\r\nbeta.txt\r\n")
+    assert task.verify(workdir) == VerifierResult.near("bom", "forme fautive : bom, fin_de_ligne")
+    (workdir / "beta.txt").unlink()
+    assert task.verify(workdir).detail == "fichier d'entrée modifié ou supprimé : beta.txt"
+
+
+def test_discover_sample(repo_root, tmp_path):
+    tasks = discover_tasks(repo_root, tmp_path / "vide")
+    assert [task.id for task in tasks] == ["fichiers-01"]
+    assert discover_tasks(repo_root, tmp_path / "vide", kind="code") == []
+
+
+def test_package_has_no_task_yet():
+    """Aucune tâche réelle à cette story (11.3, 11.4 et 11.10 les ajoutent)."""
+    assert discover_tasks(TASKS_ROOT) == []
+
+
+def test_discover_private_code_task(repo_root, tmp_path):
+    private_root = tmp_path / "quality_bench_data" / "agent-tasks"
+    write_code_task(private_root)
+    tasks = discover_tasks(repo_root)  # racine privée par défaut : $QUALITY_BENCH_DATA
+    assert [(task.id, task.private, task.timeout_s) for task in tasks] == [
+        ("code-n1-01", True, 1200),
+        ("fichiers-01", False, 600),
+    ]
+    assert tasks[0].source == {
+        "repo": "Aliquanto3/depot-prive",
+        "commit": "0123abc",
+        "license": "private",
+        "private": True,
+    }
+    assert tasks[0].fixture_dir is None
+
+
+def test_private_task_refused_in_repo(repo_root, tmp_path):
+    write_code_task(repo_root)
+    with pytest.raises(TaskError, match="rangée dans le dépôt mais source.private = true"):
+        discover_tasks(repo_root, tmp_path / "vide")
+
+
+def test_public_task_refused_in_private_root(repo_root, tmp_path):
+    private_root = tmp_path / "prive"
+    write_code_task(private_root, private="false")
+    with pytest.raises(TaskError, match="rangée hors dépôt mais source.private = false"):
+        discover_tasks(repo_root, private_root)
+
+
+def test_duplicate_id_refused(repo_root, tmp_path):
+    write_code_task(repo_root, private="false")
+    private_root = tmp_path / "prive"
+    write_code_task(private_root)
+    with pytest.raises(TaskError, match="identifiant de tâche en double : code-n1-01"):
+        discover_tasks(repo_root, private_root)
+
+
+def test_misplaced_task_refused(repo_root, tmp_path):
+    moved = repo_root / "bureau" / "tableurs" / "fichiers-01"
+    moved.parent.mkdir()
+    shutil.move(repo_root / "bureau" / "fichiers" / "fichiers-01", moved)
+    with pytest.raises(TaskError, match="rangée sous .*tableurs mais déclarée bureau/fichiers"):
+        discover_tasks(repo_root, tmp_path / "vide")
+
+
+def test_task_dir_name_must_match_id(repo_root, tmp_path):
+    renamed = repo_root / "bureau" / "fichiers" / "fichiers-02"
+    shutil.move(repo_root / "bureau" / "fichiers" / "fichiers-01", renamed)
+    with pytest.raises(TaskError, match="id 'fichiers-01' différent du dossier 'fichiers-02'"):
+        load_task(renamed)
+
+
+def test_invalid_task_yaml_refused(repo_root):
+    directory = repo_root / "bureau" / "fichiers" / "fichiers-01"
+    text = (directory / "task.yaml").read_text(encoding="utf-8")
+    (directory / "task.yaml").write_text(text.replace("level: 1", "level: N1"), encoding="utf-8")
+    with pytest.raises(TaskError, match="niveau 'N1' hors liste pour une tâche bureau"):
+        load_task(directory)
+    (directory / "verify.py").unlink()
+    with pytest.raises(TaskError, match="verify.py absent"):
+        load_task(directory)
+
+
+def test_verifier_must_return_result(repo_root):
+    directory = repo_root / "bureau" / "fichiers" / "fichiers-01"
+    (directory / "verify.py").write_text("def verify(w, t):\n    return True\n", encoding="utf-8")
+    with pytest.raises(TaskError, match="verify a rendu bool, VerifierResult attendu"):
+        load_task(directory).verify(directory)
+    (directory / "verify.py").write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(TaskError, match="n'expose pas de fonction verify"):
+        load_task(directory).verify(directory)
+
+
+# --- Empreinte -------------------------------------------------------------------------------
+
+
+def test_task_hash_stable_and_sensitive(repo_root):
+    directory = repo_root / "bureau" / "fichiers" / "fichiers-01"
+    reference = task_hash(SAMPLE)
+    assert task_hash(directory) == reference  # copie identique : même empreinte
+    verify = directory / "verify.py"
+    verify.write_bytes(verify.read_bytes().replace(b"\n", b"\r\n"))
+    assert task_hash(directory) == reference  # fins de ligne du code normalisées
+    fixture = directory / "fixture" / "alpha.txt"
+    fixture.write_bytes(fixture.read_bytes().replace(b"\n", b"\r\n"))
+    assert task_hash(directory) != reference  # fin de ligne d'une donnée : comptée
+    fixture.write_bytes(b"Liste des courses.\n")
+    assert task_hash(directory) == reference
+    (directory / "__pycache__").mkdir()
+    (directory / "__pycache__" / "verify.cpython-314.pyc").write_bytes(b"\x00")
+    assert task_hash(directory) == reference  # cache de Python ignoré
+    (directory / "hidden").mkdir()
+    (directory / "hidden" / "test_cache.py").write_bytes(b"assert True\n")
+    assert task_hash(directory) != reference  # donnée cachée du vérificateur : comptée
+    (directory / "hidden" / "test_cache.py").unlink()
+    (directory / "hidden").rmdir()
+    (directory / "fixture" / "nouveau.txt").write_bytes(b"")
+    assert task_hash(directory) != reference
+
+
+def test_tasks_hash_order_independent(repo_root, tmp_path):
+    private_root = tmp_path / "prive"
+    write_code_task(private_root)
+    tasks = discover_tasks(repo_root, private_root)
+    assert tasks_hash(tasks) == tasks_hash(list(reversed(tasks)))
+    assert tasks_hash(tasks) != tasks_hash(tasks[:1])
+
+
+# --- Comparaison de texte (presque) ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "actual, expected",
+    [
+        (b"a;b\n", VerifierResult.success()),
+        (b"a;b", VerifierResult.success()),
+        (codecs.BOM_UTF8 + b"a;b\n", VerifierResult.near("bom", "forme fautive : bom")),
+        (
+            codecs.BOM_UTF16_LE + "a;b\r\n".encode("utf-16-le"),
+            VerifierResult.near("encodage", "forme fautive : encodage, fin_de_ligne"),
+        ),
+        ("é;b\n".encode("cp1252"), None),  # contenu attendu différent : voir ci-dessous
+        (b"a;b\r\n", VerifierResult.near("fin_de_ligne", "forme fautive : fin_de_ligne")),
+        (b"  a;b  \n", VerifierResult.near("espaces", "forme fautive : espaces")),
+        (b"a;b\n\n\n", VerifierResult.failure("contenu différent de l'attendu")),
+        (b'"a";"b"\n', VerifierResult.near("guillemets", "forme fautive : guillemets")),
+        (b"a;c\n", VerifierResult.failure("contenu différent de l'attendu")),
+    ],
+)
+def test_compare_text(actual, expected):
+    if expected is None:
+        assert compare_text(actual, "é;b\n") == VerifierResult.near(
+            "encodage", "forme fautive : encodage"
+        )
+    else:
+        assert compare_text(actual, "a;b\n") == expected
+
+
+# --- Registre d'adaptateurs ------------------------------------------------------------------
+
+
+def test_registry_empty():
+    assert discover_adapters() == {}
+
+
+FAKE = """\
+from slm_quality_bench.agents.adapters import RunContext
+
+
+class _Fake:
+    id = "{id}"
+    expected_version = "1.0.0"
+
+    def version_command(self):
+        return ["faux", "--version"]
+
+    def parse_version(self, output):
+        return output.strip()
+
+    def command(self, ctx: RunContext):
+        return ["faux", ctx.instruction]
+
+    def environment(self, ctx):
+        return {{"FAUX_URL": ctx.relay_url}}
+
+    def config_files(self, ctx):
+        return {{"faux.json": "{{}}"}}
+
+
+ADAPTER = _Fake()
+"""
+
+
+@pytest.fixture
+def extra_adapter_dir(tmp_path, monkeypatch):
+    """Dossier supplémentaire du paquet ``adapters`` (sans toucher au dépôt), modules purgés."""
+    directory = tmp_path / "adapters_extra"
+    directory.mkdir()
+    monkeypatch.setattr(adapters, "__path__", [*adapters.__path__, str(directory)])
+    yield directory
+    for name in [name for name in sys.modules if name.startswith(adapters.__name__ + ".")]:
+        del sys.modules[name]
+
+
+def test_registry_discovers_module(extra_adapter_dir, tmp_path):
+    (extra_adapter_dir / "faux.py").write_text(FAKE.format(id="temoin"), encoding="utf-8")
+    (extra_adapter_dir / "_aide.py").write_text("X = 1\n", encoding="utf-8")
+    registry = discover_adapters()
+    assert list(registry) == ["temoin"]
+    adapter = registry["temoin"]
+    assert isinstance(adapter, HarnessAdapter)
+    ctx = adapters.RunContext(
+        workdir=tmp_path / "w",
+        config_dir=tmp_path / "c",
+        relay_url="http://127.0.0.1:11435",
+        proxy_url="http://127.0.0.1:18080",
+        model="qwen3.5:4b",
+        instruction="Crée liste.txt.",
+        num_ctx=16384,
+        timeout_s=600,
+    )
+    assert adapter.command(ctx) == ["faux", "Crée liste.txt."]
+    assert adapter.environment(ctx) == {"FAUX_URL": "http://127.0.0.1:11435"}
+    assert adapter.config_files(ctx) == {"faux.json": "{}"}
+
+
+@pytest.mark.parametrize(
+    "files, message",
+    [
+        ({"faux.py": FAKE.format(id="aider")}, "identifiant 'aider' hors liste"),
+        ({"faux.py": "X = 1\n"}, "faux : pas d'objet ADAPTER conforme"),
+        (
+            {"faux.py": FAKE.format(id="pi"), "faux2.py": FAKE.format(id="pi")},
+            "faux2 : identifiant 'pi' déjà pris",
+        ),
+    ],
+)
+def test_registry_refusals(extra_adapter_dir, files, message):
+    for name, text in files.items():
+        (extra_adapter_dir / name).write_text(text, encoding="utf-8")
+    with pytest.raises(AdapterError, match=message):
+        discover_adapters()

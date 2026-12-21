@@ -60,13 +60,14 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  main["__main__"] --> questions & generation & grading & judge & report & common & decision
+  main["__main__"] --> questions & generation & grading & judge & report & common & decision & agents
   report -.->|"section décider ou rédiger (AD-20)"| decision
   generation --> ollama & llamacpp & envs & questions & common
   llamacpp --> common
   grading --> envs & questions & common
   judge --> ollama & llamacpp & questions & common
   decision["decision (AD-20)"] --> ollama & llamacpp & questions & stats & common
+  agents["agents (AD-21)"] --> ollama & stats & common
   report --> stats & questions & common
   questions --> common
   questions -.->|"multi_turn.py seul (AD-5)"| envs
@@ -557,6 +558,22 @@ Adopté le 2026-12-16 (décisions 9 à 15 de `docs/spec/fiche-piste-decision.md`
   - `HARNESS_DIRS` garde sa liste. Le manifeste de décision hache `common`, `ollama`, `llamacpp`, `stats` et `decision`.
   - Ce texte remplace l'« amendement d'AD-7 » qu'envisageait le découpage indicatif du 2026-12-15.
 
+### AD-21 — Banc harnais × SLM : tâches, passages et campagnes à part [ADOPTED]
+
+Adopté le 2026-12-21 (fiche `docs/spec/fiche-banc-harnais.md`, décisions A 1 à A 6). Détail : `docs/spec/contrat-agents.md`.
+
+- **Binds:** CAP-12 Déléguer à un agent local (nouvelle).
+- **Prevents:** un passage d'agent (harnais, tâche, dossier de travail, verdict d'un vérificateur) forcé dans `qb.generation/1` ou `qb.decision/1` ; un harnais, un modèle ou une tâche qui change au milieu d'une campagne ; un écart de forme compté comme une réussite ; un incident du banc compté comme un échec du modèle.
+- **Rule:**
+  - Sous-paquet `agents/` (le mot `harness` désigne déjà le code du banc, `harness_hash`). Il importe `common/`, `ollama/` (version, digest, déchargement) et `stats/` (scores) ; aucun autre sous-paquet ne l'importe, hors `__main__`.
+  - Schémas propres, dans `agents/schema.py` et non dans `common/schemas.py` (exception à REVIEW §2, comme AD-20) : `qb.agent_task/1` (`task.yaml`), `qb.agent_run/1` (`runs.jsonl`, une ligne par passage, clé `<harnais>|<modèle>|<tâche>|<passage>`), `qb.agent_request/1` (`requests.jsonl`, métadonnées de chaque requête vue au relais, jamais de contenu) et `qb.agent_manifest/1`.
+  - Verdicts fermés : `reussi`, `presque`, `echec` (vérificateur) ; `hors_delai`, `invalide` (runner seul). Seul `reussi` compte comme réussite dans le score principal (A 3) ; une erreur du banc est un `invalide` de motif `bench_error`, exclu du score et compté à part, jamais un échec du modèle.
+  - Manifeste bloquant (AD-8, AD-12) : type de campagne, versions attendues des harnais, version d'Ollama, modèles et digests, `num_ctx` (16 384), passages (3), délai, plafond de 24 h par modèle (A 6), empreinte des tâches et empreinte du code (`common` et `agents`, sans les dossiers de tâches). `HARNESS_DIRS` garde sa liste.
+  - Tâches versionnées sous `agents/tasks/bureau/<famille>/<id>/` et `agents/tasks/code/<id>/` ; tâches de code tirées d'un dépôt privé sous `$QUALITY_BENCH_DATA/agent-tasks/code/<id>/`, jamais dans le dépôt. Chaque tâche a un vérificateur déterministe en Python (`verify.py`), sans réseau ni modèle.
+  - Adaptateurs : un module par harnais dans `agents/adapters/`, découvert par son objet `ADAPTER` ; ajouter un harnais ne touche aucun fichier commun.
+  - Exception à AD-9 : le relais `agents/relay.py` transmet à Ollama (`localhost` seulement) les requêtes **construites par les harnais**, en réécrivant le modèle, `num_ctx` et la réflexion ; il n'en construit aucune lui-même. Le proxy piège (`agents/egress.py`) n'émet aucune requête sortante.
+  - Données sous `$QUALITY_BENCH_DATA/agent-campaigns/<c>/` ; dossiers de travail jetables sous `C:\tools\harnais\runs\` (`$QUALITY_BENCH_AGENT_RUNS`), hors de tout dépôt. Un seul écrivain par fichier (AD-2) : le runner.
+
 ## Consistency Conventions
 
 | Concern | Convention |
@@ -652,6 +669,7 @@ flowchart LR
 | CAP-9 Admission, vitesse et mémoire | `common/memory.py`, `generation/`, campagnes `admission-*` | AD-7, AD-12, AD-14, AD-18 |
 | CAP-10 Publication des résultats | `report/` (`export-release`), `slm_quality_bench/models.yaml`, `docs/schemas/` | AD-4, AD-6, AD-17, AD-18 |
 | CAP-11 Décider ou rédiger | `decision/`, `stats/`, `report/` | AD-12, AD-13, AD-17, AD-20 |
+| CAP-12 Déléguer à un agent local | `agents/`, campagnes `agent-campaigns/<c>/` | AD-2, AD-8, AD-12, AD-13, AD-21 |
 
 ## Deferred
 

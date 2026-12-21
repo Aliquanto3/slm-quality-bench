@@ -45,7 +45,15 @@ dependencies = { file = ["requirements.txt"] }
 include = ["slm_quality_bench*"]
 
 [tool.setuptools.package-data]
-slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE", "decision/prompts/*.txt"]
+slm_quality_bench = [
+    "*.yaml",
+    "**/*.yaml",
+    "**/*.md",
+    "**/LICENSE",
+    "decision/prompts/*.txt",
+    # Fichiers d'entrée des tâches du banc harnais (AD-21), quel que soit leur type.
+    "agents/tasks/**/fixture/**/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

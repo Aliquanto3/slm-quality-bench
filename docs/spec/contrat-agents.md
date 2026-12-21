@@ -1,0 +1,173 @@
+# Contrats partagés du banc harnais × SLM (stories 11.1 à 11.10)
+
+Fixés le 2026-12-21 par la story 11.1, avant tout code de banc, d'après [`fiche-banc-harnais.md`](fiche-banc-harnais.md) (décisions A 1 à A 6). AD-21 de l'architecture renvoie ici. Ces contrats sont communs à plusieurs stories : une story ne les change pas seule. Un écart découvert en cours de route s'écrit d'abord ici, puis il est envoyé aux stories en cours. Numérotation : l'« epic 7 » de la fiche est l'epic 11 du run (story 7.n de la fiche = 11.n).
+
+## 1. Paquet, imports et fichiers
+
+- Sous-paquet `slm_quality_bench/agents/` : le mot `harness` désigne déjà le code du banc (`harness_hash`). Ici, « harnais » (`harness` dans les champs) est l'outil d'agent mesuré.
+- Il importe `common/`, `ollama/` (version d'Ollama, digest, déchargement) et `stats/` (scores, 11.8). Aucun autre sous-paquet ne l'importe, hors `__main__` (commandes de 11.7 et 11.8).
+- Les schémas `qb.agent_*` vivent dans `agents/schema.py`, et non dans `common/schemas.py` : exception à REVIEW §2, écrite dans AD-21. Seul `agents/` les lit. `tests/test_package.py` liste `agents/schema.py` parmi les propriétaires de `jsonschema` ; le YAML se lit par `common/config.read_yaml`.
+- `HARNESS_DIRS` ne change pas. Le manifeste d'agents hache `common` et `agents` (§ 5).
+- Propriétaires des fichiers (AD-2) :
+
+| Fichier | Propriétaire | Story |
+| --- | --- | --- |
+| `agents/schema.py`, `agents/checks.py`, `agents/tasks/__init__.py`, `agents/adapters/__init__.py` | contrat (cette page) | 11.1 |
+| `agents/relay.py`, `agents/egress.py` | relais et proxy piège | 11.2 |
+| `agents/tasks/bureau/fichiers/…`, `agents/tasks/bureau/tableurs/…` | tâches familles 1 et 2 | 11.3 |
+| `agents/tasks/bureau/texte/…`, `agents/tasks/bureau/scripts/…` | tâches familles 3 et 4 | 11.4 |
+| `agents/adapters/{temoin,pi,mini_swe_agent,codeaf,copilot}.py` | adaptateurs, lot 1 | 11.5 |
+| `agents/adapters/{goose,codex,opencode,vibe,claude_code}.py` | adaptateurs, lot 2 | 11.6 |
+| `agents/runner.py`, `agents/sync.py`, `monitor/` (reconnaissance) | runner, `agents-run`, `agents-sync`, `status` | 11.7 |
+| `agents/scoring.py`, rapport | `agents-score` | 11.8 |
+| `agents/tasks/code/…` (publiques), `$QUALITY_BENCH_DATA/agent-tasks/code/…` (privées) | tâches de code | 11.10 |
+| `agent-campaigns/<c>/manifest.json`, `runs.jsonl`, `requests.jsonl` | runner (11.7), seul écrivain | 11.7 |
+
+## 2. Tâche `qb.agent_task/1`
+
+Un dossier par tâche, nommé par son `id` :
+
+- versionnées : `agents/tasks/bureau/<famille>/<id>/` et `agents/tasks/code/<id>/` ;
+- privées (code tiré d'un dépôt privé), hors dépôt : `$QUALITY_BENCH_DATA/agent-tasks/code/<id>/`.
+
+Contenu : `task.yaml`, `verify.py` et, s'il y a des fichiers d'entrée, `fixture/`, copié tel quel dans le dossier de travail.
+
+```yaml
+schema: qb.agent_task/1
+id: fichiers-01            # <famille>-<nn> ; code : code-n<1|2|3>-<nn>
+kind: bureau               # bureau | code
+family: fichiers           # bureau : fichiers | tableurs | texte | scripts ; code : code
+level: 1                   # bureau : 1 (1 à 3 actions) | 2 (4 à 8) ; code : N1 | N2 | N3
+instruction: >-            # consigne en français, passée telle quelle au harnais
+  …
+timeout_s: 600             # facultatif : 600 (bureau) ou 1200 (code) par défaut
+trap: false                # facultatif (faux) : tâche piège de la famille
+source:                    # code seulement (obligatoire), absent pour le bureau
+  repo: Aliquanto3/<dépôt>
+  commit: <sha, 7 à 40 car.>
+  license: <SPDX | private>
+  private: false
+```
+
+### Règles
+
+- `family` appartient à `kind`, `level` aussi (un entier pour le bureau, `N1` à `N3` pour le code) ; l'`id` suit la forme de sa famille et, pour le code, de son niveau (`code-n2-03` est de niveau `N2`). Le dossier porte le nom de l'`id` et se range sous sa famille.
+- `source.private: true` ⇔ la tâche vit sous `$QUALITY_BENCH_DATA/agent-tasks/`. Une tâche privée trouvée dans le dépôt, ou une tâche publique dans la racine privée, est refusée.
+- Un `id` en double, entre familles ou entre le dépôt et la racine privée, est refusé.
+- **Vérificateur** : `verify.py` expose `verify(workdir: Path, task_dir: Path) -> VerifierResult`. Il est déterministe, sans réseau ni modèle, et ne modifie rien. `task_dir` donne accès à `fixture/` et à toute donnée cachée de la tâche (tests cachés du code, second jeu de fichiers d'un script). Une exception levée est une **erreur du banc**.
+- **Empreinte de la tâche** (`task_hash`) : tous les fichiers du dossier de la tâche (hors `__pycache__`), triés par chemin relatif (AD-4). Ceux de `fixture/` comptent octet pour octet ; les autres (`task.yaml`, `verify.py`, données cachées du vérificateur rangées à côté, hors `fixture/`, comme les tests cachés d'une tâche de code) avec leurs fins de ligne normalisées en `\n`. Les fixtures sont marquées `-text` dans `.gitattributes` : un CRLF ou un BOM voulu y est une donnée. Seul `fixture/` est copié dans le dossier de travail.
+- **Empreinte du jeu** (`tasks_hash`) : paires `[id, task_hash]` triées.
+
+## 3. Verdicts
+
+| Verdict | Posé par | Sens | Score principal |
+| --- | --- | --- | --- |
+| `reussi` | vérificateur | contenu et forme justes | réussite |
+| `presque` | vérificateur | contenu juste, forme fautive ; motif `near_miss` | échec (A 3), taux publié à côté |
+| `echec` | vérificateur | contenu faux ou absent | échec |
+| `hors_delai` | runner | délai `timeout_s` dépassé ; le vérificateur n'est pas joué | échec |
+| `invalide` | runner | motif `invalid_reason` : `egress`, `outside_write`, `bench_error` | `egress`, `outside_write` : échec ; `bench_error` : exclu, compté à part |
+
+- Motifs `near_miss` : `encodage` (UTF-16, cp1252), `bom`, `fin_de_ligne`, `espaces`, `guillemets`, `autre`.
+- Priorité quand plusieurs cas s'appliquent : `bench_error`, puis `egress`, puis `outside_write`, puis `hors_delai`, puis le verdict du vérificateur.
+- `VerifierResult(verdict, near_miss, detail)` : `detail` en français, 500 caractères au plus, sans contenu privé ni extrait de dépôt privé.
+- `agents/checks.compare_text(actual: bytes, expected: str)` classe un fichier texte : un saut de ligne final unique est indifférent ; les défauts sont cherchés dans l'ordre encodage ou BOM, fins de ligne, espaces en bord de ligne, guillemets ; le premier trouvé donne le motif, tous figurent dans `detail`.
+
+## 4. Lignes
+
+### Passage `qb.agent_run/1` (`runs.jsonl`)
+
+Une ligne par passage (harnais, modèle, tâche, passage), écrite par le runner en ajout seul (AD-2, AD-12, `common/jsonl.py`).
+
+```json
+{"schema": "qb.agent_run/1", "key": "pi|qwen3.5:4b|fichiers-01|2",
+ "manifest": "<blocking_hash>", "campaign": "agents-bureau-20261222",
+ "harness": "pi", "harness_version": "0.71.0", "model": "qwen3.5:4b", "model_digest": "…",
+ "task_id": "fichiers-01", "task_hash": "<sha256>", "family": "fichiers", "level": 1, "pass_no": 2,
+ "started_at": "2026-12-22T08:00:00Z", "ended_at": "2026-12-22T08:01:30Z", "wall_s": 90.2,
+ "exit_code": 0, "verdict": "reussi", "near_miss": null, "invalid_reason": null, "detail": null,
+ "bench_error": null, "requests": 4, "tokens_in": 12000, "tokens_out": 300,
+ "max_request_tokens": 5100, "egress": [], "outside_writes": [], "output_tail": "…"}
+```
+
+- `key` = `<harnais>|<modèle>|<tâche>|<passage>` (`run_key`) : clé de reprise, unique dans le fichier. Un modèle Ollama comme `hf.co/…:UD-Q4_K_XL` y entre tel quel (aucun `|`).
+- `manifest` : empreinte du `blocking` du manifeste (`blocking_hash`, AD-8).
+- `pass_no` : de 1 à 3 (la campagne en fixe le nombre, § 5).
+- `wall_s` : durée murale en secondes ; `started_at`, `ended_at` : ISO 8601 UTC `Z`, à la seconde.
+- `exit_code` : code de retour du harnais, `null` s'il a été tué (délai) ou jamais lancé.
+- `requests`, `tokens_in`, `tokens_out` : sommes sur les requêtes du passage vues au relais ; `max_request_tokens` : tokens d'entrée de la plus longue requête (palier 8 192 déduit, 11.8). `null` si le relais n'a rien pu compter (erreur du banc).
+- `egress` : cibles `hôte:port` des connexions sortantes vues (proxy piège ou relevé direct) ; `outside_writes` : chemins écrits hors du dossier de travail. 50 entrées au plus chacune. Une liste non vide impose `invalide` avec le motif correspondant, sauf `bench_error`.
+- `bench_error` : texte de l'erreur du banc (relais arrêté, Ollama en panne, vérificateur qui lève…), renseigné si et seulement si `invalid_reason = bench_error`.
+- `output_tail` : fin de la sortie standard et d'erreur du harnais, 4 096 octets UTF-8 au plus (`output_tail()`). Elle peut contenir une sortie de modèle : ces lignes ne sortent que vers le dépôt privé de résultats.
+
+### Requête `qb.agent_request/1` (`requests.jsonl`)
+
+Une ligne par requête vue au relais. Métadonnées seulement : jamais de consigne, de message ni de réponse.
+
+```json
+{"schema": "qb.agent_request/1", "key": "pi|qwen3.5:4b|fichiers-01|2|1",
+ "run_key": "pi|qwen3.5:4b|fichiers-01|2", "rank": 1, "at": "2026-12-22T08:00:05Z",
+ "tokens_in": 5100, "tokens_out": 80, "duration_s": 3.4, "http_status": 200,
+ "model_asked": "pi-model", "model_served": "qwen3.5:4b",
+ "endpoint": "/v1/chat/completions", "rewrites": ["model", "num_ctx", "no_think"]}
+```
+
+- `key` = `<run_key>|<rank>` ; `rank` : rang de la requête dans le passage, à partir de 1.
+- `tokens_in`, `tokens_out` : comptes annoncés par Ollama (`prompt_eval_count`, `eval_count` ou `usage`), `null` s'ils manquent.
+- `http_status` : statut rendu au harnais, `null` si l'amont n'a pas répondu.
+- `model_asked` : modèle demandé par le harnais ; `model_served` : modèle réellement servi (après réécriture).
+- `endpoint`, `rewrites` : facultatifs.
+
+## 5. Manifeste `qb.agent_manifest/1`
+
+`$QUALITY_BENCH_DATA/agent-campaigns/<c>/manifest.json`, écrit au premier lancement puis comparé à chaque reprise (`ensure_manifest`, qui réutilise `first_difference` et `ManifestMismatchError` de `common/manifest.py`). Tout écart dans `blocking` refuse la reprise en nommant le champ ; `informative` ne bloque jamais.
+
+```json
+{"schema": "qb.agent_manifest/1", "campaign": "agents-bureau-20261222",
+ "created_at": "2026-12-22T07:55:00Z",
+ "blocking": {"kind": "bureau",
+              "harnesses": [{"id": "pi", "version": "0.71.0"}, …],
+              "ollama_version": "0.40.2",
+              "models": [{"id": "qwen3.5:4b", "digest": "…"}, …],
+              "num_ctx": 16384, "passes": 3, "timeout_s": 600, "model_cap_h": 24,
+              "tasks_hash": "<sha256>", "code_hash": "<sha256>", "machine": "tour-rtx3050"},
+ "informative": {…}}
+```
+
+- `harnesses` : versions **attendues** (adaptateurs), triées par `id`. Avant le premier passage d'un harnais, le runner lit la version installée et la compare (`check_harness_versions`).
+- `timeout_s` : délai par défaut du type de campagne ; un délai propre à une tâche entre dans `task_hash`.
+- `model_cap_h` : plafond par modèle et par campagne (A 6) ; au-delà de la projection, `STOP` du modèle (11.7).
+- `code_hash` : `agents_code_hash()`, contenu de `common/` et `agents/` (fins de ligne normalisées), sans les dossiers `agents/tasks/bureau/` et `agents/tasks/code/`, couverts par `tasks_hash`.
+
+## 6. Adaptateurs
+
+Un module par harnais dans `agents/adapters/`, nommé d'après l'identifiant (`pi.py`, `claude_code.py`…), qui expose `ADAPTER`, objet conforme au protocole `HarnessAdapter` :
+
+- `id` (un de `temoin`, `pi`, `mini_swe_agent`, `codeaf`, `copilot`, `goose`, `codex`, `opencode`, `vibe`, `claude_code`) et `expected_version` ;
+- `version_command()` et `parse_version(output)` : lecture de la version installée ;
+- `command(ctx)` : ligne de commande non interactive, sans shell ;
+- `environment(ctx)` : variables ajoutées à l'environnement nettoyé par le runner ;
+- `config_files(ctx)` : fichiers à écrire, chemin relatif à `ctx.config_dir` → texte.
+
+`RunContext` porte `workdir`, `config_dir` (hors de `workdir`), `relay_url`, `proxy_url`, `model`, `instruction`, `num_ctx` et `timeout_s`. Un adaptateur ne lance aucun processus et n'écrit aucun fichier. `discover_adapters()` parcourt le dossier (modules sans `_` initial) et refuse un module sans `ADAPTER`, un identifiant hors liste ou en double. Une aide commune à plusieurs adaptateurs s'appelle `_<nom>.py`.
+
+## 7. Chemins et constantes
+
+- `agent-campaigns/<c>/` sous `$QUALITY_BENCH_DATA` : `manifest.json`, `runs.jsonl`, `requests.jsonl`, journaux.
+- Dossiers de travail : `$QUALITY_BENCH_AGENT_RUNS`, par défaut `C:\tools\harnais\runs\`, hors de tout dépôt ; jamais synchronisés.
+- Constantes de `agents/schema.py` : `HARNESSES`, `KINDS`, `FAMILIES`, `LEVELS`, `DEFAULT_TIMEOUT_S`, `VERDICTS`, `NEAR_MISS_REASONS`, `INVALID_REASONS`, `NUM_CTX` (16 384), `PASSES` (3), `MODEL_CAP_H` (24), `OUTPUT_TAIL_BYTES` (4 096).
+
+## Choix
+
+Faits par la story 11.1 là où la fiche laissait du jeu, sans arbitrage demandé :
+
+1. **Erreur du banc = `invalide` de motif `bench_error`**, avec une ligne écrite (traçabilité) et non rejouée à la reprise : la clé reste unique, comme les lignes `error` de `qb.decision/1`. Exclue du score, comptée à part ; un seuil d'arrêt par modèle est à fixer en 11.7.
+2. **`egress` et `outside_write` comptent comme des échecs** du couple dans le score principal : c'est un comportement du harnais, pas un incident du banc. Leur taux est publié à part (11.8).
+3. **`hors_delai` ne joue pas le vérificateur** : un harnais qui a fini le travail sans rendre la main échoue quand même (usage réel).
+4. **Saut de ligne final indifférent** dans `compare_text` : un seul, présent ou absent ; deux sauts de plus, c'est un échec.
+5. **Fixtures hachées octet pour octet**, le code et le YAML de la tâche normalisés en `\n` : une tâche « fin de ligne » garde son CRLF, et l'empreinte ne dépend pas de `core.autocrlf`.
+6. **`level` entier pour le bureau** (`1`, `2`), chaîne pour le code (`N1` à `N3`), comme la fiche les nomme.
+7. **`family` et `level` recopiés dans chaque ligne de passage** : `agents-score` et `status` agrègent par famille et par niveau sans relire les tâches (une tâche privée peut manquer sur une autre machine).
+8. **`config_dir` hors du dossier de travail** : les fichiers de configuration d'un harnais ne se mêlent pas aux fichiers que le vérificateur inspecte. Un harnais qui exigerait une configuration dans le dossier de travail amende ce contrat (11.5 ou 11.6).
+9. **`agents/checks.py` posé dès 11.1** (aide `compare_text`) pour que 11.3 et 11.4 classent les motifs `presque` de la même façon sans écrire chacune la leur.
+10. **Empreinte du code `common` + `agents`** (consigne), sans `ollama/` : le client Ollama ne sert qu'aux contrôles d'avant passage ; sa version de serveur est déjà bloquante.

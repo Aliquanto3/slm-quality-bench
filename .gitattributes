@@ -4,3 +4,7 @@
 * text=auto eol=lf
 benchmarks/quality/** text eol=lf
 slm_quality_bench/questions/writing/*.yaml text eol=lf
+# Fichiers d'entrée des tâches du banc harnais (AD-21) : octets gardés tels quels (une fin de
+# ligne CRLF ou un BOM y est une donnée de la tâche, et l'empreinte de la tâche les hache).
+slm_quality_bench/agents/tasks/**/fixture/** -text
+tests/samples/agent_tasks/**/fixture/** -text
