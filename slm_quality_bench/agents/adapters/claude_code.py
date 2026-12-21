@@ -15,6 +15,10 @@ from . import RunContext
 from ._common import LOCAL_KEY, MAX_TURNS, local_bin, semver
 
 DENIED_TOOLS = ("WebFetch", "WebSearch")
+# Choix en attente d'Anaël (revue 11.6) : ``bypassPermissions`` (posé en passe 1, aligné sur les
+# autres harnais) ou ``acceptEdits`` (mode de l'essai du 2026-12-20, qui refuse en ``-p`` toute
+# commande hors édition de fichiers). Seul endroit à changer.
+PERMISSION_MODE = "bypassPermissions"
 
 
 def claude_exe() -> Path:
@@ -39,7 +43,7 @@ class ClaudeCodeAdapter:
             "--model",
             ctx.model,
             "--permission-mode",
-            "bypassPermissions",
+            PERMISSION_MODE,
             "--disallowedTools",
             ",".join(DENIED_TOOLS),
             "--max-turns",

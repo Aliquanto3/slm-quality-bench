@@ -12,6 +12,12 @@ from pathlib import Path
 from . import RunContext
 from ._common import harness_root, semver
 
+# Choix en attente d'Anaël (revue 11.6) : True garde les extensions de plateforme actives par
+# défaut dans un GOOSE_PATH_ROOT vierge (summon, tom, scheduler, analyze, extensionmanager, apps,
+# relevé par `goose info -v` en 1.64.0), comme à l'essai du 2026-12-20 ; False ajoute
+# ``--no-profile`` (« only use CLI-specified extensions ») et ne laisse que ``developer``.
+LOAD_DEFAULT_EXTENSIONS = True
+
 
 def goose_exe() -> Path:
     return harness_root() / "bin" / "goose.exe"
@@ -28,10 +34,9 @@ class GooseAdapter:
         return semver(output, self.id)
 
     def command(self, ctx: RunContext) -> list[str]:
-        # developer, plus les extensions de plateforme actives par défaut dans un
-        # GOOSE_PATH_ROOT vierge (summon, tom, scheduler, analyze, extensionmanager, apps, relevé
-        # par `goose info -v` en 1.64.0), comme à l'essai ; aucune extension MCP ; pas de session
-        return [
+        # developer, plus les extensions par défaut selon LOAD_DEFAULT_EXTENSIONS ; aucune
+        # extension MCP ; pas de session
+        argv = [
             str(goose_exe()),
             "run",
             "-t",
@@ -40,6 +45,9 @@ class GooseAdapter:
             "--with-builtin",
             "developer",
         ]
+        if not LOAD_DEFAULT_EXTENSIONS:
+            argv.append("--no-profile")
+        return argv
 
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
         return {

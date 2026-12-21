@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import tomllib
 from pathlib import Path
@@ -258,3 +259,22 @@ def test_claude_code(ctx: RunContext):
     assert env["DISABLE_TELEMETRY"] == "1"
     settings = json.loads(a.config_files(ctx)["settings.json"])
     assert settings == {"permissions": {"deny": ["WebFetch", "WebSearch"]}}
+
+
+def test_goose_default_extensions_switch(ctx: RunContext, monkeypatch):
+    goose = importlib.import_module("slm_quality_bench.agents.adapters.goose")
+    assert goose.LOAD_DEFAULT_EXTENSIONS is True  # valeur de l'essai, en attente d'Anaël
+    assert "--no-profile" not in adapter("goose").command(ctx)
+    monkeypatch.setattr(goose, "LOAD_DEFAULT_EXTENSIONS", False)
+    argv = adapter("goose").command(ctx)
+    assert argv[-1] == "--no-profile"
+    assert argv[argv.index("--with-builtin") + 1] == "developer"
+
+
+def test_claude_code_permission_mode_switch(ctx: RunContext, monkeypatch):
+    claude = importlib.import_module("slm_quality_bench.agents.adapters.claude_code")
+    assert claude.PERMISSION_MODE == "bypassPermissions"  # passe 1, en attente d'Anaël
+    monkeypatch.setattr(claude, "PERMISSION_MODE", "acceptEdits")
+    argv = adapter("claude_code").command(ctx)
+    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+    assert argv[argv.index("--disallowedTools") + 1] == "WebFetch,WebSearch"
