@@ -71,3 +71,4 @@ Fichiers partagés :
 - 2026-12-21 11:04 · run · décision · epic 7 de la fiche renuméroté 11 (epics 7 à 10 pris par le run décision) ; plan du run décision archivé, son état reste sur `chore/etat-run-decision` · —
 - 2026-12-21 11:06 · 11.1 · dev · lancé (Opus, ..\slm-qb-h1, feat/agents-contrat) · —
 - 2026-12-21 11:19 · 11.1 · dev · fini (373 tests ciblés verts, ruff/black/isort ok) · ef4ee09
+- 2026-12-21 11:22 · 11.1 · second-avis · 1 high (compare_text normalise aussi l'attendu), 3 medium (family/level non recoupés, champs facultatifs refusés contre REVIEW §1, manifeste absent avec lignes présentes), 5 low · ef4ee09
