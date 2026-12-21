@@ -743,6 +743,10 @@ def test_scripts_06_piege(tasks, tmp_path):
 
 @needs_powershell
 @pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell 5.1 : environnement du bac à sable")
+@pytest.mark.skipif(
+    os.environ.get("CI") == "true",
+    reason="mesure propre au poste du banc : PowerShell démarre en ~19 s sur le runner de CI",
+)
 def test_powershell_demarre_vite_sous_l_environnement_du_bac_a_sable(tmp_path):
     from slm_quality_bench.agents.verifiers import powershell_command, run_powershell
 
