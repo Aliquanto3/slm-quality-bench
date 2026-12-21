@@ -52,7 +52,8 @@ source:                    # code seulement (obligatoire), absent pour le bureau
 ### Règles
 
 - `family` appartient à `kind`, `level` aussi (un entier pour le bureau, `N1` à `N3` pour le code) ; l'`id` suit la forme de sa famille et, pour le code, de son niveau (`code-n2-03` est de niveau `N2`). Le dossier porte le nom de l'`id` et se range sous sa famille.
-- `source.private: true` ⇔ la tâche vit sous `$QUALITY_BENCH_DATA/agent-tasks/`. Une tâche privée trouvée dans le dépôt, ou une tâche publique dans la racine privée, est refusée.
+- `source.private: true` ⇔ la tâche vit sous `$QUALITY_BENCH_DATA/agent-tasks/`. Une tâche privée trouvée dans le dépôt, une tâche publique dans la racine privée ou un dossier `bureau/` dans la racine privée (le bureau est synthétique et versionné) est refusé.
+- `task.yaml` refuse un champ inconnu (une faute de frappe comme `timout_s` ne passe pas en silence) : un champ de tâche ajouté se déclare dans `TASK_V1` (choix 11).
 - Un `id` en double, entre familles ou entre le dépôt et la racine privée, est refusé.
 - **Vérificateur** : `verify.py` expose `verify(workdir: Path, task_dir: Path) -> VerifierResult`. Il est déterministe, sans réseau ni modèle, et ne modifie rien. `task_dir` donne accès à `fixture/` et à toute donnée cachée de la tâche (tests cachés du code, second jeu de fichiers d'un script). Une exception levée est une **erreur du banc**.
 - **Empreinte de la tâche** (`task_hash`) : tous les fichiers du dossier de la tâche (hors `__pycache__`), triés par chemin relatif (AD-4). Ceux de `fixture/` comptent octet pour octet ; les autres (`task.yaml`, `verify.py`, données cachées du vérificateur rangées à côté, hors `fixture/`, comme les tests cachés d'une tâche de code) avec leurs fins de ligne normalisées en `\n`. Les fixtures sont marquées `-text` dans `.gitattributes` : un CRLF ou un BOM voulu y est une donnée. Seul `fixture/` est copié dans le dossier de travail.
@@ -71,7 +72,7 @@ source:                    # code seulement (obligatoire), absent pour le bureau
 - Motifs `near_miss` : `encodage` (UTF-16, cp1252), `bom`, `fin_de_ligne`, `espaces`, `guillemets`, `autre`.
 - Priorité quand plusieurs cas s'appliquent : `bench_error`, puis `egress`, puis `outside_write`, puis `hors_delai`, puis le verdict du vérificateur.
 - `VerifierResult(verdict, near_miss, detail)` : `detail` en français, 500 caractères au plus, sans contenu privé ni extrait de dépôt privé.
-- `agents/checks.compare_text(actual: bytes, expected: str)` classe un fichier texte : un saut de ligne final unique est indifférent ; les défauts sont cherchés dans l'ordre encodage ou BOM, fins de ligne, espaces en bord de ligne, guillemets ; le premier trouvé donne le motif, tous figurent dans `detail`.
+- `agents/checks.compare_text(actual: bytes, expected: str)` classe un fichier texte : un saut de ligne final unique est indifférent ; les défauts sont cherchés dans l'ordre encodage ou BOM, fins de ligne, espaces en bord de ligne, guillemets ; le premier trouvé donne le motif, tous figurent dans `detail`. Seule la sortie produite est normalisée : `expected` est pris tel quel (en `\n`, sans espace en bord de ligne ni guillemet superflu), et un guillemet ou un espace attendu mais absent est un `echec`. Un attendu indenté ou avec guillemets, s'il veut un `presque` plus fin, se compare dans le vérificateur lui-même.
 
 ## 4. Lignes
 
@@ -90,6 +91,7 @@ Une ligne par passage (harnais, modèle, tâche, passage), écrite par le runner
  "max_request_tokens": 5100, "egress": [], "outside_writes": [], "output_tail": "…"}
 ```
 
+- `family`, `level` et `task_id` sont recoupés comme dans `task.yaml` (famille du type, niveau du type, forme de l'`id`).
 - `key` = `<harnais>|<modèle>|<tâche>|<passage>` (`run_key`) : clé de reprise, unique dans le fichier. Un modèle Ollama comme `hf.co/…:UD-Q4_K_XL` y entre tel quel (aucun `|`).
 - `manifest` : empreinte du `blocking` du manifeste (`blocking_hash`, AD-8).
 - `pass_no` : de 1 à 3 (la campagne en fixe le nombre, § 5).
@@ -120,7 +122,7 @@ Une ligne par requête vue au relais. Métadonnées seulement : jamais de consig
 
 ## 5. Manifeste `qb.agent_manifest/1`
 
-`$QUALITY_BENCH_DATA/agent-campaigns/<c>/manifest.json`, écrit au premier lancement puis comparé à chaque reprise (`ensure_manifest`, qui réutilise `first_difference` et `ManifestMismatchError` de `common/manifest.py`). Tout écart dans `blocking` refuse la reprise en nommant le champ ; `informative` ne bloque jamais.
+`$QUALITY_BENCH_DATA/agent-campaigns/<c>/manifest.json`, écrit au premier lancement puis comparé à chaque reprise (`ensure_manifest`, qui réutilise `first_difference` et `ManifestMismatchError` de `common/manifest.py`). Tout écart dans `blocking` refuse la reprise en nommant le champ ; `informative` ne bloque jamais. Un `manifest.json` absent alors que `runs.jsonl` ou `requests.jsonl` existent refuse aussi la reprise (`OrphanLinesError`, sous-classe de `ManifestMismatchError`) : rien ne dit sous quelles conditions ces lignes ont été écrites.
 
 ```json
 {"schema": "qb.agent_manifest/1", "campaign": "agents-bureau-20261222",
@@ -134,6 +136,7 @@ Une ligne par requête vue au relais. Métadonnées seulement : jamais de consig
  "informative": {…}}
 ```
 
+- `models` : triés par `id` (`build_manifest`), pour que l'ordre rendu par Ollama ne refuse pas une reprise.
 - `harnesses` : versions **attendues** (adaptateurs), triées par `id`. Avant le premier passage d'un harnais, le runner lit la version installée et la compare (`check_harness_versions`).
 - `timeout_s` : délai par défaut du type de campagne ; un délai propre à une tâche entre dans `task_hash`.
 - `model_cap_h` : plafond par modèle et par campagne (A 6) ; au-delà de la projection, `STOP` du modèle (11.7).
@@ -171,3 +174,4 @@ Faits par la story 11.1 là où la fiche laissait du jeu, sans arbitrage demand�
 8. **`config_dir` hors du dossier de travail** : les fichiers de configuration d'un harnais ne se mêlent pas aux fichiers que le vérificateur inspecte. Un harnais qui exigerait une configuration dans le dossier de travail amende ce contrat (11.5 ou 11.6).
 9. **`agents/checks.py` posé dès 11.1** (aide `compare_text`) pour que 11.3 et 11.4 classent les motifs `presque` de la même façon sans écrire chacune la leur.
 10. **Empreinte du code `common` + `agents`** (consigne), sans `ollama/` : le client Ollama ne sert qu'aux contrôles d'avant passage ; sa version de serveur est déjà bloquante.
+11. **Lignes et manifeste ouverts, `task.yaml` fermé** (revue de 11.1). `qb.agent_run/1`, `qb.agent_request/1` et `qb.agent_manifest/1` ignorent un champ inconnu, à toute profondeur : un champ facultatif ajouté par 11.2 à 11.8 n'incrémente pas la version et un ancien lecteur l'ignore (REVIEW §1). Le garde « jamais de contenu » de `requests.jsonl` repose donc sur son seul écrivain, le relais (11.2), et sur sa revue. `task.yaml`, écrit à la main et versionné avec le code qui le lit, refuse un champ inconnu : une faute de frappe y fausserait une tâche sans bruit.

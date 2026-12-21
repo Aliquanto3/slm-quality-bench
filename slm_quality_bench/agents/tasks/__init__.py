@@ -178,11 +178,19 @@ def discover_tasks(
     """Toutes les tâches, triées par ``id`` : celles du dépôt (``root``, défaut
     ``agents/tasks``) et les tâches de code privées (``private_root``, défaut
     ``$QUALITY_BENCH_DATA/agent-tasks``, sous-dossier ``code`` seul). Un ``id`` en double, une
-    tâche rangée sous une autre famille ou un autre type est refusé (``TaskError``)."""
+    tâche rangée sous une autre famille ou un autre type, une tâche de bureau dans la racine
+    privée est refusé (``TaskError``)."""
     root = TASKS_ROOT if root is None else Path(root)
     private_root = private_tasks_root() if private_root is None else Path(private_root)
     entries = [(*entry, False) for entry in _task_dirs(root)]
-    entries += [(*entry, True) for entry in _task_dirs(private_root) if entry[1] == "code"]
+    private_entries = _task_dirs(private_root)
+    stray = [str(entry[0]) for entry in private_entries if entry[1] != "code"]
+    if stray:
+        raise TaskError(
+            f"tâche de bureau dans la racine privée, refusée (le bureau est synthétique et "
+            f"versionné, seul code/ y est lu) : {', '.join(stray)}"
+        )
+    entries += [(*entry, True) for entry in private_entries]
     seen: dict[str, Path] = {}
     tasks: list[Task] = []
     for directory, expected_kind, expected_family, private in entries:

@@ -88,10 +88,10 @@ _TASK_DATA_DIRS = ("agents/tasks/bureau/", "agents/tasks/code/")
 
 _TEXT = {"type": "string", "minLength": 1}
 _MAYBE_TEXT = {"type": ["string", "null"]}
-_HASH = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+_HASH = {"type": "string", "pattern": r"^[0-9a-f]{64}\Z"}
 _COUNT = {"type": ["integer", "null"], "minimum": 0}
-_DATE = {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"}
-_TASK_ID = {"type": "string", "pattern": r"^[a-z][a-z0-9]*(-[a-z0-9]+)*-[0-9]{2}$"}
+_DATE = {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z"}
+_TASK_ID = {"type": "string", "pattern": r"^[a-z][a-z0-9]*(-[a-z0-9]+)*-[0-9]{2}\Z"}
 _LEVEL = {"enum": [1, 2, "N1", "N2", "N3"]}
 _FAMILY = {"enum": [name for names in FAMILIES.values() for name in names]}
 
@@ -114,7 +114,7 @@ TASK_V1: dict[str, Any] = {
             "required": ["repo", "commit", "license", "private"],
             "properties": {
                 "repo": _TEXT,
-                "commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+                "commit": {"type": "string", "pattern": r"^[0-9a-f]{7,40}\Z"},
                 "license": _TEXT,
                 "private": {"type": "boolean"},
             },
@@ -122,9 +122,12 @@ TASK_V1: dict[str, Any] = {
     },
 }
 
+# Lignes et manifeste : un champ inconnu est ignoré (REVIEW §1 : un champ facultatif ajouté
+# n'incrémente pas ``qb.<type>/<n>``, les anciens lecteurs l'ignorent). ``task.yaml``, écrit à la
+# main, reste fermé (``additionalProperties: false``) : une faute de frappe (``timout_s``) y
+# serait sinon ignorée sans bruit (contrat-agents.md, choix 11).
 RUN_V1: dict[str, Any] = {
     "type": "object",
-    "additionalProperties": False,
     "required": [
         "schema",
         "key",
@@ -191,7 +194,6 @@ RUN_V1: dict[str, Any] = {
 
 REQUEST_V1: dict[str, Any] = {
     "type": "object",
-    "additionalProperties": False,
     "required": [
         "schema",
         "key",
@@ -225,7 +227,6 @@ REQUEST_V1: dict[str, Any] = {
 
 MANIFEST_V1: dict[str, Any] = {
     "type": "object",
-    "additionalProperties": False,
     "required": ["schema", "campaign", "created_at", "blocking", "informative"],
     "properties": {
         "schema": {"const": MANIFEST_SCHEMA_ID},
@@ -233,7 +234,6 @@ MANIFEST_V1: dict[str, Any] = {
         "created_at": _DATE,
         "blocking": {
             "type": "object",
-            "additionalProperties": False,
             "required": [
                 "kind",
                 "harnesses",
@@ -254,7 +254,6 @@ MANIFEST_V1: dict[str, Any] = {
                     "minItems": 1,
                     "items": {
                         "type": "object",
-                        "additionalProperties": False,
                         "required": ["id", "version"],
                         "properties": {"id": {"enum": list(HARNESSES)}, "version": _TEXT},
                     },
@@ -265,7 +264,6 @@ MANIFEST_V1: dict[str, Any] = {
                     "minItems": 1,
                     "items": {
                         "type": "object",
-                        "additionalProperties": False,
                         "required": ["id", "digest"],
                         "properties": {"id": _TEXT, "digest": _TEXT},
                     },
@@ -334,11 +332,17 @@ def _check(schema_id: str, schema: Mapping[str, Any], record: Any, what: str = "
         raise AgentSchemaError(f"{where_from}{schema_id} hors schéma : {where} : {_french(error)}")
 
 
-def validate_task(record: Any, what: str = "") -> None:
-    """``qb.agent_task/1`` : schéma, puis règles croisées (famille, niveau, id, source)."""
-    _check(TASK_SCHEMA_ID, TASK_V1, record, what)
-    prefix = f"{what} : " if what else ""
-    kind, family, level, task_id = record["kind"], record["family"], record["level"], record["id"]
+def kind_of_family(family: str) -> str:
+    """Type (``bureau`` ou ``code``) d'une famille de ``FAMILIES``."""
+    for kind, families in FAMILIES.items():
+        if family in families:
+            return kind
+    raise AgentSchemaError(f"famille {family!r} hors liste")
+
+
+def _check_identity(prefix: str, kind: str, family: str, level: Any, task_id: str) -> None:
+    """Règles croisées communes à la tâche et à la ligne de passage : famille du type, niveau du
+    type, forme de l'``id`` (``<famille>-nn`` ; code : ``code-n<1|2|3>-nn``)."""
     if family not in FAMILIES[kind]:
         raise AgentSchemaError(
             f"{prefix}famille {family!r} hors liste pour une tâche {kind} "
@@ -352,6 +356,14 @@ def validate_task(record: Any, what: str = "") -> None:
     stem = family if kind == "bureau" else f"code-{level.lower()}"
     if not re.fullmatch(rf"{stem}-\d{{2}}", task_id):
         raise AgentSchemaError(f"{prefix}identifiant {task_id!r} : forme attendue {stem}-nn")
+
+
+def validate_task(record: Any, what: str = "") -> None:
+    """``qb.agent_task/1`` : schéma, puis règles croisées (famille, niveau, id, source)."""
+    _check(TASK_SCHEMA_ID, TASK_V1, record, what)
+    prefix = f"{what} : " if what else ""
+    kind = record["kind"]
+    _check_identity(prefix, kind, record["family"], record["level"], record["id"])
     if kind == "code" and "source" not in record:
         raise AgentSchemaError(f"{prefix}tâche de code sans « source » (dépôt, commit, licence)")
     if kind == "bureau" and "source" in record:
@@ -378,6 +390,8 @@ def validate_run(record: Any, what: str = "") -> None:
     expected = run_key(record["harness"], record["model"], record["task_id"], record["pass_no"])
     if record["key"] != expected:
         raise AgentSchemaError(f"{prefix}clé {record['key']!r} au lieu de {expected!r}")
+    family = record["family"]
+    _check_identity(prefix, kind_of_family(family), family, record["level"], record["task_id"])
     verdict, reason = record["verdict"], record["invalid_reason"]
     if (record["near_miss"] is not None) != (verdict == "presque"):
         raise AgentSchemaError(f"{prefix}« near_miss » renseigné si et seulement si presque")
@@ -473,9 +487,9 @@ def output_tail(data: bytes) -> str:
     UTF-8 (octets invalides remplacés), jamais plus de ``OUTPUT_TAIL_BYTES`` octets une fois
     réencodée."""
     text = data[-OUTPUT_TAIL_BYTES:].decode("utf-8", errors="replace")
-    while len(text.encode("utf-8")) > OUTPUT_TAIL_BYTES:
-        text = text[1:]
-    return text
+    # Un octet invalide devient U+FFFD (3 octets) : recoupe une fois à la borne, en octets, et
+    # écarte le caractère coupé au début (UTF-8 valide, donc seule la tête peut être tronquée).
+    return text.encode("utf-8")[-OUTPUT_TAIL_BYTES:].decode("utf-8", errors="ignore")
 
 
 # --- Lecture des JSONL -----------------------------------------------------------------------
@@ -586,7 +600,11 @@ def build_manifest(
                 for harness, version in sorted(harnesses.items())
             ],
             "ollama_version": ollama_version,
-            "models": [{"id": model["id"], "digest": model["digest"]} for model in models],
+            # Triés par id : l'ordre rendu par Ollama ne doit pas refuser une reprise.
+            "models": sorted(
+                ({"id": model["id"], "digest": model["digest"]} for model in models),
+                key=lambda model: model["id"],
+            ),
             "num_ctx": num_ctx,
             "passes": passes,
             "timeout_s": timeout_s if timeout_s is not None else DEFAULT_TIMEOUT_S.get(kind, 0),
@@ -608,14 +626,37 @@ def load_manifest(path: str | os.PathLike[str]) -> dict[str, Any]:
     return manifest
 
 
+_CAMPAIGN_LINES = ("runs.jsonl", "requests.jsonl")
+
+
+class OrphanLinesError(ManifestMismatchError):
+    """Reprise refusée : lignes de campagne présentes sans ``manifest.json`` (rien à comparer)."""
+
+    def __init__(self, path: Path, orphans: list[str]) -> None:
+        # Message propre : celui de ManifestMismatchError parle d'un champ différent.
+        RuntimeError.__init__(
+            self,
+            f"Reprise refusée : {', '.join(orphans)} présent(s) dans {path.parent} sans "
+            f"{path.name} ; impossible de vérifier sous quelles conditions ces lignes ont été "
+            "écrites. Restaurer le manifeste ou prendre un nouvel identifiant de campagne.",
+        )
+        self.path = path.name
+        self.existing = None
+        self.new = None
+
+
 def ensure_manifest(path: str | os.PathLike[str], manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Écrit ``manifest`` au premier lancement (temporaire + ``os.replace``) ; sinon compare son
     ``blocking`` à celui du fichier et rend le manifeste existant. Tout écart refuse la reprise
-    (``ManifestMismatchError``, qui nomme le premier champ différent). Verrou de la campagne
-    détenu par l'appelant (runner, AD-12)."""
+    (``ManifestMismatchError``, qui nomme le premier champ différent). Manifeste absent alors que
+    ``runs.jsonl`` ou ``requests.jsonl`` existent à côté : refus (``OrphanLinesError``, sous-classe
+    de ``ManifestMismatchError``). Verrou de la campagne détenu par l'appelant (runner, AD-12)."""
     path = Path(path)
     validate_manifest(manifest)
     if not path.exists():
+        orphans = [name for name in _CAMPAIGN_LINES if (path.parent / name).exists()]
+        if orphans:
+            raise OrphanLinesError(path, orphans)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
         with open(tmp, "wb") as handle:

@@ -29,3 +29,21 @@ Story 7.1 de [`fiche-banc-harnais.md`](../fiche-banc-harnais.md) (epic 11 du run
 
 - Seuil d'arrêt d'un modèle sur les erreurs du banc (`bench_error`) : 11.7.
 - `tests/test_package.py` : 11.2 ajoute `agents/relay.py` aux propriétaires de `httpx2` (exception à AD-9 écrite dans AD-21).
+
+## Revue
+
+### Passe 1 (2026-12-21, SHA revu ef4ee09, CI verte)
+
+Base déjà à jour (`origin/main` 5beb9c7) : pas de rebase. CI d'ef4ee09 rouge sous Windows (`test_task_hash_stable_and_sensitive` : le `__pycache__` laissé par le chargement de `verify.py` dans `tests/samples/` était recopié, puis `mkdir` levait `FileExistsError`) ; correctif de test dans le commit de revue, CI verte jugée sur ce commit. Second avis (Haiku) repris point par point.
+
+- **Important**, medium, CI — test dépendant de l'ordre d'exécution (voir ci-dessus). Corrigé : copie sans `__pycache__`, `mkdir(exist_ok=True)`.
+- **Important**, high, second avis 1 — `compare_text` normalisait aussi l'attendu : `compare_text(b'abc', '"abc"')` et `compare_text(b'a\nb\n', 'a  \nb\n')` rendaient `reussi`. Corrigé : seule la sortie est normalisée, l'attendu est pris tel quel ; contrat § 3 précisé.
+- **Important**, medium, second avis 2 — `validate_run` ne recoupait ni famille, ni niveau, ni identifiant (`family=code`, `level=1` acceptés). Corrigé : règles croisées communes avec `validate_task` (`_check_identity`, `kind_of_family`).
+- **Important**, medium, second avis 3 — `additionalProperties: false` sur les lignes et le manifeste, contraire à REVIEW §1. Corrigé : `qb.agent_run/1`, `qb.agent_request/1`, `qb.agent_manifest/1` ignorent un champ inconnu ; `task.yaml` reste fermé (faute de frappe), motif consigné (choix 11, AD-21).
+- **Important**, medium, second avis 4 — `ensure_manifest` écrivait un manifeste neuf à côté de `runs.jsonl`/`requests.jsonl` orphelins. Corrigé : `OrphanLinesError` (sous-classe de `ManifestMismatchError`).
+- **Nit**, low, second avis 5 — motifs terminés par `$` (saut de ligne final accepté). Corrigé : `\Z`.
+- **Nit**, low, second avis 6 — dossier `bureau/` de la racine privée ignoré en silence. Corrigé : refus (`TaskError`).
+- **Nit**, low, second avis 7 — `verify.py` et données cachées absents de `package-data`. Corrigé : `agents/tasks/bureau/**/*` et `agents/tasks/code/**/*`, test sur les motifs.
+- **Nit**, low, second avis 8 — nom de module d'adaptateur non contrôlé contre l'`id`. Rejeté : le critère d'acceptation 4 nomme `adapters/faux.py` ; la règle de nommage du contrat § 6 reste une convention, vérifiée en revue de 11.5 et 11.6.
+- **Nit**, low, second avis 9 — `models` non triés dans le manifeste. Corrigé : tri par `id`.
+- **Nit**, low, relecteur (complexité) — `output_tail` retirait un caractère à la fois en réencodant la queue (quadratique sur une sortie d'octets invalides). Corrigé : une seule coupe en octets.

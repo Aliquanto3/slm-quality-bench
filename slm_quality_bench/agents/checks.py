@@ -49,19 +49,24 @@ def compare_text(actual: bytes, expected: str) -> VerifierResult:
     """``reussi`` si ``actual`` est ``expected`` en UTF-8 sans BOM (saut de ligne final
     indifférent) ; ``presque`` si le contenu ne diffère que par la forme (le premier défaut
     trouvé, dans l'ordre encodage ou BOM, fins de ligne, espaces, guillemets, donne le motif) ;
-    ``echec`` sinon."""
+    ``echec`` sinon.
+
+    Seule la sortie produite est normalisée ; ``expected`` est pris tel quel (en ``\\n``, sans
+    espace en bord de ligne ni guillemet superflu) : un guillemet ou un espace attendu et absent
+    de la sortie est un ``echec``, jamais une réussite. Un attendu indenté ou avec guillemets se
+    compare donc par le vérificateur lui-même s'il veut un ``presque`` plus fin."""
     text, faults = _decode(actual)
     if text is None:
         return VerifierResult.failure("fichier illisible (ni UTF-8, ni UTF-16, ni cp1252)")
-    got, want = text, expected
-    if _final(got) == _final(want):
+    got, want = text, _final(expected)
+    if _final(got) == want:
         return _verdict(faults)
     for reason, normalize in _NORMALIZATIONS:
-        new_got, new_want = normalize(got), normalize(want)
+        new_got = normalize(got)
         if new_got != got:
             faults.append(reason)
-        got, want = new_got, new_want
-        if _final(got) == _final(want):
+        got = new_got
+        if _final(got) == want:
             return _verdict(faults)
     return VerifierResult.failure("contenu différent de l'attendu")
 

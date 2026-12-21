@@ -51,8 +51,10 @@ slm_quality_bench = [
     "**/*.md",
     "**/LICENSE",
     "decision/prompts/*.txt",
-    # Fichiers d'entrée des tâches du banc harnais (AD-21), quel que soit leur type.
-    "agents/tasks/**/fixture/**/*",
+    # Tâches du banc harnais (AD-21) : task.yaml, verify.py, fixture/ et données cachées du
+    # vérificateur, quel que soit leur type (dossiers sans __init__.py, hors packages.find).
+    "agents/tasks/bureau/**/*",
+    "agents/tasks/code/**/*",
 ]
 
 [tool.pytest.ini_options]

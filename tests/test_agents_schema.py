@@ -276,11 +276,39 @@ def test_run_roundtrip(tmp_path):
         ),
         ({"output_tail": "é" * 2049}, "« output_tail » dépasse 4096 octets"),
         ({"detail": "x" * 501}, "detail : longueur hors bornes"),
+        # Famille, niveau et identifiant recoupés comme dans task.yaml (code : niveau N1 à N3).
+        ({"family": "code"}, "niveau 1 hors liste pour une tâche code"),
+        ({"level": "N1"}, "niveau 'N1' hors liste pour une tâche bureau"),
+        ({"family": "tableurs"}, "identifiant 'fichiers-01' : forme attendue tableurs-nn"),
+        # Saut de ligne final refusé par les motifs (``$`` de Python l'accepterait).
+        ({"task_hash": HASH_B + "\n"}, "task_hash : valeur .* hors du motif"),
+        ({"started_at": "2026-12-22T08:00:00Z\n"}, "started_at : valeur .* hors du motif"),
     ],
 )
 def test_run_refused(changes, message):
     with pytest.raises(AgentSchemaError, match=message):
         validate_run(run(**changes))
+
+
+def test_run_code_task_identity():
+    code = {"task_id": "code-n2-01", "family": "code", "level": "N2"}
+    validate_run(run(key="pi|qwen3.5:4b|code-n2-01|2", **code))
+    with pytest.raises(AgentSchemaError, match="forme attendue code-n3-nn"):
+        validate_run(run(key="pi|qwen3.5:4b|code-n2-01|2", **(code | {"level": "N3"})))
+
+
+def test_unknown_optional_fields_ignored(tmp_path):
+    """REVIEW §1 : un champ facultatif ajouté n'incrémente pas la version ; un ancien lecteur
+    l'ignore (lignes et manifeste). ``task.yaml`` reste fermé (faute de frappe)."""
+    validate_run(run(gpu_temp_c=71))
+    validate_request(request(cache_hit=True))
+    built = manifest()
+    built["blocking"]["relay_version"] = "2"
+    built["blocking"]["models"][0]["quant"] = "Q4_K_M"
+    built["extra"] = {"note": "x"}
+    validate_manifest(built)
+    with pytest.raises(AgentSchemaError, match="champ inconnu : timout_s"):
+        validate_task(task(timout_s=300))
 
 
 def test_run_reader_names_line(tmp_path):
@@ -307,6 +335,8 @@ def test_output_tail_bounded():
     # coupure au milieu d'un caractère : remplacé, puis retiré pour tenir dans la borne
     cut = output_tail(b"x" + "é".encode() * 2048)
     assert len(cut.encode("utf-8")) <= 4096 and cut.endswith("é")
+    # octets invalides : U+FFFD (3 octets chacun), recoupé à la borne sans caractère tronqué
+    assert output_tail(b"\xff" * 5000) == "\ufffd" * 1365
 
 
 # --- Verdict du vérificateur -----------------------------------------------------------------
@@ -360,7 +390,7 @@ def test_request_roundtrip(tmp_path):
         ({"key": f"{KEY}|9"}, r"clé .* au lieu de 'pi\|qwen3.5:4b\|fichiers-01\|2\|1'"),
         ({"rank": 0}, "rank : valeur 0 hors bornes"),
         ({"http_status": 42}, "http_status : valeur 42 hors bornes"),
-        ({"prompt": "texte"}, "champ inconnu : prompt"),
+        ({"at": "2026-12-22T08:00:05Z\n"}, "at : valeur .* hors du motif"),
     ],
 )
 def test_request_refused(changes, message):
@@ -382,6 +412,28 @@ def test_manifest_built_with_defaults():
     assert (blocking["num_ctx"], blocking["passes"], blocking["timeout_s"]) == (16384, 3, 600)
     assert (blocking["model_cap_h"], blocking["kind"]) == (24, "bureau")
     assert manifest(kind="code")["blocking"]["timeout_s"] == 1200
+
+
+def test_manifest_models_sorted(tmp_path):
+    """L'ordre des modèles rendu par Ollama ne refuse pas une reprise."""
+    models = [{"id": "qwen3.5:4b", "digest": "1"}, {"id": "gemma3:4b", "digest": "2"}]
+    built = manifest(models=models)
+    assert [model["id"] for model in built["blocking"]["models"]] == ["gemma3:4b", "qwen3.5:4b"]
+    path = tmp_path / "manifest.json"
+    ensure_manifest(path, built)
+    assert ensure_manifest(path, manifest(models=list(reversed(models))))["blocking"] == (
+        built["blocking"]
+    )
+
+
+@pytest.mark.parametrize("orphan", ["runs.jsonl", "requests.jsonl"])
+def test_manifest_missing_with_lines_refused(tmp_path, orphan):
+    path = tmp_path / "c" / "manifest.json"
+    path.parent.mkdir()
+    (path.parent / orphan).write_text("", encoding="utf-8")
+    with pytest.raises(ManifestMismatchError, match=f"Reprise refusée : {orphan} présent"):
+        ensure_manifest(path, manifest())
+    assert not path.exists()
 
 
 def test_manifest_roundtrip_and_resume(tmp_path):

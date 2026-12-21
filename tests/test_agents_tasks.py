@@ -1,8 +1,10 @@
 """Tâches, vérificateurs et registre d'adaptateurs du banc harnais (AD-21)."""
 
 import codecs
+import glob
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -44,7 +46,8 @@ VERIFY = (
 def repo_root(tmp_path):
     """Copie de la racine d'exemple, modifiable."""
     root = tmp_path / "tasks"
-    shutil.copytree(SAMPLES, root)
+    # Sans le cache de Python que le chargement de verify.py a pu y laisser (ordre des tests).
+    shutil.copytree(SAMPLES, root, ignore=shutil.ignore_patterns("__pycache__"))
     return root
 
 
@@ -91,6 +94,34 @@ def test_package_has_no_task_yet():
     assert discover_tasks(TASKS_ROOT) == []
 
 
+def test_package_data_ships_whole_task(tmp_path):
+    """Installation non éditable : les dossiers de tâches n'ont pas d'``__init__.py`` ; les motifs
+    ``package-data`` doivent embarquer ``task.yaml``, ``verify.py``, ``fixture/`` et les données
+    cachées (même résolution que setuptools : ``glob`` récursif depuis le paquet)."""
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text("utf-8")
+    )
+    patterns = pyproject["tool"]["setuptools"]["package-data"]["slm_quality_bench"]
+    package = tmp_path / "slm_quality_bench"
+    wanted = {
+        "agents/tasks/bureau/fichiers/fichiers-01/task.yaml",
+        "agents/tasks/bureau/fichiers/fichiers-01/verify.py",
+        "agents/tasks/bureau/fichiers/fichiers-01/fixture/sous/alpha.csv",
+        "agents/tasks/code/code-n1-01/verify.py",
+        "agents/tasks/code/code-n1-01/hidden/test_cache.py",
+    }
+    for relative in wanted:
+        (package / relative).parent.mkdir(parents=True, exist_ok=True)
+        (package / relative).write_bytes(b"x")
+    shipped = {
+        Path(found).relative_to(package).as_posix()
+        for pattern in patterns
+        for found in glob.glob(str(package / pattern), recursive=True)
+        if Path(found).is_file()
+    }
+    assert wanted <= shipped
+
+
 def test_discover_private_code_task(repo_root, tmp_path):
     private_root = tmp_path / "quality_bench_data" / "agent-tasks"
     write_code_task(private_root)
@@ -119,6 +150,15 @@ def test_public_task_refused_in_private_root(repo_root, tmp_path):
     write_code_task(private_root, private="false")
     with pytest.raises(TaskError, match="rangée hors dépôt mais source.private = false"):
         discover_tasks(repo_root, private_root)
+
+
+def test_bureau_task_refused_in_private_root(repo_root, tmp_path):
+    """Contrat § 2 : la racine privée ne porte que des tâches de code ; un dossier de bureau y est
+    refusé, pas ignoré en silence."""
+    private_root = tmp_path / "prive"
+    shutil.copytree(repo_root / "bureau", private_root / "bureau")
+    with pytest.raises(TaskError, match="tâche de bureau dans la racine privée.*fichiers-01"):
+        discover_tasks(repo_root / "code", private_root)
 
 
 def test_duplicate_id_refused(repo_root, tmp_path):
@@ -180,7 +220,7 @@ def test_task_hash_stable_and_sensitive(repo_root):
     assert task_hash(directory) != reference  # fin de ligne d'une donnée : comptée
     fixture.write_bytes(b"Liste des courses.\n")
     assert task_hash(directory) == reference
-    (directory / "__pycache__").mkdir()
+    (directory / "__pycache__").mkdir(exist_ok=True)
     (directory / "__pycache__" / "verify.cpython-314.pyc").write_bytes(b"\x00")
     assert task_hash(directory) == reference  # cache de Python ignoré
     (directory / "hidden").mkdir()
@@ -228,6 +268,29 @@ def test_compare_text(actual, expected):
         )
     else:
         assert compare_text(actual, "a;b\n") == expected
+
+
+@pytest.mark.parametrize(
+    "actual, expected",
+    [
+        # L'attendu est pris tel quel : un guillemet ou un espace attendu, absent de la sortie,
+        # n'est jamais une réussite.
+        (b"abc", '"abc"'),
+        (b"a\nb\n", "a  \nb\n"),
+        (b"a\r\nb\r\n", "  a\nb\n"),
+    ],
+)
+def test_compare_text_expected_taken_as_is(actual, expected):
+    assert compare_text(actual, expected) == VerifierResult.failure(
+        "contenu différent de l'attendu"
+    )
+
+
+def test_compare_text_quotes_kept_when_expected():
+    assert compare_text(b'"abc"\n', '"abc"') == VerifierResult.success()
+    assert compare_text(b'"abc"  \r\n', '"abc"') == VerifierResult.near(
+        "fin_de_ligne", "forme fautive : fin_de_ligne, espaces"
+    )
 
 
 # --- Registre d'adaptateurs ------------------------------------------------------------------
