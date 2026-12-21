@@ -440,7 +440,8 @@ def test_modules_de_l_environnement_partage_tous_proteges():
         if not top:
             parts = {f.parts[0] for f in dist.files or () if len(f.parts) > 1 or f.suffix == ".py"}
             top = [p.split(".")[0] for p in parts if not p.endswith((".dist-info", ".data"))]
-        modules |= {t for t in top if t.isidentifier()}
+        # ``__pycache__`` : RECORD d'un module seul installé par pip (pas par uv).
+        modules |= {t for t in top if t.isidentifier() and t != "__pycache__"}
         for text in dist.requires or ():
             requirement = Requirement(text)
             if requirement.marker is None or requirement.marker.evaluate({"extra": ""}):
