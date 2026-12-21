@@ -158,3 +158,4 @@ Fichiers partagés :
 - 2026-12-21 20:41 · 11.9 · egress · second avis : 4 medium (rg.exe hors manifeste bloquant, présence de rg.exe non vérifiée, trousseau Windows non couvert pour les autres harnais, Goose en attente), 5 low ; revue passe 1 lancée (Opus), avec l'audit du trousseau harnais par harnais · e5115c7
 - 2026-12-21 21:46 · 11.9 · fusion · PR #131 (passe 1 : ripgrep au manifeste et refusé s'il manque ; trousseau coupé pour Vibe, Goose, Codex ; Copilot et Claude Code non vérifiés, en report) · cdec74d
 - 2026-12-21 21:46 · 11.9 · pilote · agents-pilote-20261221 lancé (pid 2884, Ollama dédié :11435), 240 passages, projection ~1 h · cdec74d
+- 2026-12-21 23:50 · 11.9 · décision · Anaël : Goose option A (models.dev:443 hôte de démarrage connu, bloqué et relevé sans invalider) ; Copilot et Claude Code gardés malgré le trousseau non vérifié. dev-story lancée (branche fix/agents-goose-demarrage) · cdec74d
