@@ -1,6 +1,6 @@
 # Fiche de cadrage — banc harnais × SLM
 
-Cadrage du 2026-12-21, arbitré par Anaël le même jour (§ Décisions), sauf A 6. Sources : `docs/recherche-harnais-2026-12-20.md` (choix des harnais) et `docs/essai-harnais-2026-12-20.md` (faisabilité, réglages). Les points marqués **[A n]** renvoient aux décisions ; le reste est appliqué par défaut.
+Cadrage du 2026-12-21, arbitré par Anaël le même jour (§ Décisions). Sources : `docs/recherche-harnais-2026-12-20.md` (choix des harnais) et `docs/essai-harnais-2026-12-20.md` (faisabilité, réglages). Les points marqués **[A n]** renvoient aux décisions ; le reste est appliqué par défaut.
 
 ## Question posée
 
@@ -105,6 +105,11 @@ Vagues : V0 7.1 ; V1 7.2 · 7.3 · 7.4 ; V2 7.5 · 7.6 · 7.10 ; V3 7.7 ; V4 7.8
 4. **Modèles : B.** Les quatre, Bolt E4B compris.
 5. **Passages : A.** 3 par tâche, à revoir si le pilote montre des tâches plus longues que prévu.
 
-## Arbitrage restant
+6. **Plafond de durée : 24 h par modèle et par campagne**, arrêt automatique au-delà. Campagne bureau d'abord ; la campagne de code ne part qu'après lecture des résultats de bureau.
 
-6. **Plafond de durée par modèle.** La règle des 20 h par modèle vient du banc de qualité. Ici, bureau et code réunis font environ 42 h par modèle (168 h, une semaine de machine, pour les 4). Recommandé : plafond de 24 h par modèle **et par campagne**, bureau d'abord ; la campagne de code ne part qu'après lecture des résultats de bureau.
+## Exploitation pendant une absence d'Anaël (décisions du 2026-12-21)
+
+- **Pilotage à distance** par le Remote Control de l'app Claude ; notification sur téléphone à chaque décision qui revient à Anaël et à la fin de chaque campagne.
+- **Extinction de la tour : seulement sur demande explicite d'Anaël**, jamais automatiquement à la fin d'un run (`shutdown /s /t 600`, annulable par `shutdown /a`).
+- **Synchronisation en ligne régulière des résultats** (au moins toutes les heures pendant une campagne, et à chaque fin de story ou de campagne) : manifeste, `runs.jsonl`, `requests.jsonl` et scores, jamais les dossiers de travail. Destination privée, car les lignes contiennent des sorties de modèles et, pour le code, des extraits de dépôts privés.
+- **Préparation vérifiée le 2026-12-21** : les 4 modèles sont présents dans Ollama (`qwen3.5:4b`, `gemma4:e4b-it-qat`, `lfm2.5:8b-a1b-q4_K_M`, `hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL`) ; mise en veille et hibernation sur « jamais » sur secteur ; Windows Update suspendu jusqu'au 2027-01-01 ; mises à jour automatiques d'Ollama coupées.
