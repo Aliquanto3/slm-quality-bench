@@ -1,25 +1,17 @@
-"""Adaptateur Codex CLI (OpenAI), sans bac à sable (décision du 2026-12-20)."""
+"""Adaptateur Codex CLI (OpenAI), sans bac à sable (décision d'Anaël du 2026-12-20).
+
+``-C`` fixe le dossier courant sans confiner : Codex écrit où le modèle le lui demande, comme
+les autres harnais ; le relevé ``outside_writes`` du runner est le garde-fou (contrat § 6)."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from ...common.canonical import plain_json
 from . import RunContext
-
-NPM_MODULES = Path(r"C:\tools\harnais\npm\node_modules")
-_EXE = str(
-    NPM_MODULES
-    / "@openai"
-    / "codex-win32-x64"
-    / "vendor"
-    / "x86_64-pc-windows-msvc"
-    / "bin"
-    / "codex.exe"
-)
+from ._common import npm_modules, relay_v1, semver
 
 _CONFIG = """model = {model}
 model_provider = "ollama"
@@ -33,18 +25,21 @@ enabled = false
 """
 
 
+def codex_exe() -> Path:
+    return (
+        npm_modules()
+        / "@openai"
+        / "codex-win32-x64"
+        / "vendor"
+        / "x86_64-pc-windows-msvc"
+        / "bin"
+        / "codex.exe"
+    )
+
+
 def _full_model(model: str) -> str:
     """Codex (``--oss``) veut le nom complet d'Ollama, étiquette comprise."""
     return model if ":" in model else f"{model}:latest"
-
-
-_VERSION = re.compile(r"\d+\.\d+\.\d+")
-
-
-def _read_version(output: str) -> str:
-    """Première version ``x.y.z`` de la sortie (``""`` si aucune)."""
-    match = _VERSION.search(output)
-    return match.group(0) if match else ""
 
 
 def _toml_str(value: str) -> str:
@@ -64,15 +59,15 @@ class CodexAdapter:
     expected_version = "0.179.0"
 
     def version_command(self) -> list[str]:
-        return [_EXE, "--version"]
+        return [str(codex_exe()), "--version"]
 
     def parse_version(self, output: str) -> str:
-        return _read_version(output)
+        return semver(output, self.id)
 
     def command(self, ctx: RunContext) -> list[str]:
-        # sans bac à sable, confiné par -C au dossier de travail ; fournisseur Ollama intégré
+        # sans bac à sable ; -C donne le dossier courant, pas un confinement ; Ollama intégré
         return [
-            _EXE,
+            str(codex_exe()),
             "exec",
             "--oss",
             "--local-provider",
@@ -89,7 +84,7 @@ class CodexAdapter:
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
         return {
             "CODEX_HOME": str(ctx.config_dir),
-            "CODEX_OSS_BASE_URL": f"{ctx.relay_url}/v1",
+            "CODEX_OSS_BASE_URL": relay_v1(ctx),
             "CODEX_OSS_PORT": str(_relay_port(ctx.relay_url)),
         }
 

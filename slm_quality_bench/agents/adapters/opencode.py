@@ -1,25 +1,20 @@
-"""Adaptateur OpenCode (npm, binaire natif)."""
+"""Adaptateur OpenCode (npm, binaire natif).
+
+Ses dossiers ``XDG_*`` (configuration, données, cache, état) viennent du profil redirigé sous
+``config_dir`` (contrat § 6) ; seule sa configuration propre est posée ici."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from pathlib import Path
 
 from ...common.canonical import plain_json, pretty_bytes
 from . import RunContext
-
-NPM_MODULES = Path(r"C:\tools\harnais\npm\node_modules")
-_EXE = str(NPM_MODULES / "opencode-ai" / "bin" / "opencode.exe")
+from ._common import npm_modules, relay_v1, semver
 
 
-_VERSION = re.compile(r"\d+\.\d+\.\d+")
-
-
-def _read_version(output: str) -> str:
-    """Première version ``x.y.z`` de la sortie (``""`` si aucune)."""
-    match = _VERSION.search(output)
-    return match.group(0) if match else ""
+def opencode_exe() -> Path:
+    return npm_modules() / "opencode-ai" / "bin" / "opencode.exe"
 
 
 class OpenCodeAdapter:
@@ -27,23 +22,27 @@ class OpenCodeAdapter:
     expected_version = "1.19.6"
 
     def version_command(self) -> list[str]:
-        return [_EXE, "--version"]
+        return [str(opencode_exe()), "--version"]
 
     def parse_version(self, output: str) -> str:
-        return _read_version(output)
+        return semver(output, self.id)
 
     def command(self, ctx: RunContext) -> list[str]:
-        return [_EXE, "run", "--format", "json", "-m", f"ollama/{ctx.model}", ctx.instruction]
+        return [
+            str(opencode_exe()),
+            "run",
+            "--format",
+            "json",
+            "-m",
+            f"ollama/{ctx.model}",
+            ctx.instruction,
+        ]
 
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
         cfg = ctx.config_dir
         return {
             "OPENCODE_CONFIG": str(cfg / "opencode.json"),
             "OPENCODE_CONFIG_DIR": str(cfg),
-            "XDG_CONFIG_HOME": str(cfg / "xdg"),
-            "XDG_DATA_HOME": str(cfg / "xdg-data"),
-            "XDG_CACHE_HOME": str(cfg / "xdg-cache"),
-            "XDG_STATE_HOME": str(cfg / "xdg-state"),
             "OPENCODE_DISABLE_AUTOUPDATE": "1",
             "OPENCODE_DISABLE_MODELS_FETCH": "1",
             "OPENCODE_DISABLE_SHARE": "1",
@@ -62,7 +61,7 @@ class OpenCodeAdapter:
                 "ollama": {
                     "npm": "@ai-sdk/openai-compatible",
                     "name": "Ollama (relais)",
-                    "options": {"baseURL": f"{ctx.relay_url}/v1"},
+                    "options": {"baseURL": relay_v1(ctx)},
                     "models": {ctx.model: {"name": ctx.model}},
                 }
             },

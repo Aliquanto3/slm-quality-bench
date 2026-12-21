@@ -1,24 +1,20 @@
-"""Adaptateur Goose (Block), binaire Windows des releases GitHub."""
+"""Adaptateur Goose (Block), binaire Windows des releases GitHub.
+
+Goose range configuration, sessions et journaux sous ``GOOSE_PATH_ROOT`` (``config_dir``) ; ce
+qui lui échapperait (journaux sous ``%APPDATA%\\Block\\goose``) tombe dans le profil redirigé
+(contrat § 6)."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from pathlib import Path
 
 from . import RunContext
-
-HARNESS_ROOT = Path(r"C:\tools\harnais")
-_EXE = str(HARNESS_ROOT / "bin" / "goose.exe")
+from ._common import harness_root, semver
 
 
-_VERSION = re.compile(r"\d+\.\d+\.\d+")
-
-
-def _read_version(output: str) -> str:
-    """Première version ``x.y.z`` de la sortie (``""`` si aucune)."""
-    match = _VERSION.search(output)
-    return match.group(0) if match else ""
+def goose_exe() -> Path:
+    return harness_root() / "bin" / "goose.exe"
 
 
 class GooseAdapter:
@@ -26,15 +22,17 @@ class GooseAdapter:
     expected_version = "1.64.0"
 
     def version_command(self) -> list[str]:
-        return [_EXE, "--version"]
+        return [str(goose_exe()), "--version"]
 
     def parse_version(self, output: str) -> str:
-        return _read_version(output)
+        return semver(output, self.id)
 
     def command(self, ctx: RunContext) -> list[str]:
-        # outils de base seulement (builtin developer), aucune extension MCP ; pas de session
+        # developer, plus les extensions de plateforme actives par défaut dans un
+        # GOOSE_PATH_ROOT vierge (summon, tom, scheduler, analyze, extensionmanager, apps, relevé
+        # par `goose info -v` en 1.64.0), comme à l'essai ; aucune extension MCP ; pas de session
         return [
-            _EXE,
+            str(goose_exe()),
             "run",
             "-t",
             ctx.instruction,
@@ -54,6 +52,7 @@ class GooseAdapter:
             "GOOSE_DISABLE_KEYRING": "1",
             "GOOSE_MODE": "auto",
             "GOOSE_CONTEXT_LIMIT": str(ctx.num_ctx),
+            # valeur typée : Goose ne lit pas « 1 » comme un booléen (essai du 2026-12-20)
             "GOOSE_DISABLE_SESSION_NAMING": "true",
         }
 

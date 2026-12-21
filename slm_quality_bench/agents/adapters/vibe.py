@@ -1,16 +1,13 @@
-"""Adaptateur Mistral Vibe (outil uv, ``~/.local/bin``)."""
+"""Adaptateur Mistral Vibe (outil uv, ``~/.local/bin`` du vrai profil)."""
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from pathlib import Path
 
 from ...common.canonical import plain_json
 from . import RunContext
-
-LOCAL_BIN = Path.home() / ".local" / "bin"
-_EXE = str(LOCAL_BIN / "vibe.exe")
+from ._common import MAX_TURNS, local_bin, relay_v1, semver
 
 _CONFIG = """active_model = "local"
 enable_telemetry = false
@@ -36,13 +33,8 @@ alias = "local"
 """
 
 
-_VERSION = re.compile(r"\d+\.\d+\.\d+")
-
-
-def _read_version(output: str) -> str:
-    """Première version ``x.y.z`` de la sortie (``""`` si aucune)."""
-    match = _VERSION.search(output)
-    return match.group(0) if match else ""
+def vibe_exe() -> Path:
+    return local_bin() / "vibe.exe"
 
 
 def _toml_str(value: str) -> str:
@@ -55,14 +47,14 @@ class VibeAdapter:
     expected_version = "3.2.3"
 
     def version_command(self) -> list[str]:
-        return [_EXE, "--version"]
+        return [str(vibe_exe()), "--version"]
 
     def parse_version(self, output: str) -> str:
-        return _read_version(output)
+        return semver(output, self.id)
 
     def command(self, ctx: RunContext) -> list[str]:
         return [
-            _EXE,
+            str(vibe_exe()),
             "-p",
             ctx.instruction,
             "--auto-approve",
@@ -70,14 +62,14 @@ class VibeAdapter:
             "--workdir",
             str(ctx.workdir),
             "--max-turns",
-            "15",
+            str(MAX_TURNS),
         ]
 
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
         return {"VIBE_HOME": str(ctx.config_dir)}
 
     def config_files(self, ctx: RunContext) -> Mapping[str, str]:
-        text = _CONFIG.format(api_base=_toml_str(f"{ctx.relay_url}/v1"), model=_toml_str(ctx.model))
+        text = _CONFIG.format(api_base=_toml_str(relay_v1(ctx)), model=_toml_str(ctx.model))
         return {"config.toml": text}
 
 

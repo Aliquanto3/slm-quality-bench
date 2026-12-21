@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from slm_quality_bench.agents.adapters import RunContext, discover_adapters
+from slm_quality_bench.agents.adapters import AdapterError, RunContext, discover_adapters
+from slm_quality_bench.agents.adapters._common import HARNESS_ROOT_ENV, harness_environment
+from slm_quality_bench.agents.egress import EgressGuard
 
 IDS = ("goose", "codex", "opencode", "vibe", "claude_code")
 VERSIONS = {
@@ -18,11 +20,30 @@ VERSIONS = {
     "vibe": "3.2.3",
     "claude_code": "2.1.353",
 }
-SECRETS = {
+PARENT = {
     "ANTHROPIC_API_KEY": "vraie-cle-anthropic",
     "OPENAI_API_KEY": "vraie-cle-openai",
     "MISTRAL_API_KEY": "vraie-cle-mistral",
     "GITHUB_TOKEN": "vrai-jeton",
+    "AWS_SECRET_ACCESS_KEY": "vraie-cle-aws",
+    "GOOSE_PROVIDER": "openai",
+    "OPENCODE_CONFIG": "C:/Users/u/.config/opencode/opencode.json",
+    "CODEX_HOME": "C:/Users/u/.codex",
+    "USERPROFILE": "C:/Users/u",
+    "HOME": "C:/Users/u",
+    "APPDATA": "C:/Users/u/AppData/Roaming",
+    "LOCALAPPDATA": "C:/Users/u/AppData/Local",
+    "XDG_CONFIG_HOME": "C:/Users/u/.config",
+    "TEMP": "C:/Users/u/AppData/Local/Temp",
+    "PATH": "/usr/bin",
+    "SystemRoot": "C:/Windows",
+}
+SECRET_VALUES = {
+    "vraie-cle-anthropic",
+    "vraie-cle-openai",
+    "vraie-cle-mistral",
+    "vrai-jeton",
+    "vraie-cle-aws",
 }
 INSTRUCTION = 'Crée bonjour.txt avec "Bonjour" et rien d\'autre.'
 
@@ -65,46 +86,83 @@ def test_registry_has_the_five_adapters():
 def test_version_reading(name: str, output: str):
     a = adapter(name)
     assert a.parse_version(output) == VERSIONS[name]
-    assert a.parse_version("rien") == ""
+    with pytest.raises(AdapterError, match="version illisible"):
+        a.parse_version("rien")
     assert a.version_command()[1:] == ["--version"]
 
 
+def test_executables_follow_the_harness_root(monkeypatch, tmp_path, ctx):
+    monkeypatch.setenv(HARNESS_ROOT_ENV, str(tmp_path / "h"))
+    assert adapter("goose").command(ctx)[0] == str(tmp_path / "h" / "bin" / "goose.exe")
+    npm = tmp_path / "h" / "npm" / "node_modules"
+    assert adapter("opencode").version_command()[0] == str(
+        npm / "opencode-ai" / "bin" / "opencode.exe"
+    )
+    assert adapter("codex").command(ctx)[0].startswith(str(npm / "@openai" / "codex-win32-x64"))
+    local_bin = Path.home() / ".local" / "bin"  # outils uv et Claude Code : vrai profil du banc
+    assert adapter("vibe").command(ctx)[0] == str(local_bin / "vibe.exe")
+    assert adapter("claude_code").command(ctx)[0] == str(local_bin / "claude.exe")
+
+
 @pytest.mark.parametrize("name", IDS)
-def test_command_carries_instruction_and_workdir(name: str, ctx: RunContext):
-    argv = adapter(name).command(ctx)
-    assert all(isinstance(a, str) for a in argv)
+def test_command_carries_instruction_and_names_only_the_relay(name: str, ctx: RunContext):
+    a = adapter(name)
+    argv = a.command(ctx)
+    assert all(isinstance(part, str) for part in argv)
     assert argv.count(INSTRUCTION) == 1
     if name in ("codex", "vibe"):
         assert str(ctx.workdir) in argv
+    text = " ".join([*argv, *a.environment(ctx).values(), *a.config_files(ctx).values()])
+    assert "127.0.0.1:45123" in text
+    assert "11434" not in text
 
 
 @pytest.mark.parametrize("name", IDS)
-def test_environment_has_no_inherited_secret(name: str, ctx: RunContext, monkeypatch):
-    for key, value in SECRETS.items():
-        monkeypatch.setenv(key, value)
-    env = adapter(name).environment(ctx)
-    assert not set(env.values()) & set(SECRETS.values())
-    for key in ("OPENAI_API_KEY", "MISTRAL_API_KEY", "GITHUB_TOKEN"):
+def test_assembled_environment_has_no_inherited_secret(name: str, ctx: RunContext):
+    env = harness_environment(adapter(name), ctx, PARENT)
+    assert not SECRET_VALUES & set(env.values())
+    for key in ("OPENAI_API_KEY", "MISTRAL_API_KEY", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY"):
         assert key not in env
     if name == "claude_code":  # clé factice seulement
         assert env["ANTHROPIC_API_KEY"] == "ollama"
     else:
         assert "ANTHROPIC_API_KEY" not in env
+    assert env.get("GOOSE_PROVIDER") in (None, "ollama")  # réglage du poste jamais hérité
+    assert env.get("CODEX_HOME") in (None, str(ctx.config_dir))
+    assert env.get("OPENCODE_CONFIG") in (None, str(ctx.config_dir / "opencode.json"))
+    assert env["PATH"] == "/usr/bin"
 
 
 @pytest.mark.parametrize("name", IDS)
-def test_nothing_points_at_the_user_profile(name: str, ctx: RunContext):
+def test_assembled_environment_redirects_the_profile_under_config_dir(name, ctx: RunContext):
     a = adapter(name)
-    files = a.config_files(ctx)
-    for rel in files:
-        target = (ctx.config_dir / rel).resolve()
-        assert not Path(rel).is_absolute()
-        assert target.is_relative_to(ctx.config_dir.resolve())
-    profile = str(Path.home())
+    env = harness_environment(a, ctx, PARENT)
+    home = ctx.config_dir / "home"
+    assert env["USERPROFILE"] == env["HOME"] == str(home)
+    assert env["APPDATA"] == str(home / "AppData" / "Roaming")
+    assert env["LOCALAPPDATA"] == str(home / "AppData" / "Local")
+    assert env["XDG_CONFIG_HOME"] == str(home / ".config")
+    assert env["XDG_DATA_HOME"] == str(home / ".local" / "share")
+    assert env["TEMP"] == env["TMP"] == str(ctx.config_dir / "tmp")
+    assert not any("C:/Users/u" in value for value in env.values())
     for value in a.environment(ctx).values():
-        assert profile not in value or value.startswith(str(ctx.config_dir))
-    for text in files.values():
-        assert profile not in text
+        assert str(ctx.workdir) not in value  # le dossier de travail ne sert pas de profil
+    for rel in a.config_files(ctx):
+        assert not Path(rel).is_absolute() and ".." not in Path(rel).parts
+
+
+@pytest.mark.parametrize("name", IDS)
+def test_proxy_is_posed_last_for_every_harness(name: str, ctx: RunContext):
+    base = harness_environment(adapter(name), ctx, PARENT)
+    guard = EgressGuard(snapshot=lambda pids: [])
+    try:
+        env = guard.env(base)
+        trap = guard._trap.url
+    finally:
+        guard.stop()
+    assert env["HTTPS_PROXY"] == env["HTTP_PROXY"] == trap
+    assert env["NODE_USE_ENV_PROXY"] == "1"
+    assert env["APPDATA"] == base["APPDATA"]
 
 
 def test_goose(ctx: RunContext):
@@ -120,7 +178,7 @@ def test_goose(ctx: RunContext):
     env = a.environment(ctx)
     assert env["GOOSE_DISABLE_SESSION_NAMING"] == "true"
     assert env["GOOSE_PATH_ROOT"] == str(ctx.config_dir)
-    assert env["OLLAMA_HOST"] == ctx.relay_url
+    assert env["OLLAMA_HOST"] == "http://127.0.0.1:45123"
     assert env["GOOSE_MODEL"] == "qwen3.5:4b"
     assert env["GOOSE_CONTEXT_LIMIT"] == "16384"
     assert env["GOOSE_MODE"] == "auto"
@@ -146,9 +204,14 @@ def test_codex(ctx: RunContext):
 
 def test_codex_adds_latest_to_a_bare_model(ctx: RunContext):
     bare = RunContext(**{**ctx.__dict__, "model": "harnais-qwen"})
-    assert adapter("codex").command(bare)[adapter("codex").command(bare).index("-m") + 1] == (
-        "harnais-qwen:latest"
-    )
+    argv = adapter("codex").command(bare)
+    assert argv[argv.index("-m") + 1] == "harnais-qwen:latest"
+
+
+def test_codex_refuses_a_relay_without_port(ctx: RunContext):
+    no_port = RunContext(**{**ctx.__dict__, "relay_url": "http://127.0.0.1"})
+    with pytest.raises(ValueError, match="sans port"):
+        adapter("codex").environment(no_port)
 
 
 def test_opencode(ctx: RunContext):
@@ -163,14 +226,14 @@ def test_opencode(ctx: RunContext):
     env = a.environment(ctx)
     assert env["OPENCODE_CONFIG"] == str(ctx.config_dir / "opencode.json")
     assert json.loads(env["OPENCODE_PERMISSION"]) == {"*": "allow"}
-    for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"):
-        assert Path(env[key]).is_relative_to(ctx.config_dir)
+    assert not any(key.startswith("XDG_") for key in env)  # pris au profil redirigé
 
 
 def test_vibe(ctx: RunContext):
     a = adapter("vibe")
     argv = a.command(ctx)
     assert argv[argv.index("--workdir") + 1] == str(ctx.workdir)
+    assert argv[argv.index("--max-turns") + 1] == "15"
     assert "--auto-approve" in argv
     assert a.environment(ctx) == {"VIBE_HOME": str(ctx.config_dir)}
     config = tomllib.loads(a.config_files(ctx)["config.toml"])
@@ -184,9 +247,14 @@ def test_claude_code(ctx: RunContext):
     a = adapter("claude_code")
     argv = a.command(ctx)
     assert argv[argv.index("--model") + 1] == "qwen3.5:4b"
+    assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
+    assert argv[argv.index("--max-turns") + 1] == "15"
+    assert argv[argv.index("--disallowedTools") + 1] == "WebFetch,WebSearch"
     env = a.environment(ctx)
-    assert env["ANTHROPIC_BASE_URL"] == ctx.relay_url
+    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:45123"
     assert env["CLAUDE_CONFIG_DIR"] == str(ctx.config_dir)
     assert env["ANTHROPIC_SMALL_FAST_MODEL"] == "qwen3.5:4b"
     assert env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] == "1"
-    assert a.config_files(ctx) == {}
+    assert env["DISABLE_TELEMETRY"] == "1"
+    settings = json.loads(a.config_files(ctx)["settings.json"])
+    assert settings == {"permissions": {"deny": ["WebFetch", "WebSearch"]}}
