@@ -60,7 +60,7 @@
       "office_use": {
         "decided": "2026-12-21",
         "fit": true,
-        "reason": "campagne admission-llamacpp-amont-20261210 : toutes les couches sur le GPU, VRAM au plus 0,9 Gio aux paliers 8 192 et 16 384, RAM disponible au plus bas 10,6 Gio, 2,7 h de génération pour les deux pistes"
+        "reason": "campagne admission-llamacpp-amont-20261210 : toutes les couches sur le GPU, VRAM au plus 0,9 Gio aux paliers 8 192 et 16 384, RAM disponible au plus bas 10,6 Gio, 2,8 h de génération pour les deux pistes"
       },
       "silent_truncations": 0,
       "tag": "llamacpp/ternary-bonsai-2-2b:q2_0",
