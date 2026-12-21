@@ -244,6 +244,9 @@ class Sandbox:
                 stdout=out,
                 stderr=err,
                 start_new_session=os.name != "nt",
+                # Lancé suspendu sous Windows : il entre dans l'objet de tâche avant d'avoir pu
+                # lancer un descendant (le lanceur d'un venv lance l'interpréteur aussitôt).
+                creationflags=_CREATE_SUSPENDED if os.name == "nt" else 0,
             )
             job = _windows_job(process)
             try:
@@ -269,26 +272,70 @@ class Sandbox:
         return sorted(names)
 
 
+_CREATE_SUSPENDED = 0x00000004
+
+
 def _windows_job(process: subprocess.Popen) -> int | None:
-    """Objet de tâche Windows qui contient ``process`` (et les processus qu'il lancera), ou
-    ``None`` hors Windows ou si l'affectation échoue (repli : ``taskkill /T``)."""
+    """Place ``process``, lancé suspendu, dans un objet de tâche Windows, puis le reprend : tous
+    les processus qu'il lancera y seront aussi. Rend l'objet, ou ``None`` hors Windows ou si
+    l'affectation échoue (repli : ``taskkill /T``). Le processus est repris dans tous les cas."""
     if os.name != "nt":
         return None
     import ctypes
     from ctypes import wintypes
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    ntdll = ctypes.WinDLL("ntdll")
     kernel32.CreateJobObjectW.restype = wintypes.HANDLE
     kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
     kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
     kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    job = kernel32.CreateJobObjectW(None, None)
-    if not job:
-        return None
-    if not kernel32.AssignProcessToJobObject(job, int(process._handle)):  # type: ignore[attr-defined]
-        kernel32.CloseHandle(job)
-        return None
-    return job
+    ntdll.NtResumeProcess.argtypes = (wintypes.HANDLE,)
+    handle = int(process._handle)  # type: ignore[attr-defined]
+    job = None
+    try:
+        job = kernel32.CreateJobObjectW(None, None)
+        if job and not kernel32.AssignProcessToJobObject(job, handle):
+            kernel32.CloseHandle(job)
+            job = None
+    finally:
+        ntdll.NtResumeProcess(handle)
+    return job or None
+
+
+def _wait_job_empty(kernel32: Any, job: int, timeout_s: float = 5.0) -> None:
+    """Attend que l'objet de tâche n'ait plus de processus actif. ``TerminateJobObject`` n'attend
+    pas la fin des processus : un descendant encore en train de mourir garde ses fichiers
+    ouverts et son dossier courant, et la suppression du bac à sable échouerait (WinError 32)."""
+    import ctypes
+    import time
+    from ctypes import wintypes
+
+    class _Accounting(ctypes.Structure):  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+        _fields_ = [
+            ("times", ctypes.c_int64 * 4),
+            ("TotalPageFaultCount", wintypes.DWORD),
+            ("TotalProcesses", wintypes.DWORD),
+            ("ActiveProcesses", wintypes.DWORD),
+            ("TotalTerminatedProcesses", wintypes.DWORD),
+        ]
+
+    kernel32.QueryInformationJobObject.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+    )
+    info = _Accounting()
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        ok = kernel32.QueryInformationJobObject(
+            job, 1, ctypes.byref(info), ctypes.sizeof(info), None
+        )
+        if not ok or info.ActiveProcesses == 0:
+            return
+        time.sleep(0.02)
 
 
 def _kill_tree(process: subprocess.Popen, job: int | None) -> None:
@@ -302,6 +349,7 @@ def _kill_tree(process: subprocess.Popen, job: int | None) -> None:
             kernel32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
             kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
             kernel32.TerminateJobObject(job, 1)
+            _wait_job_empty(kernel32, job)
             kernel32.CloseHandle(job)
         elif process.poll() is None:
             subprocess.run(
@@ -321,8 +369,35 @@ def _kill_tree(process: subprocess.Popen, job: int | None) -> None:
 
 @contextmanager
 def sandbox() -> Iterator[Sandbox]:
-    with tempfile.TemporaryDirectory(prefix="qb-agent-") as directory:
-        yield Sandbox(Path(directory).resolve())
+    """Bac à sable neuf, supprimé à la sortie. Sous Windows, un processus tué garde ses fichiers
+    ouverts quelques instants après sa fin (WinError 32) : la suppression est retentée jusqu'à
+    ``CLEANUP_RETRY_S`` secondes, puis le dossier est laissé dans le dossier temporaire du
+    système plutôt que de changer le verdict en erreur."""
+    directory = Path(tempfile.mkdtemp(prefix="qb-agent-")).resolve()
+    try:
+        yield Sandbox(directory)
+    finally:
+        _remove_tree(directory)
+
+
+CLEANUP_RETRY_S = 10.0
+
+
+def _remove_tree(directory: Path) -> None:
+    import time
+
+    deadline = time.monotonic() + CLEANUP_RETRY_S
+    while True:
+        try:
+            shutil.rmtree(directory)
+            return
+        except FileNotFoundError:
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                shutil.rmtree(directory, ignore_errors=True)
+                return
+            time.sleep(0.1)
 
 
 def powershell_path() -> str | None:

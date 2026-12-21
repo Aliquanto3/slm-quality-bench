@@ -2,6 +2,7 @@
 joués sur des sorties justes, presque justes et fausses construites dans ``tmp_path``."""
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -188,6 +189,35 @@ def test_sandbox_delai_tue_les_petits_enfants(tmp_path):
         out = box.run([sys.executable, "-c", child_exits], timeout_s=20)
     assert out.returncode == 0 and not out.timed_out
     time.sleep(5)
+    assert not marker.exists()
+
+
+def test_sandbox_tue_les_petits_enfants_dans_un_interpreteur_neuf(tmp_path):
+    """Même garantie hors de pytest, dans un interpréteur neuf (``ctypes`` pas encore importé) :
+    sous Windows, le script était affecté à l'objet de tâche après coup, et le lanceur du venv
+    avait déjà lancé l'interpréteur hors de l'objet ; le petit-enfant survivait."""
+    import subprocess
+    import sys
+
+    marker = tmp_path / "marque.txt"
+    grandchild = f"import time; time.sleep(3); open({str(marker)!r}, 'w').write('vivant')"
+    child = (
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])\n"
+        "time.sleep(60)\n"
+    )
+    probe = (
+        "import sys, time\n"
+        "from slm_quality_bench.agents.verifiers import sandbox\n"
+        "with sandbox() as box:\n"
+        f"    out = box.run([sys.executable, '-c', {child!r}], timeout_s=1.5)\n"
+        "assert out.timed_out\n"
+        "time.sleep(4)\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    env = {**os.environ, "PYTHONPATH": str(root)}
+    done = subprocess.run([sys.executable, "-c", probe], env=env, cwd=root, timeout=60)
+    assert done.returncode == 0
     assert not marker.exists()
 
 
