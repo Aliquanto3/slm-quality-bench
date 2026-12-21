@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -24,9 +25,11 @@ import httpx2
 import pytest
 
 from slm_quality_bench import __main__ as cli
+from slm_quality_bench.agents import code_verifier
 from slm_quality_bench.agents import runner as agents_runner
 from slm_quality_bench.agents import schema, sync
 from slm_quality_bench.agents.adapters import RunContext, discover_adapters
+from slm_quality_bench.agents.code_verifier import CODE_PYTHON_ENV, requirements_hash
 from slm_quality_bench.agents.runner import (
     AgentCampaign,
     CampaignRunner,
@@ -38,6 +41,7 @@ from slm_quality_bench.agents.runner import (
     load_agent_campaign,
     mentions_task_paths,
     passage_dirname,
+    prepend_to_path,
     run_campaign,
     tree_state,
 )
@@ -895,3 +899,109 @@ def test_runner_keeps_the_system_awake_but_lets_the_screen_sleep(bench, monkeypa
     write_config(bench["configs"], harnesses=["temoin"])
     assert launch(bench, Upstream(), {"temoin": discover_adapters()["temoin"]}) is True
     assert seen == [False]
+
+
+# --- Campagnes de code : environnement partagé (reports de 11.7 et 11.10) -----------------------
+
+
+class PathProbe(FakeAdapter):
+    """Faux harnais qui écrit le ``PATH`` reçu dans ``probe.txt`` (dossier de travail)."""
+
+    def command(self, ctx: RunContext) -> list[str]:
+        code = "import os, pathlib; pathlib.Path('probe.txt').write_text(os.environ['PATH'])"
+        return [sys.executable, "-c", code]
+
+
+def fake_code_python(folder: Path, *, missing: str = "", broken: bool = False) -> Path:
+    """Faux interpréteur (script) : affiche la version puis les paquets absents, comme le
+    contrôle de ``check_code_environment`` ; sans Ollama ni réseau."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        path = folder / "python.cmd"
+        lines = ["@echo off"] + (["exit /b 3"] if broken else ["echo 3.14.8", f"echo.{missing}"])
+        path.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
+    else:
+        path = folder / "python"
+        body = "exit 3" if broken else f"echo 3.14.8\necho '{missing}'"
+        path.write_text(f"#!/bin/sh\n{body}\n", encoding="ascii")
+        path.chmod(0o755)
+    return path
+
+
+@pytest.fixture
+def code_bench(bench, monkeypatch):
+    task = TASKS_ROOT / "code" / "code-n1-01"
+    target = bench["tasks_root"] / "code" / "code-n1-01"
+    shutil.copytree(task, target, ignore=shutil.ignore_patterns("__pycache__"))
+    write_config(bench["configs"], task_kind="code", tasks=["code-n1-01"])
+    interpreter = fake_code_python(bench["tmp"] / "code-env" / "Scripts")
+    monkeypatch.setenv(CODE_PYTHON_ENV, str(interpreter))
+    bench["python"] = interpreter
+    return bench
+
+
+def test_code_campaign_puts_the_shared_scripts_first_in_path_and_in_the_manifest(code_bench):
+    assert launch(code_bench, Upstream(), {"pi": PathProbe()}, keep_workdirs=True)
+    probes = list((code_bench["runs_root"]).rglob("probe.txt"))
+    assert len(probes) == 1
+    first = probes[0].read_text(encoding="utf-8").split(os.pathsep)[0]
+    assert first == str(code_bench["python"].parent)
+    blocking = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))["blocking"]
+    assert blocking["code_env"] == {
+        "requirements_hash": requirements_hash(),
+        "python": "3.14.8",
+    }
+    assert len(blocking["code_env"]["requirements_hash"]) == 64
+
+
+def test_code_campaign_resume_refused_when_the_requirements_change(code_bench, monkeypatch):
+    assert launch(code_bench, Upstream(), {"pi": FakeAdapter()})
+    before = len(runs())
+    other = code_bench["tmp"] / "autre.txt"
+    other.write_text("pytest==1\n", encoding="utf-8")
+    monkeypatch.setattr(code_verifier, "REQUIREMENTS", other)
+    with pytest.raises(ManifestMismatchError, match="requirements_hash"):
+        launch(code_bench, Upstream(), {"pi": FakeAdapter()})
+    assert len(runs()) == before
+
+
+def test_code_campaign_refused_without_a_working_shared_interpreter(code_bench, monkeypatch):
+    broken = fake_code_python(code_bench["tmp"] / "casse", broken=True)
+    incomplete = fake_code_python(code_bench["tmp"] / "incomplet", missing="numpy cvss")
+    absent = code_bench["tmp"] / "rien" / "python.exe"
+    for interpreter, message in (
+        (absent, "introuvable"),
+        (broken, "cassé"),
+        (incomplete, "numpy, cvss"),
+    ):
+        monkeypatch.setenv(CODE_PYTHON_ENV, str(interpreter))
+        with pytest.raises(RunnerError, match=message):
+            launch(code_bench, Upstream(), {"pi": FakeAdapter()})
+        assert not schema.agent_runs_path(CAMPAIGN).exists()
+        assert not schema.agent_manifest_path(CAMPAIGN).exists()
+
+
+def test_bureau_campaign_ignores_the_shared_environment(bench, monkeypatch):
+    monkeypatch.setenv(CODE_PYTHON_ENV, str(bench["tmp"] / "inexistant" / "python.exe"))
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    assert launch(bench, Upstream(), {"pi": PathProbe()}, keep_workdirs=True)
+    manifest = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))
+    assert "code_env" not in manifest["blocking"]
+    probe = next(bench["runs_root"].rglob("probe.txt")).read_text(encoding="utf-8")
+    assert not probe.startswith(str(bench["tmp"] / "inexistant"))
+
+
+def test_prepend_to_path_finds_the_name_whatever_its_case(tmp_path):
+    out = prepend_to_path({"Path": "a", "X": "1"}, tmp_path)
+    assert out == {"Path": f"{tmp_path}{os.pathsep}a", "X": "1"}
+    assert prepend_to_path({}, tmp_path) == {"PATH": str(tmp_path)}
+
+
+def test_requirements_hash_ignores_line_endings(tmp_path):
+    unix, windows = tmp_path / "u.txt", tmp_path / "w.txt"
+    unix.write_bytes(b"a==1\nb==2\n")
+    windows.write_bytes(b"a==1\r\nb==2\r\n")
+    assert requirements_hash(unix) == requirements_hash(windows)
+    unix.write_bytes(b"a==1\nb==3\n")
+    assert requirements_hash(unix) != requirements_hash(windows)
+    assert len(requirements_hash()) == 64

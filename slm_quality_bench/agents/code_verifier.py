@@ -36,9 +36,11 @@ de bureau).
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ElementTree
@@ -94,10 +96,65 @@ class CodeEnvironmentError(RuntimeError):
     """Environnement partagé absent ou incomplet : erreur du banc, jamais un échec du modèle."""
 
 
+REQUIREMENTS = Path(__file__).resolve().parents[2] / "requirements-code-env.txt"
+# Modules importés par les tâches de code (un par paquet de requirements-code-env.txt ; ruff, qui
+# n'est qu'indicatif dans le détail, est exclu).
+REQUIRED_IMPORTS = ("pytest", "yaml", "numpy", "scipy", "pydantic", "cvss", "httpx")
+ENV_CHECK_TIMEOUT_S = 120
+
+
+def requirements_hash(path: Path | None = None) -> str:
+    """Empreinte SHA-256 de ``requirements-code-env.txt`` (fins de ligne normalisées)."""
+    text = (REQUIREMENTS if path is None else Path(path)).read_bytes()
+    return hashlib.sha256(text.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def code_python() -> Path:
     """Interpréteur de l'environnement partagé : ``$QUALITY_BENCH_CODE_PYTHON`` ou le défaut."""
     override = os.environ.get(CODE_PYTHON_ENV, "").strip()
     return Path(override) if override else DEFAULT_CODE_PYTHON
+
+
+def check_code_environment(python: Path | None = None) -> dict[str, str]:
+    """Contrôle avant campagne : l'interpréteur existe et importe les paquets de
+    ``requirements-code-env.txt`` (``-I``). Rend ``{"python": version, "requirements":
+    empreinte}`` (champs du manifeste) ; ``CodeEnvironmentError`` sinon."""
+    python = code_python() if python is None else Path(python)
+    if not python.is_file():
+        raise CodeEnvironmentError(
+            f"interpréteur de l'environnement des tâches de code introuvable : {python} "
+            f"(variable {CODE_PYTHON_ENV}, docs/LANCER-TACHES-CODE.md)"
+        )
+    code = (
+        "import importlib.util as u, sys; "
+        f"m = [n for n in {list(REQUIRED_IMPORTS)!r} if u.find_spec(n) is None]; "
+        "print('.'.join(map(str, sys.version_info[:3]))); print(' '.join(m))"
+    )
+    try:
+        done = subprocess.run(
+            [str(python), "-I", "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=ENV_CHECK_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CodeEnvironmentError(
+            f"interpréteur de l'environnement des tâches de code inutilisable : {python} ({exc})"
+        ) from None
+    lines = done.stdout.splitlines()
+    if done.returncode != 0 or not lines:
+        raise CodeEnvironmentError(
+            f"interpréteur de l'environnement des tâches de code cassé : {python} "
+            f"(code {done.returncode} ; variable {CODE_PYTHON_ENV}, docs/LANCER-TACHES-CODE.md)"
+        )
+    missing = lines[1].split() if len(lines) > 1 else []
+    if missing:
+        raise CodeEnvironmentError(
+            f"paquet(s) absent(s) de l'environnement des tâches de code ({python}) : "
+            f"{', '.join(missing)} (requirements-code-env.txt)"
+        )
+    return {"python": lines[0], "requirements": requirements_hash()}
 
 
 def is_protected(relative: str) -> bool:
