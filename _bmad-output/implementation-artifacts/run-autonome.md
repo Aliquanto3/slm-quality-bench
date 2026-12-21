@@ -107,3 +107,4 @@ Fichiers partagés :
 - 2026-12-21 13:39 · 11.5 · review · passe 2 (Opus) : 1 medium corrigé dans le contrat seulement (config_dir neuf à chaque passage et hors outside_writes, à tester en 11.7) ; pas de passe 3 (correctif de documentation) · 602d53c
 - 2026-12-21 13:43 · 11.4 · review · passe 2 (Opus) : rebase sur d419b8a (.gitignore et test_agents_tasks résolus), tests CRLF de 11.3 réalignés (medium), 1 high corrigé (objet de tâche affecté trop tard : petit-enfant survivant hors pytest ; lancement suspendu puis reprise) ; passe 3 lancée · c04ff12
 - 2026-12-21 13:51 · 11.5 · fusion · PR #124 fusionnée (CI verte sur 602d53c), MERGED vérifié · 431ee6b
+- 2026-12-21 13:51 · 11.6 · review · passe 1 lancée (rebase sur 431ee6b, alignement sur la liste blanche de 11.5) · 59e24b8
