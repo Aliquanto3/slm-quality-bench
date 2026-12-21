@@ -43,9 +43,9 @@ Story de [`fiche-banc-harnais.md`](../fiche-banc-harnais.md) (7.7), sur le contr
 
 ## Revue
 
-### Passe 1 (2026-12-21, SHA revu 73b516f, CI rouge corrigée dans la passe)
+### Passe 1 (2026-12-21, SHA revu 73b516f, CI verte)
 
-CI de 73b516f : job « Qualité du code » rouge (isort 9.0.2 de la CI : ligne vide en trop après les imports de `runner.py`, non vue en local faute de la même version) ; corrigé avec `isort==9.0.2`, `black==26.10.1` et `ruff==0.17.1` épinglés comme la CI. Branche déjà à jour d'`origin/main` (pas de rebase). Second avis (Haiku, statique) repris point par point.
+CI de 73b516f : job « Qualité du code » rouge, jugé après correctif sur b825eca (CI verte : qualité et tests Windows) (isort 9.0.2 de la CI : ligne vide en trop après les imports de `runner.py`, non vue en local faute de la même version) ; corrigé avec `isort==9.0.2`, `black==26.10.1` et `ruff==0.17.1` épinglés comme la CI. Branche déjà à jour d'`origin/main` (pas de rebase). Second avis (Haiku, statique) repris point par point.
 
 - Important, high, second avis 1 : un 5xx d'Ollama relayé n'était pas une erreur du banc (seul `http_status` nul l'était) : un OOM devenait un `echec` du modèle (AD-21). Corrigé : `RequestSink.server_errors` (statut ≥ 500), `bench_error: "Ollama en erreur : n requête(s) en 5xx"` ; 4xx laissé au harnais (Ollama rend 400 sur requête mal formée, 500 sur panne du runner). Tests 500 et 400.
 - Important, medium, second avis 2 : `timeout_s` du YAML écrit au manifeste bloquant mais jamais appliqué. Corrigé : `task_timeouts` (délai propre du `task.yaml`, sinon celui de la campagne, sinon celui du type), passé à `RunContext` et à `process.wait`. Tests.
