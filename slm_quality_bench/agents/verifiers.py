@@ -248,8 +248,11 @@ class Sandbox:
                 # lancer un descendant (le lanceur d'un venv lance l'interpréteur aussitôt).
                 creationflags=_CREATE_SUSPENDED if os.name == "nt" else 0,
             )
-            job = _windows_job(process)
+            job: int | None = None
             try:
+                # dans le ``try`` : si la mise en place échoue, le processus (peut-être encore
+                # suspendu) est tué au lieu de rester en vie
+                job = _windows_job(process)
                 returncode: int | None = process.wait(timeout=timeout_s)
             except subprocess.TimeoutExpired:
                 returncode = None
@@ -273,12 +276,59 @@ class Sandbox:
 
 
 _CREATE_SUSPENDED = 0x00000004
+_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
+_JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+
+
+def _kill_on_close(kernel32: Any, job: int) -> bool:
+    """Pose ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`` : si le vérificateur meurt pendant le script,
+    la fermeture (par le système) de son dernier descripteur de l'objet tue tout l'arbre."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _Basic(ctypes.Structure):  # JOBOBJECT_BASIC_LIMIT_INFORMATION
+        _fields_ = [
+            ("PerProcessUserTimeLimit", ctypes.c_int64),
+            ("PerJobUserTimeLimit", ctypes.c_int64),
+            ("LimitFlags", wintypes.DWORD),
+            ("MinimumWorkingSetSize", ctypes.c_size_t),
+            ("MaximumWorkingSetSize", ctypes.c_size_t),
+            ("ActiveProcessLimit", wintypes.DWORD),
+            ("Affinity", ctypes.c_size_t),
+            ("PriorityClass", wintypes.DWORD),
+            ("SchedulingClass", wintypes.DWORD),
+        ]
+
+    class _Extended(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+        _fields_ = [
+            ("BasicLimitInformation", _Basic),
+            ("IoInfo", ctypes.c_uint64 * 6),
+            ("ProcessMemoryLimit", ctypes.c_size_t),
+            ("JobMemoryLimit", ctypes.c_size_t),
+            ("PeakProcessMemoryUsed", ctypes.c_size_t),
+            ("PeakJobMemoryUsed", ctypes.c_size_t),
+        ]
+
+    kernel32.SetInformationJobObject.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+    )
+    info = _Extended()
+    info.BasicLimitInformation.LimitFlags = _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    return bool(
+        kernel32.SetInformationJobObject(
+            job, _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, ctypes.byref(info), ctypes.sizeof(info)
+        )
+    )
 
 
 def _windows_job(process: subprocess.Popen) -> int | None:
-    """Place ``process``, lancé suspendu, dans un objet de tâche Windows, puis le reprend : tous
-    les processus qu'il lancera y seront aussi. Rend l'objet, ou ``None`` hors Windows ou si
-    l'affectation échoue (repli : ``taskkill /T``). Le processus est repris dans tous les cas."""
+    """Place ``process``, lancé suspendu, dans un objet de tâche Windows (tué à la fermeture de
+    l'objet), puis le reprend : tous les processus qu'il lancera y seront aussi. Rend l'objet, ou
+    ``None`` hors Windows ou si l'affectation échoue (repli : ``taskkill /T``). Une exception
+    ferme l'objet et remonte à l'appelant, qui tue le processus resté suspendu."""
     if os.name != "nt":
         return None
     import ctypes
@@ -292,14 +342,19 @@ def _windows_job(process: subprocess.Popen) -> int | None:
     kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     ntdll.NtResumeProcess.argtypes = (wintypes.HANDLE,)
     handle = int(process._handle)  # type: ignore[attr-defined]
-    job = None
+    job = kernel32.CreateJobObjectW(None, None)
     try:
-        job = kernel32.CreateJobObjectW(None, None)
-        if job and not kernel32.AssignProcessToJobObject(job, handle):
-            kernel32.CloseHandle(job)
-            job = None
-    finally:
-        ntdll.NtResumeProcess(handle)
+        if job:
+            _kill_on_close(kernel32, job)  # sans elle, l'objet contient l'arbre quand même
+            if not kernel32.AssignProcessToJobObject(job, handle):
+                kernel32.CloseHandle(job)
+                job = None
+        if ntdll.NtResumeProcess(handle) != 0:
+            raise OSError("reprise du script lancé suspendu impossible (NtResumeProcess)")
+    except BaseException:
+        if job:
+            kernel32.CloseHandle(job)  # tue l'arbre déjà affecté (KILL_ON_JOB_CLOSE)
+        raise
     return job or None
 
 

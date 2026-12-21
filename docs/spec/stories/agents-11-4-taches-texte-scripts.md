@@ -33,7 +33,7 @@ Base à jour (`origin/main` b12b5e9) : pas de rebase. CI de de8597e rouge sur un
 - **Nit**, low, second avis 6 — `_decode` privé importé, tests de casse et de bac à sable manquants. Corrigés avec les points ci-dessus.
 - Complexité : aucun constat (structures bornées par la taille des jeux de fichiers).
 
-### Passe 2 (2026-12-21, SHA revu a498389, CI verte)
+### Passe 2 (2026-12-21, SHA revu a498389, CI rouge après rebase : 10 tests CRLF de 11.3, corrigés par la passe ; CI verte sur c04ff12)
 
 Rebase sur `origin/main` d419b8a (11.2 relais, 11.3 fichiers et tableurs) : 4 commits gardés sur 4. Conflits résolus : `.gitignore` (une seule règle d'exception, celle de 11.3 pour `fixture/**`, étendue à `jeu2/**` et `hidden/**` ; la règle `**/*.log` de 11.4 retirée ; `git check-ignore` vérifié sur les 8 `.log` des deux stories) et `tests/test_agents_tasks.py` (même retouche `kind="code"`, version de main gardée). Relu `git diff de8597e 1ed9947` ; sondes exécutées hors pytest (interpréteur neuf, venv Windows) ; `test_scripts_02` joué 5 fois de suite, 5 succès.
 
@@ -43,4 +43,15 @@ Rebase sur `origin/main` d419b8a (11.2 relais, 11.3 fichiers et tableurs) : 4 co
 - **Nit**, low, relecture — l'objet de tâche n'a pas `KILL_ON_JOB_CLOSE` : si le vérificateur meurt pendant le script, l'arbre survit. Reporté : sans effet tant que le vérificateur ne meurt pas ; à reprendre avec le runner (11.7).
 - **Nit**, low, relecture — repli `taskkill /T` (objet de tâche refusé) sans effet sur les descendants après la fin normale du fils. Rejeté : repli seulement, l'affectation n'échoue pas sous Windows 8 et plus (objets imbriqués).
 - Relu sans constat : sorties en fichiers temporaires (supprimées à la fermeture, descendants tués avant), délai (`wait(timeout)` puis arbre tué), proxy piège, `exact_case` (dernier segment du chemin, y compris sous `list_key`), `CRLF_OK` en un seul endroit, `decode_text`.
+- Complexité : aucun constat.
+
+### Passe 3 (2026-12-21, SHA revu c04ff12, CI verte)
+
+Base à jour (`origin/main` d419b8a) : pas de rebase. Relu `git diff a498389 c04ff12` (bac à sable Windows). Sondes hors pytest, interpréteur neuf, sur ce poste Windows.
+
+- **Important**, medium, relecture — fuite d'un processus suspendu : une exception dans `_windows_job` avant la reprise (chargement de `ntdll`, signatures `ctypes`) sortait de `Sandbox.run` sans `_kill_tree`, le script restait suspendu à vie et tenait le bac à sable (10 s de suppression retentée). Mesuré en rendant `ntdll` introuvable : processus vivant après l'exception. Corrigé : `_windows_job` appelé dans le `try` dont le `finally` tue l'arbre ; dans `_windows_job`, une exception ferme l'objet de tâche (qui tue l'arbre déjà affecté) et remonte ; un échec de `NtResumeProcess` (statut non nul, auparavant ignoré : le script aurait fini en faux délai dépassé) lève une erreur du banc. Test : `test_sandbox_mise_en_place_echouee_tue_le_script`.
+- Ajout demandé (Nit de la passe 2, reporté) — `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` posé sur l'objet avant l'affectation : le vérificateur tué brutalement, le système ferme l'objet et tue l'arbre. Test `test_sandbox_arbre_tue_si_le_verificateur_meurt` (`os._exit` pendant le script) : échoue sans la limite (marque du petit-enfant écrite), passe avec. Si la limite ne peut être posée, l'objet sert quand même.
+- **Nit**, low, relecture — objet de tâche impossible à créer ou à affecter : repli silencieux sur `taskkill /T` (plus faible pour les descendants d'un fils déjà fini), sans message. Gardé : ne se produit pas sous Windows 8 et plus ; `taskkill` sans délai propre dans ce repli, noté.
+- Vérifié sans constat : script lancé suspendu sans effet avant la reprise (marque absente 2 s après le lancement suspendu, présente après la reprise), donc pas de fin avant l'affectation ; descripteurs de l'objet fermés dans `_kill_tree` et sur exception, celui du processus par `Popen` ; hors Windows, `creationflags=0` et `_windows_job` rend `None` : comportement inchangé ; délai d'un vérificateur borné par délai du script + 5 s (`_wait_job_empty`) + 10 s (`CLEANUP_RETRY_S`).
+- Tests : petits-enfants (deux tests), `test_sandbox_arbre_tue_si_le_verificateur_meurt` et `test_scripts_02` joués 5 fois de suite, 5 succès ; `tests/test_agents*.py` et `test_package` : 531 réussis ; ruff, black, isort propres.
 - Complexité : aucun constat.

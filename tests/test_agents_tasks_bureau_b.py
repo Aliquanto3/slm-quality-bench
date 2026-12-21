@@ -221,6 +221,58 @@ def test_sandbox_tue_les_petits_enfants_dans_un_interpreteur_neuf(tmp_path):
     assert not marker.exists()
 
 
+def test_sandbox_arbre_tue_si_le_verificateur_meurt(tmp_path):
+    """``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`` : le vérificateur meurt brutalement (``os._exit``)
+    pendant le script ; le système ferme l'objet de tâche et tue l'arbre. Sans la limite, le
+    petit-enfant écrivait sa marque."""
+    import subprocess
+    import sys
+    import time
+
+    if os.name != "nt":
+        pytest.skip("objet de tâche Windows")
+    marker = tmp_path / "marque.txt"
+    grandchild = f"import time; time.sleep(3); open({str(marker)!r}, 'w').write('vivant')"
+    child = (
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])\n"
+        "time.sleep(60)\n"
+    )
+    probe = (
+        "import os, sys, threading\n"
+        "from slm_quality_bench.agents.verifiers import sandbox\n"
+        "threading.Timer(1.5, lambda: os._exit(7)).start()\n"
+        "with sandbox() as box:\n"
+        f"    box.run([sys.executable, '-c', {child!r}], timeout_s=30)\n"
+    )
+    root = Path(__file__).resolve().parents[1]
+    # bac à sable laissé par ``os._exit`` : sous ``tmp_path``, pas dans le TEMP du système
+    env = {**os.environ, "PYTHONPATH": str(root), "TEMP": str(tmp_path), "TMP": str(tmp_path)}
+    done = subprocess.run([sys.executable, "-c", probe], env=env, cwd=root, timeout=60)
+    assert done.returncode == 7
+    time.sleep(4)
+    assert not marker.exists()
+
+
+def test_sandbox_mise_en_place_echouee_tue_le_script(monkeypatch):
+    """Si l'objet de tâche ne peut être mis en place (exception), le script lancé (suspendu
+    sous Windows) est tué et l'erreur remonte, au lieu d'un processus laissé en vie."""
+    import sys
+
+    from slm_quality_bench.agents import verifiers
+
+    launched = []
+
+    def broken(process):
+        launched.append(process)
+        raise OSError("objet de tâche impossible")
+
+    monkeypatch.setattr(verifiers, "_windows_job", broken)
+    with sandbox() as box, pytest.raises(OSError, match="objet de tâche impossible"):
+        box.run([sys.executable, "-c", "import time; time.sleep(30)"], timeout_s=20)
+    assert launched and launched[0].poll() is not None
+
+
 def test_sandbox_delai_et_ecriture_hors_dossier():
     import sys
 
