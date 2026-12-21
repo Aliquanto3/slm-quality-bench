@@ -34,14 +34,16 @@ def _set_thread_execution_state(flags: int) -> int:
 
 
 @contextmanager
-def keep_awake() -> Iterator[None]:
-    """Empêche la mise en veille (système et écran) pendant le bloc ``with``."""
+def keep_awake(display: bool = True) -> Iterator[None]:
+    """Empêche la mise en veille pendant le bloc ``with`` : système, et écran si ``display``
+    (``display=False`` laisse l'écran s'éteindre, le système reste éveillé)."""
     if not _is_windows():
         yield
         return
     if threading.current_thread() is not threading.main_thread():
         raise RuntimeError("keep_awake() doit être appelé depuis le thread principal")
-    if _set_thread_execution_state(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED) == 0:
+    flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | (ES_DISPLAY_REQUIRED if display else 0)
+    if _set_thread_execution_state(flags) == 0:
         logger.warning("SetThreadExecutionState a échoué : la mise en veille reste possible.")
     else:
         logger.info("Mise en veille de Windows bloquée pendant la campagne.")

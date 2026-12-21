@@ -20,6 +20,7 @@ from slm_quality_bench.common.telemetry import disable_telemetry
 disable_telemetry()
 
 from slm_quality_bench.agents.runner import AGENTS_RUN  # noqa: E402
+from slm_quality_bench.agents.scoring import AGENTS_SCORE  # noqa: E402
 from slm_quality_bench.agents.sync import AGENTS_SYNC  # noqa: E402
 from slm_quality_bench.decision.commands import DECIDE  # noqa: E402
 
@@ -70,6 +71,7 @@ SUBCOMMANDS: list[Subcommand] = [
     STATUS,
     AGENTS_RUN,
     AGENTS_SYNC,
+    AGENTS_SCORE,
     CALIBRATE_SAMPLE,
     CALIBRATE_IMPORT,
     CALIBRATE,
