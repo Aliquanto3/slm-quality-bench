@@ -78,6 +78,8 @@ extend-exclude = '''
   # code emprunté du banc de qualité, tel que publié
   | slm_quality_bench/grading/vendored
   | slm_quality_bench/envs/vendored
+  # code tiers des tâches de code du banc harnais, tel que publié (11.10)
+  | slm_quality_bench/agents/tasks/code/[^/]+/(fixture|hidden|reference)
 )/
 '''
 
@@ -89,6 +91,10 @@ skip_gitignore = true
 extend_skip_glob = [
     "slm_quality_bench/grading/vendored/*",
     "slm_quality_bench/envs/vendored/*",
+    # Code tiers des tâches de code du banc harnais (11.10), tel que publié.
+    "slm_quality_bench/agents/tasks/code/*/fixture/*",
+    "slm_quality_bench/agents/tasks/code/*/hidden/*",
+    "slm_quality_bench/agents/tasks/code/*/reference/*",
 ]
 
 [tool.ruff]
@@ -98,6 +104,10 @@ target-version = "py314"
 extend-exclude = [
     "slm_quality_bench/grading/vendored",
     "slm_quality_bench/envs/vendored",
+    # Code tiers des tâches de code du banc harnais (11.10), tel que publié.
+    "slm_quality_bench/agents/tasks/code/*/fixture",
+    "slm_quality_bench/agents/tasks/code/*/hidden",
+    "slm_quality_bench/agents/tasks/code/*/reference",
 ]
 
 [tool.ruff.lint]

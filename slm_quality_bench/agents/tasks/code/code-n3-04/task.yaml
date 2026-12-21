@@ -1,0 +1,56 @@
+schema: qb.agent_task/1
+id: code-n3-04
+kind: code
+family: code
+level: N3
+instruction: |-
+  Story 1.8 : registre de dépense et cache de réponses LLM, dans un banc de recherche
+  documentaire (paquet `wavelibrarian`, sources sous `src/`, fixture `wl_home` dans
+  `tests/conftest.py`). SQLite de la bibliothèque standard ; montants en `Decimal`.
+
+  Fichiers à créer sous `src/wavelibrarian/llm/` : `_db.py`, `budget.py`, `cache.py`.
+
+  Contrat :
+  - `_db.resolve_wl_home(wl_home=None)` : argument, sinon `$WL_HOME`, sinon `./.wl` ;
+    `connect(path)` : dossier créé, connexion en autocommit (`isolation_level=None`), délai
+    d'attente de verrou de 30 s, utilisable entre threads ; `transaction(conn)` : gestionnaire
+    de contexte `BEGIN IMMEDIATE` … `COMMIT`, `ROLLBACK` sur exception.
+  - `budget.Ledger(budget, run_id, wl_home=None, clock=<maintenant UTC>, recover_orphans=True)`,
+    gestionnaire de contexte, `close()` ; base `<wl_home>/ledger.sqlite`, connexion dans
+    l'attribut `_conn` ; `budget` est un `config.experiment.Budget` (plafonds `per_run` et
+    `period` par fournisseur, `Amount(amount, currency)`).
+    - `reserve(provider, amount, currency) -> int` (id) : plafond par Exécution = réglé + réservé
+      de cette Exécution ; plafond de période = idem sur le mois civil UTC de l'horloge, toutes
+      Exécutions confondues ; fournisseur sans plafond : non limité. Dépassement :
+      `BudgetExceeded` (message qui nomme le plafond « par Exécution » ou « de période ») ; devise
+      différente de celle du plafond : `ConfigError` (message qui nomme les deux devises) ;
+      montant négatif : `ValueError`. Lecture et écriture dans une seule transaction ; une
+      réservation refusée n'écrit rien (`ROLLBACK`).
+    - `settle(id, actual)` (peut dépasser l'estimation), `release(id)` ; sur une réservation
+      inconnue ou déjà close : `WlError`. Chaque écriture passe par `transaction`.
+    - `balance(provider) -> Balance(currency, run_remaining, period_remaining)`, propriété
+      `remaining` (le plus petit des deux, `None` sans plafond).
+    - `recover_orphans()` : à l'ouverture, les réservations encore ouvertes sont réglées à leur
+      estimation.
+  - `cache.cache_key(request: LLMRequest, provider) -> str` : sha256 de `canonical_json` de
+    `model_id`, `max_tokens`, `temperature`, `seed`, `system`, messages (`role`, `content`) et
+    `pass_id` ; `inputs` seulement si `provider == "fake"` ; `step`, `role`, `cache_system`,
+    `Message.cache` et `timeout_s` hors clé. `ResponseCache(wl_home=None)` (base
+    `<wl_home>/llm_cache.sqlite`) : `get(key) -> CachedResponse(text, usage) | None`,
+    `put(key, text, usage)` (la première réponse gardée n'est pas réécrite), `close()`.
+
+  Critères d'acceptation :
+  - Given un plafond par Exécution de 1,00 USD, When réserver 0,60, régler 0,40 puis réserver
+    0,70, Then refus et solde 0,60.
+  - Given deux Exécutions qui règlent 1,50 sous un plafond de période de 3,00, Then 0,10 est
+    refusé le même mois et accepté le mois suivant (horloge injectée).
+  - Given 4 threads ou 2 processus qui réservent en même temps, Then jamais au-delà du plafond.
+  - Given une réservation orpheline, When le registre est rouvert, Then elle est réglée à
+    l'estimation.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/librarian-bench
+  commit: 94de848f0c0bb135add2b1fe98da4f00895cd7ca
+  license: Apache-2.0
+  private: false

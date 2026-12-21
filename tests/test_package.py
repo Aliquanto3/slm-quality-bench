@@ -11,6 +11,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "slm_quality_bench"
 VENDORED = (PACKAGE / "grading" / "vendored", PACKAGE / "envs" / "vendored")
+# Code tiers des tâches de code du banc harnais (11.10), tel que publié : hors des règles du paquet.
+CODE_TASKS = PACKAGE / "agents" / "tasks" / "code"
+CODE_TASK_THIRD_PARTY = ("fixture", "hidden", "reference")
+
+
+def _code_task_third_party(path: Path) -> bool:
+    if CODE_TASKS not in path.parents:
+        return False
+    parts = path.relative_to(CODE_TASKS).parts
+    return len(parts) > 2 and parts[1] in CODE_TASK_THIRD_PARTY
 
 
 def _package_modules():
@@ -19,6 +29,7 @@ def _package_modules():
         for path in PACKAGE.rglob("*.py")
         if "__pycache__" not in path.parts
         and not any(vendored in path.parents for vendored in VENDORED)
+        and not _code_task_third_party(path)
     )
 
 

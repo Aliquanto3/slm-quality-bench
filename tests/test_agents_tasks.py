@@ -90,9 +90,10 @@ def test_discover_sample(repo_root, tmp_path):
     assert discover_tasks(repo_root, tmp_path / "vide", kind="code") == []
 
 
-def test_package_has_no_code_task_yet():
-    """Les tâches de bureau arrivent avec 11.3 et 11.4 ; celles de code (11.10) pas encore."""
-    assert discover_tasks(TASKS_ROOT, kind="code") == []
+def test_package_code_tasks_are_those_of_11_10():
+    """Les tâches de code versionnées sont les 12 de 11.10 (détail : test_agents_tasks_code.py)."""
+    ids = [task.id for task in discover_tasks(TASKS_ROOT, kind="code")]
+    assert ids == [f"code-n{level}-0{n}" for level in (1, 2, 3) for n in (1, 2, 3, 4)]
 
 
 def test_package_data_ships_whole_task(tmp_path):

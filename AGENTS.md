@@ -21,6 +21,7 @@ Banc de qualité difficile pour petits modèles locaux (Ollama), en français. P
 - Mesurer une campagne de décision : `score-decisions --campaign <c> [--compare-campaigns <c1,c2…>]` (`decision/scoring.py`, lecture seule des lignes, écrit `decision_scores.jsonl` et `decision_summary.json` dans `decision-campaigns/<c>/`).
 - Suivre une campagne en cours : `status --campaign <c> [--watch 60 --notify | --json]` (`slm_quality_bench/monitor/`, lecture seule, hors `HARNESS_DIRS`).
 - Builds llama.cpp (amont b13097, fork OVHcloud), modèle par build et essais de chargement : `docs/LANCER-LLAMACPP.md`.
+- Tâches de code du banc harnais (11.10), environnement partagé et vérificateur commun : `docs/LANCER-TACHES-CODE.md` (`requirements-code-env.txt`, `$QUALITY_BENCH_CODE_PYTHON`).
 - Lancer une campagne de décision : `docs/LANCER-DECISION.md` (`decide --campaign <c> [--model <id>]`, `slm_quality_bench/decision/`, processus détaché ; `status` la reconnaît).
 - Lancer une campagne d'agents (banc harnais × SLM, AD-21) : `docs/LANCER-AGENTS.md` (`agents-run --campaign <c>`, `agents-sync --campaign <c>`, `agents-score --campaign <c>` (`agents/scoring.py`, lecture seule, écrit `agent_scores.jsonl`, `agent_summary.json`, `agent_report.md`), `slm_quality_bench/agents/`, processus détaché ; `status` la reconnaît).
 - Lancer la campagne complète : `docs/LANCER-LA-CAMPAGNE.md` (`full-20261018` sur `set-v3`, même règle : processus détaché).

@@ -1,0 +1,53 @@
+schema: qb.agent_task/1
+id: code-n3-01
+kind: code
+family: code
+level: N3
+instruction: |-
+  Story 4.10 : statistiques (bootstrap percentile et apparié, McNemar exact, front de Pareto),
+  dans un banc de recherche documentaire (paquet `wavelibrarian`, sources sous `src/`). numpy et
+  scipy sont installés.
+
+  Fichiers à créer sous `src/wavelibrarian/stats/` : `appariement.py`, `bootstrap.py`,
+  `mcnemar.py`, `pareto.py`. Fonctions pures, sans import du projet hors `stats/`.
+
+  Contrat :
+  - `appariement.questions_communes(a, b) -> list[str]` : clés communes à deux dicts, triées.
+  - `bootstrap.bootstrap_ci(values, *, seed, n_resamples=2000, confidence=0.95) -> Intervalle |
+    None` (`Intervalle(mean, low, high, n)`, dataclass gelée) ; `None` si `values` est vide ;
+    `n_resamples < 1` ou niveau hors ]0, 1[ : `ValueError`. Graine entière,
+    `numpy.random.default_rng(seed)`, un seul tirage `rng.integers(0, n, (B, n))` comme
+    `scipy.stats.bootstrap`, percentiles `np.percentile` à alpha/2 et 1-alpha/2 : l'intervalle
+    doit égaler celui de `scipy.stats.bootstrap(..., method="percentile", rng=default_rng(seed))`
+    à 1e-9.
+  - `bootstrap.paired_bootstrap(a, b, *, seed, n_resamples=2000, confidence=0.95) ->
+    DifferenceAppariee | None` (`diff, low, high, p_value, n_common`) : bootstrap des différences
+    a - b ; longueurs différentes : `ValueError` ; vides : `None`. p-valeur bilatérale = 2 ×
+    min(part des moyennes rééchantillonnées <= 0, part >= 0), corrigée (k + 1)/(B + 1), plafonnée
+    à 1.
+  - `bootstrap.compare_continu(a, b, *, seed, ...)` : `paired_bootstrap` sur les Questions
+    communes de deux dicts ; `None` sans Question commune.
+  - `mcnemar.mcnemar_exact(b, c) -> float` : `binomtest(min(b, c), b + c, 0.5)` ; b = c = 0 donne
+    1 ; compte négatif : `ValueError`. `mcnemar.compare(a, b) -> ResultatMcNemar(b, c, p_value,
+    n_common)` sur les Questions communes de deux dicts de booléens (b : vrai dans a et faux dans
+    b ; c : l'inverse).
+  - `pareto.Point(config_id, qualite, cout)` (dataclass gelée), `domine(p, q)`,
+    `front_pareto(points) -> list[Point]` : qualité maximisée, coût minimisé ; un point en domine
+    un autre s'il est au moins aussi bon sur les deux axes et strictement meilleur sur un ; les
+    points identiques restent tous ; ordre : coût croissant, qualité décroissante, `config_id`.
+
+  Critères d'acceptation :
+  - Given 100 valeurs dont 70 vraies, 2 000 tirages, graine 42, Then IC = scipy à 1e-9 ; même
+    graine, même IC.
+  - Given des différences constantes de 0,5 sur 40 paires, B = 500, Then diff, low et high = 0,5
+    et p = 2/501.
+  - Given b = 12, c = 3, Then p = `binomtest(3, 15, 0.5)`.
+  - Given des points dominés et ex æquo, Then front et ordre déterministes, quel que soit l'ordre
+    d'entrée.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/librarian-bench
+  commit: f83b806f448d7e8bc0afe7992de158d84f7436b4
+  license: Apache-2.0
+  private: false

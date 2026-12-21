@@ -1,0 +1,37 @@
+schema: qb.agent_task/1
+id: code-n2-03
+kind: code
+family: code
+level: N2
+instruction: |-
+  Story « file de PR » (revue) dans un kit d'outils pour agents de code : `scripts/file_prs.py`
+  fusionne des PR GitHub dans l'ordre via la CLI `gh` (bibliothèque standard ; `gh` est injecté,
+  les tests passent un faux `gh`). Documentation : `docs/file-prs.md`, à mettre à jour.
+
+  Objectif : traiter les PR déjà fusionnées ou fermées, distinguer les erreurs de `gh` de
+  l'absence de contrôles, et sortir en UTF-8.
+
+  Critères d'acceptation :
+  - Given une PR, When elle est traitée, Then l'état est lu d'abord, par un seul appel
+    `gh pr view <n> --json state,mergeCommit` (avec `--repo <dépôt>` en fin d'appel si un dépôt
+    est donné, comme pour tout appel).
+  - Given l'état `MERGED`, Then statut `deja_fusionnee`, commit = 7 premiers caractères de
+    `mergeCommit.oid`, ligne `#<n> déjà fusionnée <sha7>`, aucun autre appel ; elle compte comme
+    fusionnée dans le résumé et le code de retour.
+  - Given l'état `CLOSED`, Then PR sautée, détail « fermée sans fusion », aucun autre appel.
+  - Given `gh pr checks` qui ne rend pas de JSON : si sa sortie contient « no checks reported »
+    (casse ignorée), Then « aucun contrôle » comme avant ; sinon c'est une erreur de `gh` (quota,
+    réseau) : la lecture est retentée après `intervalle`, et après `ERREURS_GH_MAX = 3` lectures
+    en erreur consécutives (ou le délai maximal atteint), Then PR sautée avec le détail
+    `contrôles illisibles : <message>` (message de `gh` sur 200 caractères au plus).
+  - Given `--a-sec` et une PR prête, Then statut `prete`, ligne `#<n> prête à fusionner (à sec)`,
+    et code de retour 0 si toutes les PR sont prêtes (ou déjà fusionnées).
+  - Given une sortie redirigée sous Windows, Then `sys.stdout` est reconfiguré en UTF-8 avec
+    remplacement quand le script est lancé.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/agent-cost-kit
+  commit: 186286e6a84b589e0888ae5b67d93d055a6c7d3c
+  license: MIT
+  private: false

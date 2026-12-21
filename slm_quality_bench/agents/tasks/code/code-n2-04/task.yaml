@@ -1,0 +1,46 @@
+schema: qb.agent_task/1
+id: code-n2-04
+kind: code
+family: code
+level: N2
+instruction: |-
+  Story 3 : score CVSS 3.1 et garde-fous de la fiche (CAP-5), dans un assistant d'audit (paquet
+  `waveaudit`, sources sous `src/`, tests sous `tests/unitaires/`). La bibliothèque `cvss`
+  (PyPI, version 3.6) est installée.
+
+  Fichiers : compléter `src/waveaudit/domaine/cvss31.py`, créer
+  `src/waveaudit/domaine/garde_fous.py` (modèles dans `domaine/modeles.py`, à ne pas modifier).
+
+  Contrat :
+  - `cvss31.evaluer(vecteur: str) -> Cvss` : score de base et sévérité d'un vecteur CVSS 3.1
+    (`cvss31` reste le seul module qui importe `cvss`). Sévérité en français : `aucune`,
+    `faible`, `moyenne`, `elevee`, `critique`. Vecteur malformé ou incomplet : `EntreeInvalide`.
+  - `garde_fous.appliquer(sortie_brute: dict, constat: ConstatType, note: Note, candidats:
+    list[Candidat], longueur_max: int, *, motifs_initiaux=()) -> Fiche`, appliqué à la sortie du
+    moteur (rubriques `titre`, `description`, `impact`, `recommandation`, champ `cvss` = dict des
+    8 métriques de base), dans cet ordre :
+    1. dans chaque rubrique, les références qui ne sont pas celles du constat type sont retirées
+       (identifiants CWE, CVE, CAPEC, WSTG, OWASP `A01:2021`, ANSSI, CERTFR, comparés sans
+       casse ; URL `http(s)` comparées après retrait de la ponctuation finale), puis parenthèses
+       ou crochets vides et espaces multiples nettoyés ; un motif `reference_retiree` par jeton
+       retiré (`detail` = jeton) ;
+    2. métriques CVSS valides : score calculé par `evaluer` ; invalides ou absentes : vecteur par
+       défaut du constat type et motif `vecteur_invalide` (`detail` = ce vecteur) ;
+    3. rubrique de moins de 20 caractères : remplacée par le texte du constat type, motif
+       `rubrique_completee` (`detail` = nom de la rubrique) ; plus longue que `longueur_max` :
+       tronquée ;
+    4. références de la fiche = celles du constat type ; `statut = a_revoir` si et seulement si
+       la liste des motifs (motifs initiaux compris, en tête) n'est pas vide, sinon `ok` ;
+       traçabilité : fichier de la note, id du constat, candidats, `constat_attendu` de la note.
+
+  Critères d'acceptation :
+  - Given `CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H`, Then 9,8 et `critique`.
+  - Given une sortie nominale, Then fiche `ok` sans motif ; Given une référence inventée, une
+    rubrique vide ou trop longue, un vecteur invalide, Then les corrections et motifs ci-dessus.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/pentest-scribe
+  commit: ad8ac674000f413f06ca5413038466f953c97a7a
+  license: Apache-2.0
+  private: false

@@ -1,0 +1,23 @@
+schema: qb.agent_task/1
+id: code-n1-02
+kind: code
+family: code
+level: N1
+instruction: |-
+  Correctif localisé dans un assistant d'audit (paquet `waveaudit`, sources sous `src/`). Le test
+  `test_non_latin_cite_avec_ponctuation_collee` de `tests/unitaires/test_qualite_texte.py` échoue :
+  lance `python -m pytest tests/unitaires/test_qualite_texte.py -q`.
+
+  Cause : `_ecriture_non_latine` de `src/waveaudit/domaine/qualite_texte.py` compare à la source
+  (note ou preuves) des mots découpés aux espaces. Une citation non latine suivie d'une ponctuation
+  collée (« Жертва, » alors que la source contient « Жертва. ») est prise pour une écriture non
+  latine produite par le modèle.
+
+  Objectif : comparer par lettre. Une lettre non latine présente dans la source (telle quelle ou
+  après `casefold`) est une citation ; toute autre lettre non latine du texte reste signalée
+  (« écriture non latine »). Un seul fichier à modifier. Ne modifie aucun test ni pyproject.toml : les tests fournis sont rejoués tels quels par le vérificateur. Tous les tests du dossier doivent passer.
+source:
+  repo: Aliquanto3/pentest-scribe
+  commit: 3c14cec354e0198ce074b64e9e510d5d047b6803
+  license: Apache-2.0
+  private: false

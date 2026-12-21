@@ -1,0 +1,23 @@
+schema: qb.agent_task/1
+id: code-n1-04
+kind: code
+family: code
+level: N1
+instruction: |-
+  Correctif localisé dans un kit d'outils pour agents de code (script autonome, bibliothèque
+  standard). Le test `test_stdin_corrompu_lu_avec_remplacement_renvoi_sans_traceback_ni_echec` de
+  `tests/test_vibe_hooks.py` échoue : lance `python -m pytest tests/test_vibe_hooks.py -q`.
+
+  Cause : le résolveur `vibe/hooks/controle_rapide.py`, lancé comme script, reconfigure l'entrée
+  standard en UTF-8 strict. Sous une console cp1252, un événement dont les octets ne sont pas de
+  l'UTF-8 valide lève `UnicodeDecodeError` (trace, code de retour non nul).
+
+  Objectif : l'entrée standard du script est lue en UTF-8 avec remplacement des octets invalides ;
+  un événement illisible est traité comme un JSON invalide (décision « signaler » déjà prévue par
+  `main`) et le code de retour reste 0, sans trace. Garde l'aide `_utf8` utilisable sans le
+  nouveau paramètre. Un seul fichier à modifier. Ne modifie aucun test ni pyproject.toml : les tests fournis sont rejoués tels quels par le vérificateur. Tous les tests du dossier doivent passer.
+source:
+  repo: Aliquanto3/agent-cost-kit
+  commit: 6051062c5a3f570648dc4fe0bbb8b7b6ead782e2
+  license: MIT
+  private: false

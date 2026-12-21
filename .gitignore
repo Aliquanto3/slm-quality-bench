@@ -6,6 +6,7 @@ data/
 !slm_quality_bench/agents/tasks/**/fixture/**
 !slm_quality_bench/agents/tasks/**/jeu2/**
 !slm_quality_bench/agents/tasks/**/hidden/**
+!slm_quality_bench/agents/tasks/**/reference/**
 !tests/samples/agent_tasks/**/fixture/**
 
 # Environnements et caches

@@ -1,0 +1,37 @@
+schema: qb.agent_task/1
+id: code-n3-02
+kind: code
+family: code
+level: N3
+instruction: |-
+  Revue de la story 4.10 (statistiques) d'un banc de recherche documentaire (paquet
+  `wavelibrarian`, sources sous `src/`, modules `src/wavelibrarian/stats/bootstrap.py`,
+  `mcnemar.py`, `pareto.py`). numpy et scipy sont installés. Corrige les constats retenus par la
+  revue :
+
+  1. Graine dérivée (AD-20) : ajoute `bootstrap.graine_derivee(seed: int, *cles: str) -> int` =
+     `int(sha16(str(seed), *cles), 16)` (`sha16` de `wavelibrarian.core.ids`). Les fonctions
+     gardent leur graine entière ; l'appelant passera une graine dérivée par grandeur.
+  2. `mcnemar.compare(a, b)` rend `None` quand aucune Question n'est commune (une p-valeur de 1
+     sans donnée ferait conclure à tort à une « Qualité égale »), comme `compare_continu`.
+  3. Valeurs non finies : `bootstrap_ci` et `paired_bootstrap` lèvent `ValueError` sur une valeur
+     NaN ou infinie ; `front_pareto` lève `ValueError` sur un point dont la qualité ou le coût
+     n'est pas fini (un NaN échappait à la dominance).
+  4. Le bootstrap apparié n'était testé que sur une différence constante : son intervalle doit
+     aussi égaler celui de `scipy.stats.bootstrap` (percentile, même graine) à 1e-9 sur des
+     différences non constantes, et sa p-valeur suivre la définition documentée (p = 14/27 pour
+     d = [1, 1, -1] quand B tend vers l'infini).
+
+  Critères d'acceptation :
+  - Given `graine_derivee(42, "cfg", "test")`, Then un entier reproductible, différent pour
+    d'autres clés.
+  - Given deux dicts sans clé commune, When `compare`, Then `None`.
+  - Given un NaN dans les valeurs ou dans un point, Then `ValueError`.
+  - Les comportements déjà testés ne changent pas.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/librarian-bench
+  commit: aae51740d069cb4b8e20e27464140c4ea875e7ab
+  license: Apache-2.0
+  private: false
