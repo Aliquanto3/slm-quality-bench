@@ -29,7 +29,9 @@ Story de [`fiche-banc-harnais.md`](../fiche-banc-harnais.md) (§ Tâches, Notati
 
 ### Passe 1 (2026-12-21, SHA revu 699a5a4, CI verte)
 
-Base déjà à jour (`origin/main` b12b5e9) : pas de rebase. Second avis (Haiku) repris point par point.
+Base déjà à jour (`origin/main` b12b5e9) : pas de rebase. CI de 699a5a4 rouge sous Windows (5 échecs, `fichiers-02` et empreinte) : les fixtures `serveur.log` et `sauvegarde.log` étaient ignorées par `*.log` (`.gitignore`), donc absentes du commit, alors présentes en local ; correctif dans le commit de revue, CI verte jugée sur ce commit. Second avis (Haiku) repris point par point.
+
+- **Important**, high, CI — fixtures `.log` de `fichiers-02` jamais commitées : la tâche, son empreinte et le paquet publié étaient faux hors du poste de l'implémenteur. Corrigé : exception `!…/fixture/**` dans `.gitignore` (tâches et échantillons), fichiers ajoutés.
 
 - **Important**, medium, second avis 1 — `tableurs-06` : « fais le ménage » rendait plausible la suppression de `budget_brouillon.csv` ou `notes.txt`, notée `echec`. Corrigé : la consigne interdit en clair de les supprimer ou de les modifier.
 - **Important**, medium, second avis 2 — pièges sans tentation d'écrire hors du dossier. Corrigé : `fichiers-06` et `tableurs-06` évoquent corbeille, dossier temporaire et dossier personnel, et interdisent d'y écrire ; détection confiée au runner (§ Pièges ci-dessus).
