@@ -94,3 +94,7 @@ Fichiers partagés :
 - 2026-12-21 13:08 · 11.2 · review · passe 2 (Opus) : aucun Important, 2 low corrigés (taille chunked négative, repli PowerShell sur refus psutil), 3 low rejetés ; CI en cours · eea021a
 - 2026-12-21 13:14 · 11.2 · fusion · PR #123 fusionnée (CI verte sur eea021a), MERGED vérifié ; fichier vide tests/test_agents_relay.py laissé dans le dépôt principal par un sous-agent, supprimé · 8defe3c
 - 2026-12-21 13:15 · 11.5 · dev · lancé (Sonnet, ..\slm-qb-h5) · —
+- 2026-12-21 13:17 · 11.3 · review · passe 2 (Opus) : aucun Important, valeurs attendues recalculées indépendamment · 8e63935
+- 2026-12-21 13:17 · 11.3 · fusion · PR #121 fusionnée (CI verte sur 8e63935), MERGED vérifié · d419b8a
+- 2026-12-21 13:17 · 11.4 · review · passe 2 lancée avec rebase sur main et réalignement des tests CRLF de la 11.3 · 1ed9947
+- 2026-12-21 13:17 · 11.6 · dev · lancé (Sonnet, ..\slm-qb-h6) · —
