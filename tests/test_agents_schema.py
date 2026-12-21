@@ -499,3 +499,13 @@ def test_code_hash_ignores_task_data(tmp_path):
     assert schema.agents_code_hash(package) != before
     (package / "agents/schema.py").write_bytes(b"x = 1\r\n")  # CRLF : même empreinte
     assert schema.agents_code_hash(package) == before
+
+
+def test_run_egress_startup_is_optional_typed_and_bounded():
+    """Correctif 11.9 : ``egress_startup`` facultatif, liste de textes, 50 au plus."""
+    validate_run(run())
+    validate_run(run(egress_startup=["models.dev:443"]))
+    with pytest.raises(AgentSchemaError, match="egress_startup"):
+        validate_run(run(egress_startup="models.dev:443"))
+    with pytest.raises(AgentSchemaError, match="egress_startup"):
+        validate_run(run(egress_startup=[f"h{i}:443" for i in range(51)]))

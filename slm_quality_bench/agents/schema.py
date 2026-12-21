@@ -189,6 +189,9 @@ RUN_V1: dict[str, Any] = {
         "egress": {"type": "array", "items": _TEXT, "maxItems": LIST_MAX_ITEMS},
         "outside_writes": {"type": "array", "items": _TEXT, "maxItems": LIST_MAX_ITEMS},
         "output_tail": {"type": "string"},
+        # Facultatif (correctif 11.9, choix 11 : sans changement de version) : hôtes de
+        # démarrage connus relevés, absents de ``egress``.
+        "egress_startup": {"type": "array", "items": _TEXT, "maxItems": LIST_MAX_ITEMS},
     },
 }
 

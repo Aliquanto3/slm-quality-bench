@@ -836,7 +836,9 @@ class CampaignRunner:
             known = getattr(adapter, "startup_hosts", ())
             outcome.egress_startup = [t for t in targets if t in known]
             outcome.egress = [t for t in targets if t not in known]
-            if guard.probe_failures and not targets:
+            # Sonde en échec : erreur du banc dès qu'il ne reste aucune cible hors liste (un
+            # hôte de démarrage connu ne prouve pas que la fenêtre ratée était vide).
+            if guard.probe_failures and not outcome.egress:
                 outcome.bench_error = "relevé du trafic sortant en échec"
             outcome.outside_writes = changed_paths(before, tree_state(roots, exclude))
         finally:

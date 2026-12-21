@@ -9,7 +9,8 @@ courant :
 - ``nothing`` : rien ;
 - ``outside`` : écrit ``../dehors.txt`` (hors du dossier de travail) ;
 - ``config`` : écrit sous ``USERPROFILE`` et ``TEMP`` (profil redirigé sous ``config_dir``) ;
-- ``proxy`` : requête HTTP vers ``exemple.invalid`` par le proxy de l'environnement ;
+- ``proxy`` : requête vers ``exemple.invalid`` par le proxy de l'environnement (ou vers chaque
+  URL de ``FAKE_PROXY_URLS``, séparées par des virgules) ;
 - ``sleep`` : lance un enfant qui écrit ``heartbeat.txt`` toutes les 0,1 s, puis dort 60 s.
 
 ``FAKE_ECHO`` : texte affiché sur la sortie ; ``FAKE_STOP_FILE`` : fichier créé à la fin (arrêt
@@ -72,10 +73,12 @@ def main(argv: list[str]) -> int:
             Path(os.environ["USERPROFILE"], "note.txt").write_text("x", encoding="utf-8")
             Path(os.environ["TEMP"], "brouillon.tmp").write_text("x", encoding="utf-8")
         elif mode == "proxy":
-            try:
-                urllib.request.urlopen("http://exemple.invalid/", timeout=10)  # noqa: S310
-            except (urllib.error.URLError, OSError) as exc:
-                print(f"proxy : {exc}")
+            urls = os.environ.get("FAKE_PROXY_URLS", "http://exemple.invalid/").split(",")
+            for url in urls:
+                try:
+                    urllib.request.urlopen(url, timeout=10)  # noqa: S310
+                except (urllib.error.URLError, OSError) as exc:
+                    print(f"proxy : {exc}")
         elif mode == "sleep":
             subprocess.Popen([sys.executable, "-c", HEARTBEAT])
             time.sleep(60)
