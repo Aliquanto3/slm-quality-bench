@@ -38,8 +38,18 @@ Recherche web du 2026-12-20, avant cadrage. Sources surtout secondaires (guides,
 
 Le témoin, Pi, mini-swe-agent, OpenCode, Codex CLI, Mistral Vibe, Goose et CodeAF, soit 8 harnais, plus FreeHand si son runtime tourne sous Windows. Claude Code s'ajoute en point de repère, avec un échec probable au palier 8 192.
 
+**Ajout du 2026-12-21 : Copilot CLI, dans sa version à 4 outils** (décision d'Anaël du 2026-12-21, après l'essai de faisabilité : `docs/essai-harnais-2026-12-20.md`, section Copilot CLI). Les clients d'Anaël utilisent Copilot. Le banc compte désormais 9 harnais, plus FreeHand sous condition et Claude Code en point de repère. Configuration exacte, épinglée :
+- Copilot CLI 1.0.129 (npm), lancé par `node <préfixe npm>\node_modules\@github\copilot\npm-loader.js` (sous Windows, le `copilot` du PATH peut être le raccourci de VS Code) ;
+- ligne de commande : `-p <tâche> --available-tools powershell view create edit --allow-all-tools --allow-all-paths --no-custom-instructions --no-auto-update --disable-builtin-mcps --no-ask-user --stream off` ;
+- fournisseur : `COPILOT_PROVIDER_TYPE=openai`, `COPILOT_PROVIDER_BASE_URL=<serveur>/v1` (API `/v1/chat/completions`), `COPILOT_MODEL=<alias du modèle>`, `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` réglé sur le palier (8 192 ou 16 384 ; plus petit que les consignes et les outils, Copilot refuse d'envoyer), `COPILOT_PROVIDER_MAX_OUTPUT_TOKENS=2048` ;
+- trafic et isolation : `COPILOT_OFFLINE=true` (aucun trafic sortant observé), `COPILOT_AUTO_UPDATE=false`, `COPILOT_TELEMETRY_DISABLED=true`, `COPILOT_HOME` et `COPILOT_CACHE_HOME` vierges par passage, `GH_TOKEN`, `GITHUB_TOKEN` et `COPILOT_GITHUB_TOKEN` retirés de l'environnement ;
+- taille de la première requête : environ 5,2 k tokens (qwen3.5:4b), donc admis aux deux paliers.
+
+La version complète de Copilot (19 outils, environ 14,5 k tokens) n'entre pas dans la liste : elle reste une option, comme point de repère au palier 16 384 seulement. Branchements essayés le 2026-12-21 : les variables `COPILOT_PROVIDER_*` marchent sur Ollama comme sur llama-server (template d'origine du GGUF, environ 5,2 k tokens, tâche réussie aux deux budgets). La détection d'Ollama par `OLLAMA_HOST` est écartée : le mode hors ligne la refuse, et sans lui Copilot exige de valider un jeton GitHub auprès de `api.github.com`.
+
 Trois profils se dégagent :
 - **invites minimales** (environ 1 k tokens) : témoin, Pi, mini-swe-agent, et FreeHand s'il tourne sous Windows (le plus minimal, ~0,35 k tokens) ;
+- **agent de code réduit** (environ 5 k tokens) : Copilot CLI à 4 outils ;
 - **agents de code complets** (10 k tokens et plus) : OpenCode, Codex CLI, Vibe, Claude Code ;
 - **agent généraliste MCP** : Goose ;
 - **orchestration multi-rôles** : CodeAF, réduit à `exec` (un exécutant) : `do` exclu du banc par Anaël le 2026-12-20, car ses sous-processus contournent le blocage du trafic sortant (voir `docs/essai-harnais-2026-12-20.md`).
