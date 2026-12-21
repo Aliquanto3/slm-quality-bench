@@ -875,3 +875,23 @@ def test_runner_end_sync_with_unreachable_remote_does_not_fail(bench, results):
     assert launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})}) is True
     synced = results["clone"] / "agent-campaigns" / CAMPAIGN / "runs.jsonl"
     assert synced.read_bytes() == schema.agent_runs_path(CAMPAIGN).read_bytes()
+
+
+# --- Écran ----------------------------------------------------------------------------------
+
+
+def test_runner_keeps_the_system_awake_but_lets_the_screen_sleep(bench, monkeypatch):
+    """Retouche de 11.8 : ``keep_awake(display=False)``, pas d'``ES_DISPLAY_REQUIRED``."""
+    from contextlib import contextmanager
+
+    seen = []
+
+    @contextmanager
+    def recorder(display=True):
+        seen.append(display)
+        yield
+
+    monkeypatch.setattr(agents_runner, "keep_awake", recorder)
+    write_config(bench["configs"], harnesses=["temoin"])
+    assert launch(bench, Upstream(), {"temoin": discover_adapters()["temoin"]}) is True
+    assert seen == [False]

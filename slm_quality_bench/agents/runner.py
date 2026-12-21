@@ -903,7 +903,7 @@ def run_campaign(
                     ollama_version,
                 )
                 with (
-                    keep_awake(),
+                    keep_awake(display=False),
                     StopFlag(stop_path(campaign)) as stop,
                     open_for_append(schema.agent_runs_path(campaign), campaign_lock) as runs,
                     open_for_append(schema.agent_requests_path(campaign), campaign_lock) as reqs,
