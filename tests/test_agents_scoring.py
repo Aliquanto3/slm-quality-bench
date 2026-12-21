@@ -16,7 +16,6 @@ from slm_quality_bench import __main__ as cli
 from slm_quality_bench.agents import schema, scoring
 from slm_quality_bench.common.canonical import pretty_bytes
 from slm_quality_bench.common.jsonl import read_jsonl
-from slm_quality_bench.stats.wilson import wilson_interval
 from tests.factories import HASH_A, HASH_B
 
 CAMPAIGN = "agents-score-test"
@@ -168,9 +167,8 @@ def test_rates_intervals_and_counts_of_a_couple(campaign):
     assert (pi["runs"], pi["n"], pi["reussi"], pi["presque"], pi["echec"]) == (6, 5, 2, 1, 1)
     assert (pi["egress"], pi["outside_write"], pi["hors_delai"], pi["bench_error"]) == (1, 0, 0, 1)
     assert pi["rate"] == pytest.approx(0.4)
-    low, high = wilson_interval(2, 5)
-    assert (low, high) == pytest.approx((0.1176, 0.7693), abs=1e-4)
-    assert (pi["ci_low"], pi["ci_high"]) == pytest.approx((low, high), abs=1e-6)
+    # Wilson 95 % de 2 sur 5, calculé à la main
+    assert (pi["ci_low"], pi["ci_high"]) == pytest.approx((0.117621, 0.769276), abs=1e-5)
     assert pi["near"]["rate"] == pytest.approx(0.6)  # réussi + presque = 3 sur 5
     assert pi["near_reasons"] == {"guillemets": 1}
     assert (pi["bench_error_ollama"],) == (1,)
@@ -244,23 +242,43 @@ def test_small_tier_is_deduced_from_the_longest_request():
         run("pi", QWEN, "fichiers-01", 1, "reussi", max_request_tokens=5000),
         run("pi", QWEN, "fichiers-01", 2, "reussi", max_request_tokens=12000),
         run("pi", QWEN, "fichiers-02", 1, "reussi", max_request_tokens=None),
-        run("pi", QWEN, "fichiers-02", 2, "reussi", max_request_tokens=8192),
+        run("pi", QWEN, "fichiers-02", 2, "reussi", max_request_tokens=8191),
+        run("pi", QWEN, "fichiers-03", 1, "reussi", max_request_tokens=8192),
+        run("pi", QWEN, "fichiers-03", 2, "reussi", max_request_tokens=0),
     ]
     write_campaign(runs)
     _, lines, _ = score()
     pi = line(lines, "pi", QWEN)
     small, full = pi["tier_8192"], pi["tier_16384"]
-    # 5 000 et 8 192 : réussis ; 12 000 : échec (n'aurait pas tenu) ; null : exclu et compté à part
+    # 5 000 et 8 191 : réussis ; 12 000 et 8 192 (plus de place pour la réponse) : échecs ;
+    # null et 0 (mesure absente, cache de préfixe) : exclus et comptés à part
     assert (small["n"], small["reussi"], small["too_long"], small["excluded_unmeasured"]) == (
-        3,
+        4,
         2,
-        1,
-        1,
+        2,
+        2,
     )
-    assert small["rate"] == pytest.approx(2 / 3)
-    assert (small["ci_low"], small["ci_high"]) == pytest.approx(wilson_interval(2, 3), abs=1e-6)
+    assert small["rate"] == pytest.approx(0.5)
+    # Wilson 95 % de 2 sur 4, calculé à la main : 0,5 ± 0,349961
+    assert (small["ci_low"], small["ci_high"]) == pytest.approx((0.150039, 0.849961), abs=1e-5)
     # palier 16 384 : verdicts tels quels, tous les passages notés
-    assert (full["n"], full["reussi"], full["rate"]) == (4, 4, 1.0)
+    assert (full["n"], full["reussi"], full["rate"]) == (6, 6, 1.0)
+    # 0 n'est pas une mesure : la plus longue requête relevée reste 12 000
+    assert pi["max_request_tokens"] == 12000
+
+
+def test_zero_tokens_is_excluded_even_when_failing():
+    runs = [
+        run("pi", QWEN, "fichiers-01", 1, "echec", max_request_tokens=0),
+        run("pi", QWEN, "fichiers-01", 2, "reussi", max_request_tokens=0),
+    ]
+    write_campaign(runs)
+    _, lines, _ = score()
+    pi = line(lines, "pi", QWEN)
+    small = pi["tier_8192"]
+    assert (small["n"], small["excluded_unmeasured"], small["too_long"]) == (0, 2, 0)
+    assert (small["rate"], small["ci_low"], small["ci_high"]) == (None, None, None)
+    assert pi["max_request_tokens"] is None
 
 
 def test_small_tier_ignores_bench_errors_and_counts_failures():

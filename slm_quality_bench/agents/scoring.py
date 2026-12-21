@@ -17,10 +17,12 @@ Règles de lecture (le contrat fait foi) :
   avec la part « Ollama en erreur » par modèle (message du runner commençant par « Ollama »).
 - Périmètres : ``all``, ``family`` (bureau : fichiers, tableurs, texte, scripts), ``level`` (code
   N1 à N3, bureau 1 et 2) ; le type de campagne (``bureau`` ou ``code``) vient du manifeste.
-- Palier 8 192 déduit (fiche, « Contexte et paliers ») : un passage dont ``max_request_tokens`` ≤
-  8 192 y compte avec son verdict ; au-delà il y compte comme échec (il n'aurait pas tenu) ;
-  ``max_request_tokens`` nul : exclu du palier, compté à part. Le palier 16 384 est le verdict
-  tel quel. **Limite connue** (contrat § 3 et 7) : avec le cache de préfixe d'Ollama,
+- Palier 8 192 déduit (fiche, « Contexte et paliers ») : un passage dont ``max_request_tokens`` <
+  8 192 y compte avec son verdict ; à 8 192 ou au-delà il y compte comme échec (il n'aurait pas
+  tenu), quel que soit son verdict ; ``max_request_tokens`` ``null`` ou 0 : exclu du palier,
+  compté à part. Le palier 16 384 est le verdict tel quel. Les tokens de sortie de la plus
+  longue requête ne sont pas relevés (contrat § 4) : une requête juste sous 8 192 dont la
+  réponse aurait débordé compte encore comme tenue. **Limite connue** (contrat § 3 et 7) : avec le cache de préfixe d'Ollama,
   ``tokens_in`` et peut-être ``max_request_tokens`` sont sous-estimés ; le palier 8 192 n'est
   validé qu'après une mesure sur un vrai Ollama (pilote) : ``--prefix-cache-validated`` pose
   ``max_request_tokens_validated: true`` dans le résumé, sinon le rapport met en garde.
@@ -28,6 +30,10 @@ Règles de lecture (le contrat fait foi) :
   où les deux ont un passage hors ``bench_error`` (paires complètes seulement, leur nombre est
   publié) ; McNemar exact sur ``reussi``, Holm sur toutes les paires du modèle.
 - Campagne partielle : passages faits / prévus (``informative.runs_expected`` du manifeste).
+  Lecture sans le verrou de la campagne (il est exclusif et non bloquant : le prendre
+  refuserait les scores pendant un ``agents-run``) : le manifeste ne change plus après le
+  premier lancement (écrit par ``os.replace``, ``blocking`` comparé à la reprise, ``informative``
+  gardé) et le fragment final d'une ligne en cours d'écriture est ignoré par ``iter_jsonl``.
 """
 
 from __future__ import annotations
@@ -87,13 +93,21 @@ def outcome(run: Mapping[str, Any]) -> str:
     return str(run["verdict"])
 
 
+def _measured(run: Mapping[str, Any]) -> int | None:
+    """``max_request_tokens`` mesuré, ou ``None`` : 0 vaut absence de mesure (un
+    ``prompt_eval_count`` nul vient du cache de préfixe ou d'un compte manquant, jamais d'une
+    requête vide)."""
+    return run["max_request_tokens"] or None
+
+
 def _tier_small(run: Mapping[str, Any]) -> str:
-    """Issue au palier 8 192 : l'issue du palier 16 384, ``echec_palier`` si la plus longue
-    requête dépasse 8 192, ``exclu`` si elle n'est pas mesurée."""
-    mrt = run["max_request_tokens"]
+    """Issue au palier 8 192 : l'issue du palier 16 384 si la plus longue requête reste sous
+    8 192 tokens, ``echec_palier`` si elle les atteint (plus de place pour la réponse),
+    ``exclu`` si elle n'est pas mesurée (``None`` ou 0)."""
+    mrt = _measured(run)
     if mrt is None:
         return "exclu"
-    return "echec_palier" if mrt > SMALL_TIER else outcome(run)
+    return "echec_palier" if mrt >= SMALL_TIER else outcome(run)
 
 
 def _rate(successes: int, n: int) -> dict[str, Any]:
@@ -160,8 +174,7 @@ def cell(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "tokens_in_total": _sum(r["tokens_in"] for r in scored),
         "tokens_out_total": _sum(r["tokens_out"] for r in scored),
         "max_request_tokens": max(
-            (r["max_request_tokens"] for r in scored if r["max_request_tokens"] is not None),
-            default=None,
+            (m for m in (_measured(r) for r in scored) if m is not None), default=None
         ),
     }
 

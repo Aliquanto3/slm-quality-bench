@@ -138,8 +138,10 @@ def _tier_lines(couples: Sequence[Mapping[str, Any]], validated: bool) -> list[s
     lines += [
         "### Palier 8 192 (déduit)",
         "",
-        "Un passage dont la plus longue requête dépasse 8 192 tokens y compte comme un échec ; "
-        "un passage sans mesure en est exclu.",
+        "Un passage dont la plus longue requête atteint 8 192 tokens d'entrée y compte comme un "
+        "échec, quel que soit son verdict (colonne « Trop longs », réussis au palier 16 384 "
+        "compris) ; un passage sans mesure (nulle ou absente) en est exclu. La réponse de la "
+        "plus longue requête n'est pas comptée : le palier reste une borne optimiste.",
         "",
     ]
     rows = [
