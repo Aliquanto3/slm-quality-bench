@@ -275,3 +275,4 @@ Chaque attente se signale par notification. Le run avance pendant ce temps sur c
 - 2026-12-21 09:55 · 5.3 · fusion · #79 MERGED (rapport Bonsai et verdicts, CI verte) · 5e8127d
 - 2026-12-21 09:55 · 5.3 · fusion · #78 MERGED (rapports Olala, non conclu consigné, CI verte) ; story 5.3 terminée · c7c88e8
 - 2026-12-21 09:55 · 6.1 · note · v0.6.0 publiée le 2026-12-20 comme version d'outillage, sans export des campagnes 4.1, 5.2 et 5.3 : leur publication demande une nouvelle version, à décider par Anaël · —
+- 2026-12-21 10:38 · 6.1 · décision · story passée à done par Anaël : v0.6.0 (outillage, 2026-12-20) puis v0.6.1 (résultats llama.cpp, tag sur 1a06a58) publiées, page publique mise à jour · —
