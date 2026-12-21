@@ -957,7 +957,8 @@ def run_campaign(
                         clock=clock,
                         timeouts=timeouts,
                         version_reader=read_versions,
-                        code_python=code_python() if code_env is not None else None,
+                        # Absolu : le harnais tourne depuis son dossier de travail.
+                        code_python=code_python().absolute() if code_env is not None else None,
                     )
                     runner.load_progress(previous)
                     completed = runner.run()
