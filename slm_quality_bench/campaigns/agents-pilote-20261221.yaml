@@ -1,0 +1,13 @@
+# Campagne d'agents agents-pilote-20261221 (story 11.9, fiche docs/spec/fiche-banc-harnais.md,
+# § Passages et durée A 5) : pilote de la campagne de bureau, un modèle (qwen3.5:4b, déjà essayé,
+# meilleur aux outils), les 10 harnais, les 24 tâches de bureau, un passage par tâche. Il recale
+# la durée par passage avant la campagne de bureau (plafond de 24 h par modèle, A 6), relève le
+# trafic sortant et les écritures hors du dossier de travail, et sert à vérifier sur un vrai
+# Ollama le compte des tokens avec le cache de préfixe (contrat § relais, palier 8 192).
+kind: agents
+task_kind: bureau
+harnesses: [temoin, pi, mini_swe_agent, codeaf, copilot, goose, codex, opencode, vibe, claude_code]
+models:
+  - qwen3.5:4b
+passes: 1
+sync: true

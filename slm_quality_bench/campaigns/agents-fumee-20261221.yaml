@@ -1,0 +1,15 @@
+# Campagne d'agents agents-fumee-20261221 (story 11.9, fiche docs/spec/fiche-banc-harnais.md,
+# § Modèles A 4) : essai de fumée des deux modèles retenus jamais essayés avec les harnais
+# (lfm2.5 et Nemotron 3.5 Bolt E4B), à la place de la tâche « bonjour.txt » de l'essai : la tâche
+# de bureau la plus simple (fichiers-01), un passage par harnais. On y lit seulement si chaque
+# harnais dialogue avec le modèle (requêtes vues au relais, sortie du harnais, aucun bench_error),
+# pas un score.
+kind: agents
+task_kind: bureau
+harnesses: [temoin, pi, mini_swe_agent, codeaf, copilot, goose, codex, opencode, vibe, claude_code]
+models:
+  - lfm2.5:8b-a1b-q4_K_M
+  - hf.co/unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF:UD-Q4_K_XL
+tasks: [fichiers-01]
+passes: 1
+sync: true
