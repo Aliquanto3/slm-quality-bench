@@ -23,9 +23,9 @@ Source `oneruler-fr-cwe` exclue du score et de la couverture de tous les modèle
 
 | Modèle | Famille | Pistes | Empreinte | Usage bureautique |
 |---|---|---|---|---|
-| `llamacpp/ternary-bonsai-2-2b:q2_0` ‡ | bonsai2 | think_off, think_on | `c2893fa6f951` | — |
-| `llamacpp/ternary-bonsai-2-4b:q2_0` ‡ | bonsai2 | think_off, think_on | `64a5183b4492` | — |
-| `llamacpp/ternary-bonsai-2-9b:q2_0` ‡ | bonsai2 | think_off, think_on | `1f884aa56aac` | — |
+| `llamacpp/ternary-bonsai-2-2b:q2_0` ‡ | bonsai2 | think_off, think_on | `c2893fa6f951` | oui |
+| `llamacpp/ternary-bonsai-2-4b:q2_0` ‡ | bonsai2 | think_off, think_on | `64a5183b4492` | oui |
+| `llamacpp/ternary-bonsai-2-9b:q2_0` ‡ | bonsai2 | think_off, think_on | `1f884aa56aac` | oui |
 
 > ‡ Résultat mesuré sous llama.cpp (`mainline-b13097`) et non sous Ollama : à ne comparer aux scores Ollama qu'avec cet écart en tête ; écart de calibration mesuré sur `gemma4:e4b-it-qat` (même modèle, deux moteurs ; relevé du 2026-12-09, source `docs/deferred-work.md`) : +0,6 pts au score global, IC à 95 % [−0,5 pts ; +1,8 pts] (llama.cpp moins Ollama). Aucun score n'est corrigé par cet écart.
 

@@ -618,6 +618,7 @@ models:
     capabilities: [chat, tools, thinking]
     sources:
       - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-2B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-2B-Q2_0.gguf (0,55 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-2B-gguf:Q2_0 : à vérifier par /props"}
+    office_use: {fit: true, reason: "campagne admission-llamacpp-amont-20261210 : toutes les couches sur le GPU, VRAM au plus 0,9 Gio aux paliers 8 192 et 16 384, RAM disponible au plus bas 10,6 Gio, 2,7 h de génération pour les deux pistes", decided: "2026-12-21"}
   llamacpp/ternary-bonsai-2-4b:q2_0:
     name: Ternary Bonsai 2 4B
     editor: PrismML
@@ -629,6 +630,7 @@ models:
     capabilities: [chat, tools, thinking]
     sources:
       - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-4B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-4B-Q2_0.gguf (1,21 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-4B-gguf:Q2_0 : à vérifier par /props"}
+    office_use: {fit: true, reason: "campagne admission-llamacpp-amont-20261210 : toutes les couches sur le GPU, VRAM au plus 1,9 Gio aux paliers 8 192 et 16 384, RAM disponible au plus bas 10,1 Gio, 5,5 h de génération pour les deux pistes", decided: "2026-12-21"}
   llamacpp/ternary-bonsai-2-9b:q2_0:
     name: Ternary Bonsai 2 9B
     editor: PrismML
@@ -640,3 +642,4 @@ models:
     capabilities: [chat, tools, thinking]
     sources:
       - {ref: "https://huggingface.co/prism-ml/Ternary-Bonsai-2-9B-gguf", date: "2026-12-09", note: "story 5.1 ; fichier Ternary-Bonsai-2-9B-Q2_0.gguf (2,56 Go), llama.cpp amont à partir de b11556 d'après PrismML, non rejoué (tenseurs PQ2_0 trouvés par le precheck du 2026-10-29 : chargement sous llama-server b13097 à confirmer), Apache 2.0 ; admission limite (durée) ; paramètres et capacités repris de hf.co/prism-ml/Ternary-Bonsai-2-9B-gguf:Q2_0 : à vérifier par /props"}
+    office_use: {fit: true, reason: "campagne admission-llamacpp-amont-20261210 : toutes les couches sur le GPU, VRAM au plus 3,0 Gio aux paliers 8 192 et 16 384, RAM disponible au plus bas 7,6 Gio, 9,2 h de génération pour les deux pistes", decided: "2026-12-21"}
