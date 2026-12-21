@@ -19,6 +19,8 @@ Trafic de démarrage coupé à la source (essai de fumée du 2026-12-21, source 
 
 from __future__ import annotations
 
+import re
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -28,6 +30,8 @@ from ._common import PROFILE_DIRS, harness_root, npm_modules, relay_v1, semver
 
 VERSION = "1.19.6"
 PLUGIN_PACKAGE = "@opencode-ai/plugin"
+RIPGREP_VERSION = "15.1.0"  # celle que télécharge OpenCode 1.19.6 (``ripgrep/binary.ts``)
+_RIPGREP_TIMEOUT_S = 30
 
 
 def opencode_exe() -> Path:
@@ -37,6 +41,26 @@ def opencode_exe() -> Path:
 def ripgrep_dir() -> Path:
     """Dossier du ``rg.exe`` 15.1.0 (release officielle, celle que télécharge OpenCode)."""
     return harness_root() / "ripgrep"
+
+
+def read_ripgrep_version(exe: Path | None = None) -> str:
+    """Version du ``rg.exe`` épinglé (``rg --version``, sans réseau) ; absent ou illisible : un
+    texte qui le dit, jamais égal à ``RIPGREP_VERSION``."""
+    exe = ripgrep_dir() / "rg.exe" if exe is None else exe
+    if not exe.is_file():
+        return f"<absent : {exe}>"
+    try:
+        done = subprocess.run(
+            [str(exe), "--version"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=_RIPGREP_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"<illisible : {type(exc).__name__}>"
+    match = re.match(r"ripgrep (\d+\.\d+\.\d+)\b", done.stdout.decode("utf-8", errors="replace"))
+    return match.group(1) if match else "<illisible : sortie inattendue>"
 
 
 def _resolved_plugin_manifest(folder: str) -> dict[str, str]:
@@ -87,6 +111,14 @@ class OpenCodeAdapter:
 
     def extra_path(self) -> list[Path]:
         return [ripgrep_dir()]
+
+    def tool_versions(self) -> dict[str, str]:
+        """Outils auxiliaires épinglés (facultatif, hors du protocole) : nom → version attendue,
+        bloquante au manifeste (``blocking.tools``) ; ripgrep fait les sorties de grep et glob."""
+        return {"ripgrep": RIPGREP_VERSION}
+
+    def read_tool_versions(self) -> dict[str, str]:
+        return {"ripgrep": read_ripgrep_version()}
 
     def config_files(self, ctx: RunContext) -> Mapping[str, str]:
         config = {

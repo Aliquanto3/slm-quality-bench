@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -189,6 +190,8 @@ def test_goose(ctx: RunContext):
     assert env["GOOSE_MODEL"] == "qwen3.5:4b"
     assert env["GOOSE_CONTEXT_LIMIT"] == "16384"
     assert env["GOOSE_MODE"] == "auto"
+    # trousseau « goose »/« secrets » du poste jamais lu : secrets.yaml sous GOOSE_PATH_ROOT
+    assert env["GOOSE_DISABLE_KEYRING"] == "1"
     assert a.config_files(ctx) == {}
 
 
@@ -209,6 +212,9 @@ def test_codex(ctx: RunContext):
     assert config["check_for_update_on_startup"] is False
     # synchro des greffons « curated » (github.com, api.github.com, chatgpt.com) coupée
     assert config["features"] == {"plugins": False}
+    # trousseau du système jamais lu : identifiants en fichier sous CODEX_HOME
+    assert config["cli_auth_credentials_store"] == "file"
+    assert config["mcp_oauth_credentials_store"] == "file"
 
 
 def test_codex_adds_latest_to_a_bare_model(ctx: RunContext):
@@ -272,6 +278,48 @@ def test_opencode_puts_pinned_ripgrep_first_on_path(monkeypatch, tmp_path, ctx: 
     assert "PATH" not in env  # casse du parent gardée, pas de doublon
     env = harness_environment(adapter("opencode"), ctx, {})
     assert env["PATH"] == str(tmp_path / "h" / "ripgrep")
+
+
+def test_opencode_pins_ripgrep_as_a_blocking_tool(monkeypatch, tmp_path):
+    a = adapter("opencode")
+    assert a.tool_versions() == {"ripgrep": "15.1.0"}
+    monkeypatch.setenv(HARNESS_ROOT_ENV, str(tmp_path / "h"))
+    absent = tmp_path / "h" / "ripgrep" / "rg.exe"
+    assert a.read_tool_versions() == {"ripgrep": f"<absent : {absent}>"}
+    absent.parent.mkdir(parents=True)
+    absent.write_bytes(b"MZ")
+    calls = []
+
+    def fake_run(argv, **kw):  # processus imité : sortie réelle de rg 15.1.0 sous Windows
+        calls.append(argv)
+        out = b"ripgrep 15.1.0 (rev af60c2de9d)\r\n\r\nfeatures:+pcre2\r\n"
+        return subprocess.CompletedProcess(argv, 0, out, b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert a.read_tool_versions() == {"ripgrep": "15.1.0"}
+    assert calls == [[str(absent), "--version"]]
+
+
+def test_ripgrep_version_unreadable_never_matches(monkeypatch, tmp_path):
+    from slm_quality_bench.agents.adapters.opencode import read_ripgrep_version
+
+    exe = tmp_path / "rg.exe"
+    assert read_ripgrep_version(exe) == f"<absent : {exe}>"
+    exe.write_bytes(b"MZ")
+    outputs = iter([b"Python 3.14.2\r\n", b"ripgrep 15.1\r\n"])  # autre outil, version tronquée
+
+    def fake_run(argv, **kw):
+        return subprocess.CompletedProcess(argv, 0, next(outputs), b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert read_ripgrep_version(exe) == "<illisible : sortie inattendue>"
+    assert read_ripgrep_version(exe) == "<illisible : sortie inattendue>"
+
+    def broken(argv, **kw):
+        raise OSError("bloqué")
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    assert read_ripgrep_version(exe) == "<illisible : OSError>"
 
 
 def test_vibe(ctx: RunContext):

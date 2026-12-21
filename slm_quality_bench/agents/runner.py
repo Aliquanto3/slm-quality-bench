@@ -32,7 +32,7 @@ Ordre : modèle, puis passage (1 à ``passes``), puis tâche, puis harnais ; un 
 son plafond garde ainsi une couverture égale des harnais et des tâches.
 
 Un passage : version du harnais contrôlée au lancement et avant chaque modèle
-(``check_harness_versions``), dossier neuf, environnement ``_common.harness_environment`` puis
+(``check_harness_versions``, outils auxiliaires épinglés par ``check_tool_versions``), dossier neuf, environnement ``_common.harness_environment`` puis
 proxy piège (§ 6), harnais lancé sans shell dans un objet de tâche Windows (groupe de processus
 ailleurs), délai ``timeout_s`` (celui de la tâche, sinon celui de la campagne, sinon celui du
 type), arrêt de tout l'arbre, puis ``end_run`` du relais, relevés ``egress`` et
@@ -465,6 +465,38 @@ def read_version(adapter: HarnessAdapter, scratch: Path) -> str:
         return adapter.parse_version((done.stdout + done.stderr).decode("utf-8", errors="replace"))
     except ValueError as exc:
         return f"<illisible : {type(exc).__name__}>"
+
+
+def expected_tool_versions(
+    adapters: Mapping[str, HarnessAdapter], harnesses: Iterable[str]
+) -> dict[str, str]:
+    """Outils auxiliaires épinglés des harnais de la campagne (crochet facultatif
+    ``tool_versions()``, ripgrep d'OpenCode) : ``<harnais>.<outil>`` → version attendue."""
+    out: dict[str, str] = {}
+    for harness in harnesses:
+        hook = getattr(adapters[harness], "tool_versions", None)
+        for tool, version in (hook() if hook is not None else {}).items():
+            out[f"{harness}.{tool}"] = version
+    return out
+
+
+def check_tool_versions(
+    manifest: Mapping[str, Any], adapters: Mapping[str, HarnessAdapter], harnesses: Iterable[str]
+) -> None:
+    """Relit les outils auxiliaires (``read_tool_versions()``) et refuse tout écart avec
+    ``blocking.tools`` (``ManifestMismatchError``) : un outil absent ou d'une autre version
+    changerait la mesure sans bruit, ou ferait télécharger le harnais (``invalide/egress``)."""
+    expected = manifest["blocking"].get("tools") or {}
+    if not expected:
+        return
+    observed: dict[str, str] = {}
+    for harness in harnesses:
+        hook = getattr(adapters[harness], "read_tool_versions", None)
+        for tool, version in (hook() if hook is not None else {}).items():
+            observed[f"{harness}.{tool}"] = version
+    for key, version in sorted(expected.items()):
+        if observed.get(key) != version:
+            raise ManifestMismatchError(f"blocking.tools[{key}]", version, observed.get(key))
 
 
 class CampaignRunner:
@@ -909,10 +941,18 @@ def run_campaign(
                         "requirements_hash": code_env["requirements"],
                         "python": code_env["python"],
                     }
+                tools = expected_tool_versions(adapters, cfg.harnesses)
+                if tools:
+                    # Outils auxiliaires épinglés (ripgrep d'OpenCode) : bloquants, émis seulement
+                    # si un harnais de la campagne en déclare (champ facultatif, choix 11).
+                    manifest["blocking"]["tools"] = tools
                 existing = schema.ensure_manifest(schema.agent_manifest_path(campaign), manifest)
                 runs_dir.mkdir(parents=True, exist_ok=True)
 
                 def read_versions() -> dict[str, str]:
+                    # Outils auxiliaires d'abord : absents ou changés, refus avant tout passage
+                    # (au lancement) ou avant le modèle suivant.
+                    check_tool_versions(existing, adapters, cfg.harnesses)
                     try:
                         return {
                             h: read_version(adapters[h], runs_dir / f"_version-{h}")

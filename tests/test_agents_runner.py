@@ -536,6 +536,52 @@ def test_watch_roots_are_blocking_when_present(bench):
         launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})})
 
 
+class ToolAdapter(FakeAdapter):
+    """Harnais qui déclare un outil auxiliaire épinglé (comme ripgrep pour OpenCode)."""
+
+    def __init__(self, *args: Any, seen: list[str], **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.seen = list(seen)  # versions lues successivement (la dernière reste)
+        self.reads = 0
+
+    def tool_versions(self) -> dict[str, str]:
+        return {"ripgrep": "15.1.0"}
+
+    def read_tool_versions(self) -> dict[str, str]:
+        version = self.seen[min(self.reads, len(self.seen) - 1)]
+        self.reads += 1
+        return {"ripgrep": version}
+
+
+def test_auxiliary_tool_is_blocking_and_checked_before_each_model(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    ok = ToolAdapter({FICHIERS: "rename"}, seen=["15.1.0"])
+    assert launch(bench, Upstream(), {"pi": ok})
+    manifest = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))
+    assert manifest["blocking"]["tools"] == {"pi.ripgrep": "15.1.0"}
+    # Sans outil déclaré, le champ n'est pas émis (choix 11) : la reprise le voit manquer.
+    with pytest.raises(ManifestMismatchError, match=r"blocking\.tools"):
+        launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})})
+
+
+def test_missing_auxiliary_tool_refuses_the_launch_before_any_run(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    adapter = ToolAdapter({FICHIERS: "rename"}, seen=[r"<absent : C:\h\ripgrep\rg.exe>"])
+    with pytest.raises(ManifestMismatchError, match=r"blocking\.tools\[pi\.ripgrep\]") as caught:
+        launch(bench, Upstream(), {"pi": adapter})
+    assert "absent" in str(caught.value)
+    assert runs() == []
+
+
+def test_auxiliary_tool_changed_between_models_stops_the_campaign(bench):
+    write_config(bench["configs"], models=[MODEL, MODEL_B], tasks=["fichiers-01"])
+    adapter = ToolAdapter({FICHIERS: "rename"}, seen=["15.1.0", "15.2.0"])
+    with pytest.raises(ManifestMismatchError, match=r"blocking\.tools\[pi\.ripgrep\]"):
+        launch(bench, Upstream(), {"pi": adapter})
+    assert [r["model"] for r in runs()] == [MODEL]
+    assert adapter.reads == 2
+
+
 def test_context_variable_other_than_16384_refuses_the_launch(bench, monkeypatch):
     write_config(bench["configs"])
     monkeypatch.setenv("OLLAMA_CONTEXT_LENGTH", "8192")
