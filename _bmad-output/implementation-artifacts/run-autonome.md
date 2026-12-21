@@ -93,3 +93,4 @@ Fichiers partagés :
 - 2026-12-21 13:00 · run · décision · ordre de fusion : 11.3 avant 11.4 ; la 11.4 réaligne à son rebase les tests CRLF de la 11.3 (crlf_ok=True par défaut) · —
 - 2026-12-21 13:08 · 11.2 · review · passe 2 (Opus) : aucun Important, 2 low corrigés (taille chunked négative, repli PowerShell sur refus psutil), 3 low rejetés ; CI en cours · eea021a
 - 2026-12-21 13:14 · 11.2 · fusion · PR #123 fusionnée (CI verte sur eea021a), MERGED vérifié ; fichier vide tests/test_agents_relay.py laissé dans le dépôt principal par un sous-agent, supprimé · 8defe3c
+- 2026-12-21 13:15 · 11.5 · dev · lancé (Sonnet, ..\slm-qb-h5) · —
