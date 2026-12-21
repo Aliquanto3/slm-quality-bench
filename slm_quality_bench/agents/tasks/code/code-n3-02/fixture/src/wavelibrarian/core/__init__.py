@@ -1,1 +1,0 @@
-"""Paquet du germe structurel."""

@@ -4,7 +4,7 @@ Dernière mise à jour : 2026-12-21 (story 11.10). Les 12 tâches `code-n1-01` �
 
 ## Créer l'environnement
 
-Un seul environnement Python, hors de tout dépôt, avec les dépendances fixées dans [`requirements-code-env.txt`](../requirements-code-env.txt) (pytest, PyYAML, numpy, scipy, pydantic, cvss, ruff). Il ne contient aucun paquet des dépôts sources : chaque tâche s'exécute depuis son dossier de travail (`src/` et la racine du dossier sur `PYTHONPATH`).
+Un seul environnement Python, hors de tout dépôt, avec les dépendances fixées dans [`requirements-code-env.txt`](../requirements-code-env.txt) (pytest, PyYAML, numpy, scipy, pydantic, cvss, httpx, ruff). Il ne contient aucun paquet des dépôts sources : chaque tâche s'exécute depuis son dossier de travail (`src/` et la racine du dossier sur `PYTHONPATH`).
 
 ```powershell
 uv venv --python 3.14 C:\tools\harnais\code-env
@@ -15,7 +15,7 @@ Interpréteur par défaut : `C:\tools\harnais\code-env\Scripts\python.exe` ; un 
 
 ## Vérificateur
 
-Commun aux 12 tâches : `slm_quality_bench/agents/code_verifier.py` (`verify_code_task`). Il copie le dossier de travail dans un dossier temporaire (le dossier de travail n'est jamais modifié), retire les `conftest.py`, fichiers de configuration de pytest, `sitecustomize.py` et faux modules `pytest` ajoutés par le harnais, remet les tests existants et la configuration de `fixture/` puis les tests cachés de `hidden/`, et joue pytest sur ces seuls tests, délai de 300 s, proxy piégé. `reussi` si tous passent ; sinon `echec` avec les tests en échec. `ruff` (règles par défaut, code non protégé seulement) donne un compte indicatif dans `detail`.
+Commun aux 12 tâches : `slm_quality_bench/agents/code_verifier.py` (`verify_code_task`). Il copie le dossier de travail dans un dossier temporaire (le dossier de travail n'est jamais modifié), retire les `conftest.py` et fichiers de configuration de pytest ajoutés par le harnais (à toute profondeur), les `sitecustomize.py`, et, à la racine et dans `src/`, les modules qui portent le nom d'un module de la bibliothèque standard ou d'un paquet de l'environnement (`numpy/`, `yaml.py`, `pytest.py`…), remet les tests existants et la configuration de `fixture/` puis les tests cachés de `hidden/`, et joue pytest sur ces seuls tests avec la configuration de la tâche (`-c`), délai de 300 s, proxy piégé. `reussi` si pytest sort à 0 et que son rapport JUnit compte au moins un test, tous passés (un test sauté ou en xfail, ou une sortie sans rapport, donne `echec`) ; sinon `echec` avec les tests en échec. Un paquet de l'environnement introuvable (« No module named » d'un paquet de `requirements-code-env.txt` que `python -I` ne sait pas importer) est une erreur du banc (`CodeEnvironmentError`), jamais un `echec`. `ruff` (règles par défaut, code non protégé seulement) donne un compte indicatif dans `detail`.
 
 Contenu d'une tâche : `task.yaml`, `verify.py`, `fixture/` (dépôt au parent du commit, réduit), `hidden/` (tests du commit ; absent en N1, où le test qui échoue est fourni), `reference/` (fichiers source du commit, solution de référence), `LICENSE` du dépôt source et `PROVENANCE.md` (URL, commit complet, parent, modifications, taille).
 
@@ -26,4 +26,6 @@ $env:QUALITY_BENCH_CODE_PYTHON = "C:\tools\harnais\code-env\Scripts\python.exe"
 .venv\Scripts\python -m pytest tests/test_agents_tasks_code.py -q
 ```
 
-Pour chaque tâche : fixture intacte → `echec`, fixture + `reference/` → `reussi`, test fourni supprimé (N1) → `echec`. Sans la variable, le test prend l'interpréteur du venv du banc s'il a les dépendances (numpy, scipy, PyYAML, pydantic) et saute les tâches qui en exigent d'autres (`cvss` pour `code-n2-04`).
+Pour chaque tâche : fixture intacte → `echec`, fixture + `reference/` → `reussi`, test fourni supprimé (N1) → `echec`. Sans la variable, le test prend l'interpréteur du venv du banc s'il a les dépendances (numpy, scipy, PyYAML, pydantic) et saute les tâches qui en exigent d'autres (`cvss` pour `code-n2-04`, `httpx` pour `code-n3-02`) ; l'extra `dev` les installe (la CI joue les 24 preuves).
+
+Règle des tâches : deux tâches tirées du même dépôt ne partagent aucun fichier source touché (un fichier de `reference/` n'apparaît, ni par son chemin ni par son contenu, dans `fixture/` ou `reference/` d'une autre tâche du même dépôt) ; `tests/test_agents_tasks_code.py` le vérifie.

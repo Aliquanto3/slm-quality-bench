@@ -16,7 +16,7 @@
 
 ## Taille
 
-Fixture : 2768 octets (5 fichiers) ; consigne : 2914 octets ;
-estimation ≈ 1623 tokens (octets / 3,5).
+Fixture : 272 octets (3 fichiers) ; consigne : 2914 octets ;
+estimation ≈ 910 tokens (octets / 3,5).
 
-Fichiers de `fixture/` : `pyproject.toml`, `src/wavelibrarian/__init__.py`, `src/wavelibrarian/stats/__init__.py`, `src/wavelibrarian/stats/kappa.py`, `tests/unit/stats/test_kappa.py`.
+Fichiers de `fixture/` : `pyproject.toml`, `src/wavelibrarian/__init__.py`, `src/wavelibrarian/stats/__init__.py`.

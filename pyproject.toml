@@ -28,6 +28,12 @@ dev = [
     "ruff>=0.17.1",
     "black>=26.10.1",
     "isort>=9.0.2",
+    # Preuves des tâches de code du banc harnais (11.10) en CI, sans $QUALITY_BENCH_CODE_PYTHON :
+    # paquets de requirements-code-env.txt absents des dépendances d'exécution (numpy, scipy et
+    # PyYAML y sont). Versions installées le 2026-12-21 (installation réelle, uv).
+    "cvss>=3.6",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.1",
 ]
 
 [project.urls]

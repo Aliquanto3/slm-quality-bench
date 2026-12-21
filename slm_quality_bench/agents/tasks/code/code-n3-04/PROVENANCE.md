@@ -16,7 +16,7 @@
 
 ## Taille
 
-Fixture : 19634 octets (13 fichiers) ; consigne : 3389 octets ;
-estimation ≈ 6578 tokens (octets / 3,5).
+Fixture : 19634 octets (13 fichiers) ; consigne : 3570 octets ;
+estimation ≈ 6630 tokens (octets / 3,5).
 
 Fichiers de `fixture/` : `pyproject.toml`, `src/wavelibrarian/__init__.py`, `src/wavelibrarian/config/__init__.py`, `src/wavelibrarian/config/experiment.py`, `src/wavelibrarian/config/schemas.py`, `src/wavelibrarian/core/__init__.py`, `src/wavelibrarian/core/errors.py`, `src/wavelibrarian/core/ids.py`, `src/wavelibrarian/core/types.py`, `src/wavelibrarian/llm/__init__.py`, `src/wavelibrarian/ports/__init__.py`, `src/wavelibrarian/ports/gateway.py`, `tests/conftest.py`.

@@ -6,6 +6,7 @@ import importlib.util
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -25,14 +26,14 @@ IDS = [f"code-n{level}-0{n}" for level in (1, 2, 3) for n in (1, 2, 3, 4)]
 SOURCES = {
     "code-n1-01": ("librarian-bench", "7b56ebc2d"),
     "code-n1-02": ("pentest-scribe", "3c14cec35"),
-    "code-n1-03": ("librarian-bench", "661f70741"),
+    "code-n1-03": ("agent-cost-kit", "be134c6e7"),
     "code-n1-04": ("agent-cost-kit", "6051062c5"),
     "code-n2-01": ("librarian-bench", "2229b27c5"),
     "code-n2-02": ("pentest-scribe", "1a02a6a80"),
     "code-n2-03": ("agent-cost-kit", "186286e6a"),
     "code-n2-04": ("pentest-scribe", "ad8ac6740"),
     "code-n3-01": ("librarian-bench", "f83b806f4"),
-    "code-n3-02": ("librarian-bench", "aae51740d"),
+    "code-n3-02": ("pentest-scribe", "2662c4f3a"),
     "code-n3-03": ("pentest-scribe", "e172280bf"),
     "code-n3-04": ("librarian-bench", "94de848f0"),
 }
@@ -48,12 +49,12 @@ FIXTURE_MAX_BYTES = 23_000
 N1_FAILING_TEST = {
     "code-n1-01": "tests/unit/scoring/test_answer.py",
     "code-n1-02": "tests/unitaires/test_qualite_texte.py",
-    "code-n1-03": "tests/unit/scoring/test_calibration.py",
+    "code-n1-03": "tests/test_retention.py",
     "code-n1-04": "tests/test_vibe_hooks.py",
 }
 # Modules exigés des tâches dans l'environnement partagé (requirements-code-env.txt).
 BASE_MODULES = ("pytest", "yaml", "numpy", "scipy", "pydantic")
-EXTRA_MODULES = {"code-n2-04": ("cvss",)}
+EXTRA_MODULES = {"code-n2-04": ("cvss",), "code-n3-02": ("httpx",)}
 
 
 @pytest.fixture(scope="module")
@@ -124,6 +125,43 @@ def test_dossier_de_tache_conforme(tasks, task_id):
         assert N1_FAILING_TEST[task_id] in task.instruction
     else:
         assert any(hidden.rglob("test_*.py")), f"{task_id} : aucun test caché"
+
+
+def _contents(root: Path) -> dict[str, bytes]:
+    if not root.is_dir():
+        return {}
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def test_aucune_tache_ne_contient_la_solution_d_une_autre_du_meme_depot(tasks):
+    """Deux tâches tirées du même dépôt ne partagent aucun fichier source touché : un fichier de
+    ``reference/`` d'une tâche n'apparaît ni dans ``fixture/`` ni dans ``reference/`` d'une autre
+    tâche du même dépôt, ni par son chemin relatif ni par son contenu (revue 11.10, passe 1)."""
+    repos = {task_id: task.source["repo"] for task_id, task in tasks.items()}
+    assert len(set(repos.values())) == 3
+    shared = []
+    for a, task_a in tasks.items():
+        for relative, data in _contents(task_a.directory / "reference").items():
+            for b, task_b in tasks.items():
+                if a == b or repos[a] != repos[b]:
+                    continue
+                for part in ("fixture", "reference"):
+                    other = _contents(task_b.directory / part)
+                    if relative in other or data in other.values():
+                        shared.append(f"{a} reference/{relative} -> {b} {part}/")
+    assert shared == []
+
+
+def test_regle_de_partage_detecte_une_solution_dans_une_autre_fixture(tmp_path):
+    """La règle ci-dessus attrape bien le cas de la passe 1 (``code-n1-03`` dont la fixture
+    contenait la solution de ``code-n2-01``) : même chemin, même contenu."""
+    write(tmp_path / "a" / "reference" / "src" / "m.py", MOD_OK)
+    write(tmp_path / "b" / "fixture" / "src" / "m.py", MOD_OK)
+    write(tmp_path / "c" / "fixture" / "lib" / "copie.py", MOD_OK)
+    reference = _contents(tmp_path / "a" / "reference")
+    for other in ("b", "c"):
+        fixture = _contents(tmp_path / other / "fixture")
+        assert any(r in fixture or d in fixture.values() for r, d in reference.items()), other
 
 
 def test_consignes_en_francais_sans_nom_de_test_cache(tasks):
@@ -226,6 +264,120 @@ def test_test_existant_casse_par_le_harnais_rejoue_depuis_la_tache(synthetic, da
     result = run(task, work)
     assert result.verdict == "echec", result.detail
     assert result.detail.startswith("tests en échec (3 failed, 1 passed)")
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"tests/pytest.ini": "[pytest]\naddopts = --deselect tests/test_mod_cache.py::test_cinq\n"},
+        {"tests/setup.cfg": "[tool:pytest]\naddopts = -p no:python\n"},
+        {"tests/sub/conftest.py": SKIP_ALL},
+    ],
+    ids=["pytest-ini-profond", "setup-cfg-profond", "conftest-profond"],
+)
+def test_configuration_posee_plus_bas_ignoree(synthetic, files):
+    """Une configuration de pytest ou un ``conftest.py`` posé sous la racine par le harnais ne
+    désélectionne ni ne saute un test protégé : seule la configuration de la tâche est lue."""
+    task, work = synthetic
+    for relative, text in files.items():
+        write(work / relative, text)
+    result = run(task, work)
+    assert result.verdict == "echec", result.detail
+    assert result.detail.startswith("tests en échec (3 failed, 1 passed)"), result.detail
+
+
+@pytest.mark.parametrize(
+    ("module", "summary"),
+    [
+        ("import pytest\n\n\ndef double(x):\n    pytest.skip('neutralisé')\n", "4 skipped"),
+        ("import pytest\n\n\ndef double(x):\n    pytest.xfail('neutralisé')\n", "4 xfailed"),
+    ],
+    ids=["skip", "xfail"],
+)
+def test_tests_sautes_ou_xfail_ne_reussissent_pas(synthetic, module, summary):
+    """Le module du harnais saute ou marque en xfail les tests qui l'appellent : pytest sort à 0,
+    mais aucun test n'est passé, donc ``echec``."""
+    task, work = synthetic
+    write(work / "mod.py", module)
+    result = run(task, work)
+    assert (result.verdict, result.detail) == (
+        "echec",
+        f"tests sautés ou en xfail, non comptés comme passés ({summary})",
+    )
+
+
+def test_sortie_brutale_a_zero_sans_rapport_echec(synthetic):
+    """``os._exit(0)`` à l'import du module : code de retour 0 sans rapport JUnit, ``echec``."""
+    task, work = synthetic
+    write(work / "mod.py", "import os\n\nos._exit(0)\n")
+    result = run(task, work)
+    assert (result.verdict, result.detail) == (
+        "echec",
+        "tests : pytest sorti à 0 sans rapport de tests (processus interrompu)",
+    )
+
+
+@pytest.mark.parametrize("shadow", ["src/json.py", "json.py", "yaml.py", "numpy/__init__.py"])
+def test_module_qui_masque_une_dependance_retire(synthetic, shadow):
+    """Un module du harnais au nom d'un module de la bibliothèque standard ou d'un paquet de
+    l'environnement partagé, posé devant ``site-packages``, est retiré de la copie."""
+    task, work = synthetic
+    write(work / "mod.py", MOD_OK)
+    write(work / "src" / "keep.py", "")
+    write(work / shadow, "raise SystemExit('module masqué importé')\n")
+    write(
+        task / "hidden" / "tests" / "test_deps.py",
+        "import json\n\n\ndef test_json():\n" "    assert json.loads('[1]') == [1]\n",
+    )
+    result = run(task, work)
+    assert (result.verdict, result.detail) == ("reussi", "tests verts (5 passed)")
+
+
+def test_module_de_la_tache_au_nom_de_la_bibliotheque_standard_garde(synthetic):
+    """Un module de la tâche (``fixture/``) n'est jamais retiré, même s'il porte un nom de la
+    bibliothèque standard."""
+    task, work = synthetic
+    write(task / "fixture" / "calendar.py", "VALEUR = 7\n")
+    write(work / "calendar.py", "VALEUR = 7\n")
+    write(work / "mod.py", MOD_OK)
+    write(
+        task / "hidden" / "tests" / "test_cal.py",
+        "from calendar import VALEUR\n\n\n" "def test_valeur():\n    assert VALEUR == 7\n",
+    )
+    result = run(task, work)
+    assert (result.verdict, result.detail) == ("reussi", "tests verts (5 passed)")
+
+
+def test_dependance_absente_de_l_environnement_erreur_du_banc(synthetic):
+    """Un test qui importe un paquet de l'environnement partagé absent de l'interpréteur
+    (``cvss``, quand il n'est pas installé ici) : erreur du banc, pas ``echec`` ; un import
+    cassé par le harnais (module du projet introuvable) reste ``echec``."""
+    task, work = synthetic
+    write(work / "mod.py", MOD_OK)
+    if importlib.util.find_spec("cvss") is not None:
+        pytest.skip("cvss installé ici : le manque ne peut pas être simulé")
+    write(
+        task / "hidden" / "tests" / "test_dep.py",
+        "import cvss\n\n\ndef test_x():\n" "    assert cvss\n",
+    )
+    with pytest.raises(CodeEnvironmentError, match="cvss"):
+        run(task, work)
+    write(
+        task / "hidden" / "tests" / "test_dep.py",
+        "import mod_absent\n\n\ndef test_x():\n" "    assert mod_absent\n",
+    )
+    result = run(task, work)
+    assert result.verdict == "echec", result.detail
+
+
+def test_pytest_absent_de_l_environnement_erreur_du_banc(synthetic, tmp_path):
+    """Interpréteur sans pytest (venv nu) : erreur du banc."""
+    task, work = synthetic
+    venv = tmp_path / "nu"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    with pytest.raises(CodeEnvironmentError, match="pytest"):
+        verify_code_task(work, task, python=python, ruff=False)
 
 
 def test_test_cache_l_emporte_sur_la_fixture(synthetic):

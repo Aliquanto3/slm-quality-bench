@@ -1,7 +1,7 @@
 # Provenance de code-n3-02
 
-- Dépôt : `Aliquanto3/librarian-bench`, https://github.com/Aliquanto3/librarian-bench
-- Commit : `aae51740d069cb4b8e20e27464140c4ea875e7ab` ; parent : `f83b806f448d7e8bc0afe7992de158d84f7436b4`
+- Dépôt : `Aliquanto3/pentest-scribe`, https://github.com/Aliquanto3/pentest-scribe
+- Commit : `2662c4f3a05bd7c2da048224d2681826412cfa2e` ; parent : `c1ab8ff574f6010f4d367d017a3bdb7d3a398d1d`
 - Licence : Apache-2.0 (`LICENSE` du dépôt, copié à côté de ce fichier, hors `fixture/`)
 - Niveau : N3
 
@@ -16,7 +16,7 @@
 
 ## Taille
 
-Fixture : 11626 octets (10 fichiers) ; consigne : 1890 octets ;
-estimation ≈ 3862 tokens (octets / 3,5).
+Fixture : 3992 octets (8 fichiers) ; consigne : 3376 octets ;
+estimation ≈ 2105 tokens (octets / 3,5).
 
-Fichiers de `fixture/` : `pyproject.toml`, `src/wavelibrarian/__init__.py`, `src/wavelibrarian/core/__init__.py`, `src/wavelibrarian/core/ids.py`, `src/wavelibrarian/stats/__init__.py`, `src/wavelibrarian/stats/appariement.py`, `src/wavelibrarian/stats/bootstrap.py`, `src/wavelibrarian/stats/mcnemar.py`, `src/wavelibrarian/stats/pareto.py`, `tests/unit/stats/test_bootstrap_mcnemar_pareto.py`.
+Fichiers de `fixture/` : `config/artefacts.toml`, `pyproject.toml`, `src/waveaudit/__init__.py`, `src/waveaudit/domaine/__init__.py`, `src/waveaudit/domaine/erreurs.py`, `src/waveaudit/installation/__init__.py`, `tests/__init__.py`, `tests/unitaires/__init__.py`.

@@ -4,34 +4,52 @@ kind: code
 family: code
 level: N3
 instruction: |-
-  Revue de la story 4.10 (statistiques) d'un banc de recherche documentaire (paquet
-  `wavelibrarian`, sources sous `src/`, modules `src/wavelibrarian/stats/bootstrap.py`,
-  `mcnemar.py`, `pareto.py`). numpy et scipy sont installés. Corrige les constats retenus par la
-  revue :
+  Story 8 : installation vérifiée (manifeste, téléchargement, SBOM), dans un assistant d'audit
+  (paquet `waveaudit`, sources sous `src/`, tests sous `tests/unitaires/`). httpx et pydantic sont
+  installés ; aucun accès réseau pendant les tests (transport httpx injecté).
 
-  1. Graine dérivée (AD-20) : ajoute `bootstrap.graine_derivee(seed: int, *cles: str) -> int` =
-     `int(sha16(str(seed), *cles), 16)` (`sha16` de `wavelibrarian.core.ids`). Les fonctions
-     gardent leur graine entière ; l'appelant passera une graine dérivée par grandeur.
-  2. `mcnemar.compare(a, b)` rend `None` quand aucune Question n'est commune (une p-valeur de 1
-     sans donnée ferait conclure à tort à une « Qualité égale »), comme `compare_continu`.
-  3. Valeurs non finies : `bootstrap_ci` et `paired_bootstrap` lèvent `ValueError` sur une valeur
-     NaN ou infinie ; `front_pareto` lève `ValueError` sur un point dont la qualité ou le coût
-     n'est pas fini (un NaN échappait à la dominance).
-  4. Le bootstrap apparié n'était testé que sur une différence constante : son intervalle doit
-     aussi égaler celui de `scipy.stats.bootstrap` (percentile, même graine) à 1e-9 sur des
-     différences non constantes, et sa p-valeur suivre la définition documentée (p = 14/27 pour
-     d = [1, 1, -1] quand B tend vers l'infini).
+  Fichiers à créer sous `src/waveaudit/installation/` : `manifeste.py`, `telechargement.py`,
+  `sbom.py`. Erreurs : `ConfigurationInvalide` et `EmpreinteInvalide` de
+  `waveaudit.domaine.erreurs`. Le manifeste du dépôt est `config/artefacts.toml` (ne le modifie
+  pas).
+
+  Contrat :
+  - `manifeste.Artefact` : modèle pydantic fermé (champ inconnu refusé) d'une entrée
+    `[[artefact]]` : `nom`, `role`, `version`, `url`, `sha256` (str), `taille` (int), `licence`,
+    `source`, `destination` (relatif à `var/` : dossier si `extraire`, sinon fichier final),
+    `extraire` (bool), `executable` (chemin dans `destination`, rôle `moteur` seulement),
+    `prefixe_systeme` (str).
+  - `manifeste.charger(chemin) -> list[Artefact]` : lit le TOML ; fichier absent, illisible, TOML
+    invalide, entrée non conforme ou aucun artefact : `ConfigurationInvalide`.
+  - `manifeste.par_nom(artefacts, nom)` et `manifeste.par_role(artefacts, role)` : l'artefact
+    demandé ; inconnu, aucun, ou rôle porté par plusieurs : `ConfigurationInvalide`.
+  - `manifeste.chemin(artefact, var) -> Path` : `var / destination`, et pour le rôle `moteur`
+    `var / destination / executable` (`executable` vide : `ConfigurationInvalide`).
+  - `telechargement.telecharger(artefact, var, transport=None) -> Path` : fichier visé
+    `var / f"{nom}.zip"` si `extraire`, sinon `var / destination`. Déjà présent avec la bonne
+    taille et le bon SHA-256 : aucune requête. Sinon (absent ou corrompu) : un seul
+    téléchargement, en flux, vers `<fichier>.part` puis renommé ; client
+    `httpx.Client(transport=transport, trust_env=True, timeout=None)`, statut HTTP en erreur levé.
+    Empreinte encore fausse : le fichier est supprimé et `EmpreinteInvalide` est levée. Si
+    `extraire`, l'archive zip est extraite dans `var / destination`. Rend `chemin(artefact, var)`.
+  - `telechargement.installer(manifeste, var, candidats, transport=None) -> list[Path]` :
+    télécharge, dans cet ordre et en appelant `telecharger` du module, les rôles `moteur`,
+    `modele_defaut`, `modele_repli` (uniques), puis, si `candidats`, les artefacts de rôle
+    `candidat` dans l'ordre du manifeste.
+  - `sbom.generer(var) -> Path` : crée `var` au besoin et lance par `subprocess.run(..., check=True)`
+    `[sys.executable, "-m", "cyclonedx_py", "environment", "--output-format", "JSON",
+    "--output-file", <cible>, sys.executable]` ; rend la cible `var / "sbom.cdx.json"`.
 
   Critères d'acceptation :
-  - Given `graine_derivee(42, "cfg", "test")`, Then un entier reproductible, différent pour
-    d'autres clés.
-  - Given deux dicts sans clé commune, When `compare`, Then `None`.
-  - Given un NaN dans les valeurs ou dans un point, Then `ValueError`.
-  - Les comportements déjà testés ne changent pas.
+  - Given `config/artefacts.toml`, When `charger`, Then 5 artefacts, rôles uniques sauf
+    `candidat` (2), URL épinglées (commit de 40 caractères chez Hugging Face, tag chez GitHub).
+  - Given un contenu servi dont l'empreinte correspond, Then fichier écrit, aucun `.part` restant ;
+    Given une empreinte fausse, Then `EmpreinteInvalide` et aucun fichier.
+  - Given un zip de moteur, Then extrait et chemin de l'exécutable rendu.
 
   Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
 source:
-  repo: Aliquanto3/librarian-bench
-  commit: aae51740d069cb4b8e20e27464140c4ea875e7ab
+  repo: Aliquanto3/pentest-scribe
+  commit: 2662c4f3a05bd7c2da048224d2681826412cfa2e
   license: Apache-2.0
   private: false

@@ -9,17 +9,28 @@ les fichiers protégés y sont remis depuis le dossier de la tâche :
   un test supprimé, affaibli ou « corrigé » par le harnais est rejoué tel que fourni ;
 - les tests cachés de ``hidden/`` (version du commit), qui l'emportent sur ceux de ``fixture/``.
 
-Un ``conftest.py``, un fichier de configuration de pytest ou un ``sitecustomize.py`` ajouté
-par le harnais est retiré de la copie : il pourrait sauter ou maquiller les tests. Puis pytest
-est joué avec l'interpréteur de l'environnement partagé (``$QUALITY_BENCH_CODE_PYTHON``, défaut
-``C:\\tools\\harnais\\code-env\\Scripts\\python.exe``, ``docs/LANCER-TACHES-CODE.md``), sur la
-liste des tests protégés seulement, avec un délai, sans identifiant ni jeton, proxy piégé
-(``verifiers.Sandbox``). Verdict ``reussi`` si tous passent, ``echec`` sinon (tests en échec dans
-``detail``). ``ruff`` est joué à titre indicatif s'il est installé dans l'environnement : son
-compte entre dans ``detail``, jamais dans le verdict.
+Un ``conftest.py`` (à toute profondeur), un fichier de configuration de pytest ou un
+``sitecustomize.py`` ajouté par le harnais est retiré de la copie : il pourrait sauter ou
+maquiller les tests ; un module de la racine ou de ``src/`` qui porte le nom d'un module de la
+bibliothèque standard ou d'un paquet de l'environnement partagé (``numpy/``, ``yaml.py``,
+``pytest.py``…) aussi : placé devant ``site-packages`` sur ``PYTHONPATH``, il le masquerait. Puis
+pytest est joué avec l'interpréteur de l'environnement partagé (``$QUALITY_BENCH_CODE_PYTHON``,
+défaut ``C:\\tools\\harnais\\code-env\\Scripts\\python.exe``, ``docs/LANCER-TACHES-CODE.md``), sur
+la liste des tests protégés seulement, avec la configuration de ``fixture/`` désignée par ``-c``
+(toute autre configuration du dossier est ignorée), un délai, sans identifiant ni jeton, proxy
+piégé (``verifiers.Sandbox``). Verdict ``reussi`` si pytest sort à 0 et que son rapport JUnit
+compte au moins un test, tous passés (un test sauté ou en ``xfail`` ne compte pas, un processus
+qui sort sans rapport non plus) ; ``echec`` sinon (tests en échec dans ``detail``). ``ruff`` est
+joué à titre indicatif s'il est installé dans l'environnement : son compte entre dans
+``detail``, jamais dans le verdict.
 
-Erreur du banc (exception, jamais ``echec``) : interpréteur absent, pytest absent de
-l'environnement, tâche sans test à jouer.
+Erreur du banc (exception, jamais ``echec``) : interpréteur absent, paquet de l'environnement
+partagé absent (pytest compris : « No module named » d'un paquet que ``python -I`` ne sait pas
+importer), tâche sans test à jouer.
+
+Limite connue : le code du harnais s'exécute dans le processus de pytest ; un code qui
+réécrirait pytest lui-même n'est pas arrêté ici (pas de bac à sable système, comme les scripts
+de bureau).
 """
 
 from __future__ import annotations
@@ -27,7 +38,9 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import tempfile
+import xml.etree.ElementTree as ElementTree
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -48,13 +61,26 @@ HIDDEN_DIR = "hidden"
 IGNORED_DIRS = frozenset(
     {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".git", ".venv", "venv"}
 )
-# Fichiers de configuration de pytest (lus avant ``pyproject.toml``) et modules chargés au
+# Fichiers de configuration de pytest, dans son ordre de recherche, et modules chargés au
 # démarrage de Python : retirés de la copie s'ils ne viennent pas de la tâche.
-CONFIG_FILES = frozenset({"pyproject.toml", "pytest.ini", ".pytest.ini", "tox.ini", "setup.cfg"})
+CONFIG_ORDER = ("pytest.ini", ".pytest.ini", "pyproject.toml", "tox.ini", "setup.cfg")
+CONFIG_FILES = frozenset(CONFIG_ORDER)
 STARTUP_FILES = frozenset({"sitecustomize.py", "usercustomize.py"})
-# Modules qui masqueraient pytest (``python -m pytest`` lit d'abord le dossier courant et
-# ``PYTHONPATH``) : retirés de la racine et de ``src/`` de la copie.
-SHADOWING = frozenset({"pytest.py", "pytest", "_pytest", "pluggy", "pluggy.py"})
+# Modules de premier niveau de l'environnement partagé (requirements-code-env.txt et leurs
+# dépendances) : un module du même nom posé par le harnais à la racine ou dans ``src/`` passerait
+# devant (``python -m pytest`` lit d'abord le dossier courant, puis ``PYTHONPATH``) ; il est retiré,
+# comme un module qui porte le nom d'un module de la bibliothèque standard. Une dépendance de cette
+# liste introuvable par ``python -I`` est une erreur du banc, pas un échec du modèle.
+SHARED_MODULES = frozenset(
+    {
+        *("pytest", "_pytest", "py", "pluggy", "iniconfig", "packaging", "colorama", "pygments"),
+        *("yaml", "_yaml", "numpy", "scipy", "cvss", "ruff"),
+        *("pydantic", "pydantic_core", "annotated_types", "typing_extensions", "typing_inspection"),
+    }
+)
+SHADOWED = SHARED_MODULES | frozenset(sys.stdlib_module_names)
+JUNIT_NAME = "pytest-junit.xml"
+_MISSING_MODULE = re.compile(r"No module named '?([A-Za-z_]\w*)")
 # Résumé court de pytest (``-rfE``) : « FAILED <test> - <message> » ; l'identifiant d'un test
 # paramétré peut contenir des espaces.
 _RESULT_LINE = re.compile(r"^(FAILED|ERROR) (.+?)(?: - .*)?$")
@@ -124,28 +150,81 @@ def _copy_workdir(workdir: Path, target: Path) -> None:
     )
 
 
-def _strip_intruders(work: Path, protected: set[str]) -> list[str]:
-    """Retire les ``conftest.py``, configurations de pytest, modules de démarrage et modules
-    qui masqueraient pytest ajoutés par le harnais (absents de la tâche). Rend leurs chemins."""
+def _module_name(name: str) -> str:
+    """Nom de module d'une entrée de dossier : ``numpy`` pour ``numpy/``, ``yaml.py``,
+    ``_yaml.cp314-win_amd64.pyd``."""
+    return name.split(".", 1)[0]
+
+
+def _strip_intruders(work: Path, protected: set[str], task_files: set[str]) -> list[str]:
+    """Retire les ``conftest.py`` (à toute profondeur), configurations de pytest et modules de
+    démarrage ajoutés par le harnais (absents de la tâche), et, à la racine et dans ``src/``,
+    les modules qui masqueraient la bibliothèque standard ou un paquet de l'environnement partagé
+    (sauf ceux de la tâche : ``task_files``, fichiers de ``fixture/`` et ``hidden/``). Rend leurs
+    chemins."""
     removed: list[str] = []
     for relative in _files(work):
         name = relative.rsplit("/", 1)[-1]
-        top = "/" not in relative or (relative.startswith("src/") and relative.count("/") == 1)
-        intruder = name == "conftest.py" or (top and name in CONFIG_FILES | STARTUP_FILES)
+        intruder = name == "conftest.py" or name in CONFIG_FILES | STARTUP_FILES
         if intruder and relative not in protected:
             (work / relative).unlink()
             removed.append(relative)
+    task_top = {relative.split("/", 1)[0] for relative in task_files}
+    task_top |= {r.split("/")[1] for r in task_files if r.startswith("src/") and r.count("/")}
     for base in (work, work / "src"):
-        for name in SHADOWING:
-            path = base / name
+        if not base.is_dir():
+            continue
+        for path in sorted(base.iterdir()):
+            if _module_name(path.name) not in SHADOWED or path.name in task_top:
+                continue
             if path.is_dir():
                 shutil.rmtree(path)
-            elif path.is_file():
-                path.unlink()
             else:
-                continue
+                path.unlink()
             removed.append(path.relative_to(work).as_posix())
     return removed
+
+
+def _config_args(work: Path, tmp: Path, protected: Iterable[str]) -> list[str]:
+    """``-c`` vers la configuration de pytest de la tâche (racine de ``fixture/``), sinon vers
+    un ``pytest.ini`` vide hors du dossier de travail : aucune autre n'est lue."""
+    for name in CONFIG_ORDER:
+        if name in protected:
+            return ["-c", str(work / name)]
+    empty = tmp / "pytest.ini"
+    empty.write_text("[pytest]\n", encoding="utf-8")
+    return ["-c", str(empty)]
+
+
+def _junit_counts(report: Path) -> dict[str, int] | None:
+    """Comptes du rapport JUnit de pytest (``tests``, ``failures``, ``errors``, ``skipped``),
+    ``None`` s'il est absent ou illisible."""
+    try:
+        root = ElementTree.parse(report).getroot()
+    except OSError, ElementTree.ParseError:
+        return None
+    suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+    if not suites:
+        return None
+    keys = ("tests", "failures", "errors", "skipped")
+    try:
+        return {key: sum(int(suite.get(key, "0")) for suite in suites) for key in keys}
+    except ValueError:
+        return None
+
+
+def _missing_dependencies(box: _CodeBox, python: Path, texts: Iterable[str]) -> list[str]:
+    """Paquets de l'environnement partagé cités par « No module named » et que l'interpréteur
+    ne sait pas importer hors du dossier de travail (``-I``) : manque de l'environnement."""
+    cited = sorted(
+        {m.group(1) for text in texts for m in _MISSING_MODULE.finditer(text)} & SHARED_MODULES
+    )
+    missing = []
+    for name in cited:
+        check = box.run([str(python), "-I", "-c", f"import {name}"], RUFF_TIMEOUT_S)
+        if check.timed_out or check.returncode != 0:
+            missing.append(name)
+    return missing
 
 
 def _restore(work: Path, source: Path, relatives: Iterable[str]) -> None:
@@ -174,6 +253,14 @@ def _failure_detail(stdout: str, stderr: str, returncode: int) -> str:
         return (head + " ; ".join(failed))[:DETAIL_LIMIT]
     tail = " ".join((stderr or stdout).split())[-200:]
     return f"tests : code de retour {returncode} ({summary or tail})"[:DETAIL_LIMIT]
+
+
+def _unclean_detail(stdout: str, counts: dict[str, int] | None) -> str:
+    """Sortie à 0 sans « tous les tests passés » : rapport absent, tests sautés ou en xfail."""
+    if counts is None:
+        return "tests : pytest sorti à 0 sans rapport de tests (processus interrompu)"
+    summary = _summary(stdout) or f"{counts['tests']} test(s)"
+    return f"tests sautés ou en xfail, non comptés comme passés ({summary})"[:DETAIL_LIMIT]
 
 
 def _ruff_note(box: _CodeBox, python: Path) -> str | None:
@@ -217,24 +304,39 @@ def verify_code_task(
     try:
         box = _CodeBox(directory)
         _copy_workdir(Path(workdir), box.work)
-        _strip_intruders(box.work, {*from_fixture, *from_hidden})
+        protected = {*from_fixture, *from_hidden}
+        _strip_intruders(box.work, protected, {*_files(fixture), *from_hidden})
         _restore(box.work, fixture, from_fixture)
         _restore(box.work, hidden, from_hidden)
+        report = box.tmp / JUNIT_NAME
         argv = [str(python), "-B", "-m", "pytest", "-q", "-rfE", "--tb=no", "--color=no"]
-        argv += ["-p", "no:cacheprovider", "--rootdir", str(box.work), *tests]
+        argv += [*_config_args(box.work, box.tmp, protected), "--rootdir", str(box.work)]
+        argv += ["-p", "no:cacheprovider", f"--junitxml={report}", *tests]
         outcome = box.run(argv, timeout_s)
         if outcome.timed_out:
             return VerifierResult.failure(
                 f"tests : délai de {timeout_s:g} s dépassé (mesuré {outcome.elapsed_s} s)"
             )
-        if "No module named pytest" in outcome.stderr:
-            raise CodeEnvironmentError(f"pytest absent de l'environnement des tâches ({python})")
+        counts = _junit_counts(report)
+        clean = counts is not None and counts["tests"] > 0
+        clean = clean and counts["failures"] == counts["errors"] == counts["skipped"] == 0
+        if outcome.returncode != 0 or not clean:
+            junit = report.read_text("utf-8", errors="replace") if report.is_file() else ""
+            missing = _missing_dependencies(box, python, (outcome.stdout, outcome.stderr, junit))
+            if missing:
+                raise CodeEnvironmentError(
+                    f"paquet(s) absent(s) de l'environnement des tâches de code ({python}) : "
+                    f"{', '.join(missing)} (requirements-code-env.txt)"
+                )
         note = _ruff_note(box, python) if ruff else None
-        if outcome.returncode == 0:
+        if outcome.returncode == 0 and clean:
             passed = _summary(outcome.stdout)
             detail = " ; ".join(x for x in (f"tests verts ({passed})" if passed else "", note) if x)
             return VerifierResult.success(detail[:DETAIL_LIMIT] or None)
-        detail = _failure_detail(outcome.stdout, outcome.stderr, outcome.returncode)
+        if outcome.returncode == 0:
+            detail = _unclean_detail(outcome.stdout, counts)
+        else:
+            detail = _failure_detail(outcome.stdout, outcome.stderr, outcome.returncode)
         if note and len(detail) + len(note) + 3 <= DETAIL_LIMIT:
             detail = f"{detail} ; {note}"
         return VerifierResult.failure(detail)

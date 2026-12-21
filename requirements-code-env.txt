@@ -10,5 +10,8 @@ scipy==1.18.1
 pydantic==2.14.4
 # code-n2-04 (pentest-scribe : CVSS 3.1), version du dépôt source.
 cvss==3.6
+# code-n3-02 (pentest-scribe : téléchargement vérifié, transport httpx simulé), installée le
+# 2026-12-21.
+httpx==0.29.0
 # Compte indicatif du vérificateur (detail), jamais dans le verdict.
 ruff==0.17.8

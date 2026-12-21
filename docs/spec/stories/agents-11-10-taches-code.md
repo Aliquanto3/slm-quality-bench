@@ -23,18 +23,20 @@ Story de [`fiche-banc-harnais.md`](../fiche-banc-harnais.md) (§ 5 « Code »), 
 |---|---|---|---|---|
 | code-n1-01 | librarian-bench 7b56ebc2d | 4 369 o | 1 600 | echec → reussi |
 | code-n1-02 | pentest-scribe 3c14cec35 | 19 357 o | 5 800 | echec → reussi |
-| code-n1-03 | librarian-bench 661f70741 | 11 701 o | 3 700 | echec → reussi |
+| code-n1-03 | agent-cost-kit be134c6e7 (remplace librarian-bench 661f70741, revue passe 1) | 5 316 o | 1 850 | echec → reussi |
 | code-n1-04 | agent-cost-kit 6051062c5 | 16 220 o | 4 900 | echec → reussi |
-| code-n2-01 | librarian-bench 2229b27c5 | 5 282 o | 2 350 | echec → reussi |
+| code-n2-01 | librarian-bench 2229b27c5 | 1 924 o | 1 400 | echec → reussi |
 | code-n2-02 | pentest-scribe 1a02a6a80 | 18 001 o | 5 550 | echec → reussi |
 | code-n2-03 | agent-cost-kit 186286e6a | 14 707 o | 4 800 | echec → reussi |
 | code-n2-04 | pentest-scribe ad8ac6740 (remplace slm-quality-bench fc9fe45f6) | 9 591 o | 3 500 | echec → reussi |
-| code-n3-01 | librarian-bench f83b806f4 | 2 768 o | 1 600 | echec → reussi |
-| code-n3-02 | librarian-bench aae51740d (remplace pilotage-projets e46b8a780) | 11 626 o | 3 850 | echec → reussi |
+| code-n3-01 | librarian-bench f83b806f4 | 272 o | 900 | echec → reussi |
+| code-n3-02 | pentest-scribe 2662c4f3a (remplace librarian-bench aae51740d, revue passe 1 ; lui-même remplaçait pilotage-projets e46b8a780) | 3 992 o | 2 100 | echec → reussi |
 | code-n3-03 | pentest-scribe e172280bf (remplace pilotage-projets 21308dabf) | 18 305 o | 6 300 | echec → reussi |
-| code-n3-04 | librarian-bench 94de848f0 (remplace pentest-scribe 62b529754) | 19 634 o | 6 600 | echec → reussi |
+| code-n3-04 | librarian-bench 94de848f0 (remplace pentest-scribe 62b529754) | 19 634 o | 6 650 | echec → reussi |
 
-Preuve jouée avec l'environnement partagé (venv uv, Python 3.14.8, `requirements-code-env.txt`) : 12 sur 12 ; même résultat dans `tests/test_agents_tasks_code.py` avec `$QUALITY_BENCH_CODE_PYTHON`. Sans la variable, le venv du banc joue 11 tâches (`code-n2-04` exige `cvss`, saute).
+Preuve jouée avec l'environnement partagé (venv uv, Python 3.14.8, `requirements-code-env.txt`) : 12 sur 12 ; même résultat dans `tests/test_agents_tasks_code.py` avec `$QUALITY_BENCH_CODE_PYTHON`. Sans la variable, le venv du banc joue les tâches dont il a les dépendances ; l'extra `dev` installe `cvss`, `httpx` et `pydantic` (revue passe 1) : la CI joue les 24 preuves.
+
+Répartition (revue passe 1) : librarian-bench 4, pentest-scribe 5, agent-cost-kit 3. Règle : deux tâches du même dépôt ne partagent aucun fichier source touché (un fichier de `reference/` n'apparaît, ni par chemin ni par contenu, dans `fixture/` ou `reference/` d'une autre tâche du même dépôt), vérifiée par `test_aucune_tache_ne_contient_la_solution_d_une_autre_du_meme_depot`.
 
 ## Substitutions
 
@@ -42,6 +44,10 @@ Preuve jouée avec l'environnement partagé (venv uv, Python 3.14.8, `requiremen
 - **e46b8a780** (N3, pilotage-projets) : `chemins.py` seul pèse 18 Ko, avec `noyau/ids`, `noyau/texte`, `conftest.py` et `test_imports.py` ≈ 60 Ko. Remplacé par **aae51740d** (librarian-bench, revue de la story 4.10, liste).
 - **21308dabf** (N3, pilotage-projets) : `sync/cycle.py` tire `chemins`, `scan`, `sync` et les schémas du noyau. Le second remplaçant N3 de la liste, **a466440d8** (pentest-scribe), passe par `composition.py`, qui importe toute l'application (export Word, psutil, llama-server, httpx). Choix hors liste : **e172280bf** (pentest-scribe, story C4 : indicateurs et garde-fous du récit).
 - **62b529754** (N3, pentest-scribe) : même `composition.py`, `httpx` absent de l'environnement. Choix hors liste : **94de848f0** (librarian-bench, story 1.8 : registre de dépense SQLite et cache de réponses).
+- Revue passe 1 (décision de l'orchestrateur), fixtures qui contenaient la solution d'une autre tâche du même dépôt :
+  - **661f70741** (N1, librarian-bench, `code-n1-03`) : sa fixture `scoring/calibration.py` était la référence de `code-n2-01`. Remplacé par **be134c6e7** (agent-cost-kit, MIT, revue 3.3 : `retention.periode` accepte `365.0`, `jours_valides`), test fourni réduit aux tests de `retention` (le reste importe `bilan_tokens` et `mesurer_couts`, 120 Ko). Écartés : `0382015c3` (relancer : test et script tirent `mesurer_couts`), `952daaa9a` (même fichier que `code-n1-04`).
+  - **aae51740d** (N3, librarian-bench, `code-n3-02`) : sa fixture `stats/bootstrap.py`, `mcnemar.py`, `pareto.py`, `appariement.py` était la référence de `code-n3-01`. Remplacé par **2662c4f3a** (pentest-scribe, story 8 : installation vérifiée, `manifeste`, `telechargement`, `sbom` ; transport httpx simulé, `httpx` ajouté à l'environnement). Écartés : agent-cost-kit (tout script de mesure tire `mesurer_couts`, 120 Ko ; `lancer_role` sans contrat écrit testable), pilotage-projets (stories P1.2, 9.1, 10.1 : `chemins`, `noyau/ids`, `texte` et schémas, 30 à 60 Ko), librarian-bench `a244e9e10` et `347310dfa` (tests par la CLI typer et le Mini-corpus ; `a244e9e10` touche `core/types.py` de la fixture de `code-n3-04`), `3371199` (traces OpenTelemetry, pile de configuration > 22 Ko), pentest-scribe `0c17302` (données canoniques de 27 Ko), `b65c1f4` (fixture avec `cvss31.py`, référence de `code-n2-04`).
+  - Même règle, sans changer de commit : `scoring/answer.py` (référence de `code-n1-01`) retiré de la fixture de `code-n2-01` (contexte non importé) ; `stats/kappa.py` et son test (référence de `code-n2-01`) retirés de la fixture de `code-n3-01`.
 
 ## Choix
 
@@ -59,5 +65,22 @@ Preuve jouée avec l'environnement partagé (venv uv, Python 3.14.8, `requiremen
 
 - Runner (11.7) : mettre le dossier `Scripts` de l'environnement partagé en tête du `PATH` du passage (les consignes disent `python -m pytest`), et refuser une campagne de code si l'interpréteur manque (avant le premier passage plutôt qu'en erreur du banc à chaque passage).
 - `requirements-code-env.txt` n'entre ni dans `tasks_hash` ni dans `code_hash` : une montée de version de l'environnement ne bloque pas la reprise. À ajouter au manifeste d'une campagne de code (11.7 ou 11.8), par exemple en informatif.
-- CI : `code-n2-04` saute faute de `cvss` dans l'extra `dev` ; l'ajouter à `dev` si on veut ses deux preuves en CI.
 - Isolation : la copie est jouée sans bac à sable système (une écriture par chemin absolu n'est pas vue ici, comme pour les scripts de bureau) ; le runner relève `outside_writes`.
+
+## Revue
+
+### Passe 1 (2026-12-21, SHA revu 8599ff6, CI verte)
+
+Base à jour (origin/main ancêtre de la branche, pas de rebase). Second avis (Haiku) repris un par un.
+
+- **Important**, medium, second avis 1 — corrigé : une configuration de pytest posée sous la racine (`tests/pytest.ini`, `tests/setup.cfg`) était lue (prouvé : `--deselect` d'un test caché passait). pytest reçoit désormais `-c` vers la configuration de la tâche (ou un `pytest.ini` vide hors du dossier) et toute configuration ajoutée est retirée à toute profondeur ; tests `test_configuration_posee_plus_bas_ignoree`.
+- **Important**, medium, second avis 1 (constat 6) — corrigé : `reussi` sur code de retour 0 seul ; prouvé : module qui appelle `pytest.skip` ou `pytest.xfail` (« 2 skipped ») et `os._exit(0)` à l'import donnaient `reussi`. Verdict lu dans un rapport JUnit (`--junitxml` hors du dossier de travail) : au moins un test, aucun échec, erreur ni saut ; tests `test_tests_sautes_ou_xfail_ne_reussissent_pas`, `test_sortie_brutale_a_zero_sans_rapport_echec`. Limite consignée (docstring) : le code du harnais tourne dans le processus de pytest.
+- **Important**, medium, second avis 2 — corrigé : `PYTHONPATH` devant `site-packages` ; prouvé : un faux `numpy/` du harnais rendait vert un test caché. Retrait, à la racine et dans `src/`, des modules au nom d'un module de la bibliothèque standard ou d'un paquet de l'environnement (`SHARED_MODULES`), sauf ceux de la tâche ; tests `test_module_qui_masque_une_dependance_retire`, `test_module_de_la_tache_au_nom_de_la_bibliotheque_standard_garde`.
+- **Important**, medium, second avis 3 — corrigé : paquet de l'environnement absent → `echec`. Après un passage non vert, tout « No module named » d'un paquet de `SHARED_MODULES` (sortie et rapport JUnit, la collecte ne l'écrit qu'au rapport avec `--tb=no`) est rejoué par `python -I -c "import <paquet>"` : échec → `CodeEnvironmentError`. Remplace le test trop large sur « No module named pytest ». Un module du projet introuvable reste `echec` ; tests `test_dependance_absente_de_l_environnement_erreur_du_banc`, `test_pytest_absent_de_l_environnement_erreur_du_banc`.
+- **Important**, medium, second avis 4 — corrigé : `cvss`, `httpx` (nouvelle `code-n3-02`) et `pydantic` dans l'extra `dev` (versions installées le 2026-12-21) ; `numpy`, `scipy`, PyYAML sont déjà dans `requirements.txt`. Les 24 preuves fixture → `echec`, référence → `reussi` tournent en CI.
+- **Important**, medium, second avis 5 — corrigé (décision de l'orchestrateur) : `code-n1-03` et `code-n3-02` remplacés (section Substitutions), et la règle étendue a aussi retiré `scoring/answer.py` de la fixture de `code-n2-01` et `stats/kappa.py` (avec son test) de celle de `code-n3-01`. Test du dépôt `test_aucune_tache_ne_contient_la_solution_d_une_autre_du_meme_depot` (chemins relatifs et contenu).
+- **Nit**, low, second avis 7 — rejeté : non reproduit. Sans `PYTHONUTF8`, un message d'échec ou un avertissement hors cp1252 (`−`, `→`) ne fait pas d'INTERNALERROR (essai réel) ; forcer `PYTHONIOENCODING=utf-8` se propage aux sous-processus des tests et casse la référence de `code-n1-04` (sortie du contrôle relue en cp1252).
+- **Nit**, low, second avis 8 — rejeté pour `.gitattributes` (hors `fixture/`, l'empreinte normalise déjà les fins de ligne en `\n`, contrat § 2) ; reporté pour `.pytest_cache` dans `task_hash` (le vérificateur ne joue jamais pytest dans le dossier de la tâche, `-p no:cacheprovider` ; l'exclusion touche le contrat § 2 partagé).
+- **Nit**, low, second avis 9 — vérifié : `requirements-code-env.txt` installé réellement (uv, Python 3.14.8) : pyyaml 6.0.5, pydantic 2.14.4, cvss 3.6, numpy 2.5.5, scipy 1.18.1, pytest 9.2.0, ruff 0.17.8, httpx 0.29.0.
+- **Nit**, low, second avis 10 — corrigé : consigne de `code-n3-04` précisée (`recover_orphans() -> int`, tous runs confondus, idempotente).
+- Complexité : 0 constat (structures bornées par la tâche).

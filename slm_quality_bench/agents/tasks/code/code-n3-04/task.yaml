@@ -30,8 +30,9 @@ instruction: |-
       inconnue ou déjà close : `WlError`. Chaque écriture passe par `transaction`.
     - `balance(provider) -> Balance(currency, run_remaining, period_remaining)`, propriété
       `remaining` (le plus petit des deux, `None` sans plafond).
-    - `recover_orphans()` : à l'ouverture, les réservations encore ouvertes sont réglées à leur
-      estimation.
+    - `recover_orphans() -> int` : appelée à l'ouverture (sauf `recover_orphans=False`), règle à
+      leur estimation toutes les réservations encore ouvertes du registre, tous runs confondus
+      (une seule Exécution tourne à la fois) ; idempotente, rend le nombre de réservations réglées.
   - `cache.cache_key(request: LLMRequest, provider) -> str` : sha256 de `canonical_json` de
     `model_id`, `max_tokens`, `temperature`, `seed`, `system`, messages (`role`, `content`) et
     `pass_id` ; `inputs` seulement si `provider == "fake"` ; `step`, `role`, `cache_system`,
