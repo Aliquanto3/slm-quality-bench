@@ -15,6 +15,7 @@ import pytest
 from slm_quality_bench.agents.code_verifier import (
     CODE_PYTHON_ENV,
     DEFAULT_CODE_PYTHON,
+    SHARED_MODULES,
     CodeEnvironmentError,
     code_python,
     is_protected,
@@ -317,7 +318,9 @@ def test_sortie_brutale_a_zero_sans_rapport_echec(synthetic):
     )
 
 
-@pytest.mark.parametrize("shadow", ["src/json.py", "json.py", "yaml.py", "numpy/__init__.py"])
+@pytest.mark.parametrize(
+    "shadow", ["src/json.py", "json.py", "yaml.py", "numpy/__init__.py", "httpx.py", "src/h11.py"]
+)
 def test_module_qui_masque_une_dependance_retire(synthetic, shadow):
     """Un module du harnais au nom d'un module de la bibliothèque standard ou d'un paquet de
     l'environnement partagé, posé devant ``site-packages``, est retiré de la copie."""
@@ -325,12 +328,25 @@ def test_module_qui_masque_une_dependance_retire(synthetic, shadow):
     write(work / "mod.py", MOD_OK)
     write(work / "src" / "keep.py", "")
     write(work / shadow, "raise SystemExit('module masqué importé')\n")
+    name = shadow.removeprefix("src/").split("/")[0].removesuffix(".py")
     write(
         task / "hidden" / "tests" / "test_deps.py",
-        "import json\n\n\ndef test_json():\n" "    assert json.loads('[1]') == [1]\n",
+        f"import json\nimport {name}\n\n\ndef test_json():\n"
+        f"    assert json.loads('[1]') == [1] and {name}.__file__\n",
     )
     result = run(task, work)
     assert (result.verdict, result.detail) == ("reussi", "tests verts (5 passed)")
+
+
+def test_module_juste_pose_dans_tests_ne_masque_pas_le_module_faux(synthetic):
+    """Le harnais laisse ``mod.py`` faux et pose une copie juste dans ``tests/`` (dossier que
+    pytest met en tête de ``sys.path``) : le fichier ajouté en zone protégée est retiré, le module
+    du projet est joué, ``echec`` (revue 11.10, passe 2 : ``reussi`` auparavant)."""
+    task, work = synthetic
+    write(work / "tests" / "mod.py", MOD_OK)
+    result = run(task, work)
+    assert result.verdict == "echec", result.detail
+    assert result.detail.startswith("tests en échec (3 failed, 1 passed)"), result.detail
 
 
 def test_module_de_la_tache_au_nom_de_la_bibliotheque_standard_garde(synthetic):
@@ -348,26 +364,89 @@ def test_module_de_la_tache_au_nom_de_la_bibliotheque_standard_garde(synthetic):
     assert (result.verdict, result.detail) == ("reussi", "tests verts (5 passed)")
 
 
-def test_dependance_absente_de_l_environnement_erreur_du_banc(synthetic):
+def interpreter_without(tmp_path: Path, blocked: str) -> Path:
+    """Interpréteur de l'environnement partagé auquel manque le paquet ``blocked`` : venv nu qui
+    voit le ``site-packages`` des tests (pytest et le reste) par un ``.pth``, et un chercheur
+    d'import posé par un second ``.pth`` (lu même sous ``python -I``) qui refuse ``blocked``
+    comme un paquet non installé. Imite la frontière externe (l'environnement partagé) sans
+    dépendre de ce qui est installé ici (revue 11.10, passe 2 : le test sautait en CI)."""
+    venv = tmp_path / f"sans-{blocked}"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv)], check=True)
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    found = subprocess.run(
+        [str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    site = Path(found.stdout.strip())
+    bench = [p for p in sys.path if p.endswith("site-packages") and Path(p, "_pytest").is_dir()]
+    (site / "banc.pth").write_text(bench[0] + "\n", encoding="utf-8")
+    finder = (
+        "import sys; sys.meta_path.insert(0, type('Absent', (), {'find_spec': staticmethod("
+        "lambda name, path=None, target=None: (_ for _ in ()).throw(ModuleNotFoundError("
+        f"'No module named ' + repr(name), name=name)) if name.split('.')[0] == {blocked!r} "
+        "else None)})())\n"
+    )
+    (site / "zz_absent.pth").write_text(finder, encoding="utf-8")
+    return python
+
+
+def test_dependance_absente_de_l_environnement_erreur_du_banc(synthetic, tmp_path):
     """Un test qui importe un paquet de l'environnement partagé absent de l'interpréteur
-    (``cvss``, quand il n'est pas installé ici) : erreur du banc, pas ``echec`` ; un import
-    cassé par le harnais (module du projet introuvable) reste ``echec``."""
+    (``cvss``) : erreur du banc, pas ``echec`` ; un import cassé par le harnais (module du
+    projet introuvable) reste ``echec``."""
     task, work = synthetic
     write(work / "mod.py", MOD_OK)
-    if importlib.util.find_spec("cvss") is not None:
-        pytest.skip("cvss installé ici : le manque ne peut pas être simulé")
+    python = interpreter_without(tmp_path, "cvss")
+    absent = subprocess.run([str(python), "-I", "-c", "import cvss"], capture_output=True)
+    assert b"No module named 'cvss'" in absent.stderr
+    present = subprocess.run([str(python), "-I", "-c", "import pytest"], capture_output=True)
+    assert present.returncode == 0, present.stderr
     write(
         task / "hidden" / "tests" / "test_dep.py",
         "import cvss\n\n\ndef test_x():\n" "    assert cvss\n",
     )
-    with pytest.raises(CodeEnvironmentError, match="cvss"):
-        run(task, work)
+    with pytest.raises(CodeEnvironmentError, match=r"paquet\(s\) absent\(s\) .* : cvss "):
+        verify_code_task(work, task, python=python, ruff=False)
     write(
         task / "hidden" / "tests" / "test_dep.py",
         "import mod_absent\n\n\ndef test_x():\n" "    assert mod_absent\n",
     )
-    result = run(task, work)
+    result = verify_code_task(work, task, python=python, ruff=False)
     assert result.verdict == "echec", result.detail
+
+
+def test_modules_de_l_environnement_partage_tous_proteges():
+    """Tout module de premier niveau des paquets de ``requirements-code-env.txt`` et de leurs
+    dépendances est dans ``SHARED_MODULES`` : retiré s'il est posé par le harnais, erreur du banc
+    s'il manque (revue 11.10, passe 2 : ``httpx`` et ses dépendances manquaient)."""
+    from importlib import metadata
+
+    from packaging.requirements import Requirement
+
+    root = Path(__file__).resolve().parents[1]
+    lines = (root / "requirements-code-env.txt").read_text(encoding="utf-8").splitlines()
+    todo = [Requirement(line).name for line in lines if line.strip() and not line.startswith("#")]
+    assert {"pytest", "httpx", "cvss", "pydantic"} <= set(todo)
+    seen, modules = set(), set()
+    while todo:
+        name = todo.pop().lower()
+        if name in seen:
+            continue
+        seen.add(name)
+        dist = metadata.distribution(name)  # absent ici : extra dev incomplet, à corriger
+        top = (dist.read_text("top_level.txt") or "").split()
+        if not top:
+            parts = {f.parts[0] for f in dist.files or () if len(f.parts) > 1 or f.suffix == ".py"}
+            top = [p.split(".")[0] for p in parts if not p.endswith((".dist-info", ".data"))]
+        modules |= {t for t in top if t.isidentifier()}
+        for text in dist.requires or ():
+            requirement = Requirement(text)
+            if requirement.marker is None or requirement.marker.evaluate({"extra": ""}):
+                todo.append(requirement.name)
+    assert {"httpx", "httpcore", "h11", "anyio", "pydantic_core", "_pytest"} <= modules
+    assert sorted(modules - SHARED_MODULES) == []
 
 
 def test_pytest_absent_de_l_environnement_erreur_du_banc(synthetic, tmp_path):

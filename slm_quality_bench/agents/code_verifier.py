@@ -9,9 +9,10 @@ les fichiers protégés y sont remis depuis le dossier de la tâche :
   un test supprimé, affaibli ou « corrigé » par le harnais est rejoué tel que fourni ;
 - les tests cachés de ``hidden/`` (version du commit), qui l'emportent sur ceux de ``fixture/``.
 
-Un ``conftest.py`` (à toute profondeur), un fichier de configuration de pytest ou un
-``sitecustomize.py`` ajouté par le harnais est retiré de la copie : il pourrait sauter ou
-maquiller les tests ; un module de la racine ou de ``src/`` qui porte le nom d'un module de la
+Un ``conftest.py`` (à toute profondeur), un fichier de configuration de pytest, un
+``sitecustomize.py`` ou un fichier d'une zone protégée (dossier ``tests/``, ``test_*.py``) ajouté
+par le harnais est retiré de la copie : il pourrait sauter ou maquiller les tests, ou masquer un
+module du projet depuis ``tests/`` ; un module de la racine ou de ``src/`` qui porte le nom d'un module de la
 bibliothèque standard ou d'un paquet de l'environnement partagé (``numpy/``, ``yaml.py``,
 ``pytest.py``…) aussi : placé devant ``site-packages`` sur ``PYTHONPATH``, il le masquerait. Puis
 pytest est joué avec l'interpréteur de l'environnement partagé (``$QUALITY_BENCH_CODE_PYTHON``,
@@ -76,6 +77,7 @@ SHARED_MODULES = frozenset(
         *("pytest", "_pytest", "py", "pluggy", "iniconfig", "packaging", "colorama", "pygments"),
         *("yaml", "_yaml", "numpy", "scipy", "cvss", "ruff"),
         *("pydantic", "pydantic_core", "annotated_types", "typing_extensions", "typing_inspection"),
+        *("httpx", "httpcore", "h11", "anyio", "certifi", "idna"),
     }
 )
 SHADOWED = SHARED_MODULES | frozenset(sys.stdlib_module_names)
@@ -157,15 +159,20 @@ def _module_name(name: str) -> str:
 
 
 def _strip_intruders(work: Path, protected: set[str], task_files: set[str]) -> list[str]:
-    """Retire les ``conftest.py`` (à toute profondeur), configurations de pytest et modules de
-    démarrage ajoutés par le harnais (absents de la tâche), et, à la racine et dans ``src/``,
+    """Retire les ``conftest.py`` (à toute profondeur), configurations de pytest, modules de
+    démarrage et fichiers des zones protégées (``tests/``, ``test_*.py``) ajoutés par le harnais
+    (absents de la tâche), et, à la racine et dans ``src/``,
     les modules qui masqueraient la bibliothèque standard ou un paquet de l'environnement partagé
     (sauf ceux de la tâche : ``task_files``, fichiers de ``fixture/`` et ``hidden/``). Rend leurs
     chemins."""
     removed: list[str] = []
     for relative in _files(work):
         name = relative.rsplit("/", 1)[-1]
+        # Un fichier ajouté là où la tâche protège (dossier ``tests/``, ``test_*.py``) n'est
+        # jamais joué, mais un module posé dans ``tests/`` (inséré dans ``sys.path`` par pytest)
+        # masquerait celui du projet : retiré aussi.
         intruder = name == "conftest.py" or name in CONFIG_FILES | STARTUP_FILES
+        intruder = intruder or is_protected(relative)
         if intruder and relative not in protected:
             (work / relative).unlink()
             removed.append(relative)
