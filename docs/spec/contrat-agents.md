@@ -98,7 +98,7 @@ Une ligne par passage (harnais, modèle, tâche, passage), écrite par le runner
 - `wall_s` : durée murale en secondes ; `started_at`, `ended_at` : ISO 8601 UTC `Z`, à la seconde.
 - `exit_code` : code de retour du harnais, `null` s'il a été tué (délai) ou jamais lancé.
 - `requests`, `tokens_in`, `tokens_out` : sommes sur les requêtes du passage vues au relais ; `max_request_tokens` : tokens d'entrée de la plus longue requête (palier 8 192 déduit, 11.8). `null` si le relais n'a rien pu compter (erreur du banc).
-- `egress` : cibles `hôte:port` des connexions sortantes vues (proxy piège ou relevé direct) ; `outside_writes` : chemins écrits hors du dossier de travail. 50 entrées au plus chacune. Une liste non vide impose `invalide` avec le motif correspondant, sauf `bench_error`.
+- `egress` : cibles `hôte:port` des connexions sortantes vues (proxy piège ou relevé direct) ; `outside_writes` : chemins écrits hors du dossier de travail et hors de `config_dir` du passage (profil redirigé, `TEMP`, configuration et journaux du harnais, § 6). 50 entrées au plus chacune. Une liste non vide impose `invalide` avec le motif correspondant, sauf `bench_error`.
 - `bench_error` : texte de l'erreur du banc (relais arrêté, Ollama en panne, vérificateur qui lève…), renseigné si et seulement si `invalid_reason = bench_error`.
 - `output_tail` : fin de la sortie standard et d'erreur du harnais, 4 096 octets UTF-8 au plus (`output_tail()`). Elle peut contenir une sortie de modèle : ces lignes ne sortent que vers le dépôt privé de résultats.
 
@@ -152,7 +152,7 @@ Un module par harnais dans `agents/adapters/`, nommé d'après l'identifiant (`p
 - `environment(ctx)` : variables ajoutées à l'environnement du passage (liste blanche et profil redirigé, ci-dessous) ;
 - `config_files(ctx)` : fichiers à écrire, chemin relatif à `ctx.config_dir` → texte.
 
-`RunContext` porte `workdir`, `config_dir` (hors de `workdir`), `relay_url`, `proxy_url`, `model`, `instruction`, `num_ctx` et `timeout_s`. Un adaptateur ne lance aucun processus et n'écrit aucun fichier. `discover_adapters()` parcourt le dossier (modules sans `_` initial) et refuse un module sans `ADAPTER`, un identifiant hors liste ou en double. Une aide commune à plusieurs adaptateurs s'appelle `_<nom>.py`.
+`RunContext` porte `workdir`, `config_dir` (hors de `workdir`, neuf et vide à chaque passage : le profil redirigé n'est jamais partagé entre passages ni entre harnais), `relay_url`, `proxy_url`, `model`, `instruction`, `num_ctx` et `timeout_s`. Un adaptateur ne lance aucun processus et n'écrit aucun fichier. `discover_adapters()` parcourt le dossier (modules sans `_` initial) et refuse un module sans `ADAPTER`, un identifiant hors liste ou en double. Une aide commune à plusieurs adaptateurs s'appelle `_<nom>.py`.
 
 Environnement d'un passage (`_common.harness_environment(adapter, ctx)`, puis `guard.env(…)` du § 8), dans cet ordre, chaque étape l'emportant sur la précédente :
 
