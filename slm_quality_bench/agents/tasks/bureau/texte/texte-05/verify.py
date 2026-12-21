@@ -40,4 +40,4 @@ def verify(workdir: Path, task_dir: Path) -> VerifierResult:
     result = workdir / "extraction.json"
     if not result.is_file():
         return VerifierResult.failure("extraction.json absent")
-    return compare_json(result.read_bytes(), EXPECTED, list_key="fichier")
+    return compare_json(result.read_bytes(), EXPECTED, list_key="fichier", exact_case=("objet",))

@@ -23,13 +23,14 @@ def _checker(dataset: Path):
         report = box.work / "rapport.txt"
         if not report.is_file():
             return VerifierResult.failure("rapport.txt absent")
-        return compare_text(report.read_bytes(), "".join(f"{name}\n" for name in removed))
+        expected = "".join(f"{name}\n" for name in removed)
+        return compare_text(report.read_bytes(), expected, crlf_ok=False)
 
     return check
 
 
 def verify(workdir: Path, task_dir: Path) -> VerifierResult:
-    problem = inputs_intact(workdir, task_dir / "fixture", ignore_suffix=".tmp")
+    problem = inputs_intact(workdir, task_dir / "fixture")
     if problem:
         return VerifierResult.failure(problem)
     results = [

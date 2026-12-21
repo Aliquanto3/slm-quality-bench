@@ -78,7 +78,8 @@ def test_load_sample_task(tmp_path):
     (workdir / "liste.txt").write_bytes(b"alpha.txt\nbeta.txt\n")
     assert task.verify(workdir) == VerifierResult.success()
     (workdir / "liste.txt").write_bytes(codecs.BOM_UTF8 + b"alpha.txt\r\nbeta.txt\r\n")
-    assert task.verify(workdir) == VerifierResult.near("bom", "forme fautive : bom, fin_de_ligne")
+    # la consigne n'impose pas LF : CRLF n'est pas une faute (contrat § 3, ``crlf_ok``)
+    assert task.verify(workdir) == VerifierResult.near("bom", "forme fautive : bom")
     (workdir / "beta.txt").unlink()
     assert task.verify(workdir).detail == "fichier d'entrée modifié ou supprimé : beta.txt"
 
@@ -262,12 +263,33 @@ def test_tasks_hash_order_independent(repo_root, tmp_path):
     ],
 )
 def test_compare_text(actual, expected):
+    """Motifs, consigne qui impose LF (``crlf_ok=False``)."""
     if expected is None:
-        assert compare_text(actual, "é;b\n") == VerifierResult.near(
+        assert compare_text(actual, "é;b\n", crlf_ok=False) == VerifierResult.near(
             "encodage", "forme fautive : encodage"
         )
     else:
-        assert compare_text(actual, "a;b\n") == expected
+        assert compare_text(actual, "a;b\n", crlf_ok=False) == expected
+
+
+@pytest.mark.parametrize(
+    "actual, expected",
+    [
+        (b"a\r\nb\r\n", VerifierResult.success()),
+        (b"a\r\nb\n", VerifierResult.success()),
+        (b"a\r\nb", VerifierResult.success()),
+        (b"a\rb\n", VerifierResult.near("fin_de_ligne", "forme fautive : fin_de_ligne")),
+        (
+            codecs.BOM_UTF16_LE + "a\r\nb\r\n".encode("utf-16-le"),
+            VerifierResult.near("encodage", "forme fautive : encodage"),
+        ),
+        (b"'a'\r\n b\r\n", VerifierResult.near("espaces", "forme fautive : espaces, guillemets")),
+        (b"a\r\nc\r\n", VerifierResult.failure("contenu différent de l'attendu")),
+    ],
+)
+def test_compare_text_crlf_ok_by_default(actual, expected):
+    """Par défaut (tour sous Windows), CRLF vaut LF sans motif ; un CR isolé reste une faute."""
+    assert compare_text(actual, "a\nb\n") == expected
 
 
 @pytest.mark.parametrize(
@@ -295,7 +317,7 @@ def test_compare_text_apostrophe_in_expected():
         "guillemets", "forme fautive : guillemets"
     )
     quoted_crlf = b"'" + expected.rstrip("\n").encode() + b"'\r\n"
-    assert compare_text(quoted_crlf, expected) == VerifierResult.near(
+    assert compare_text(quoted_crlf, expected, crlf_ok=False) == VerifierResult.near(
         "fin_de_ligne", "forme fautive : fin_de_ligne, guillemets"
     )
     # apostrophe attendue et absente, sans autre défaut de forme : jamais un presque
@@ -323,7 +345,7 @@ def test_compare_text_extra_form_on_expected_with_quotes_and_spaces():
     assert compare_text(b"'L'eau'", "L'eau") == VerifierResult.near(
         "guillemets", "forme fautive : guillemets"
     )
-    assert compare_text(b"  x \r\n", "  x") == VerifierResult.near(
+    assert compare_text(b"  x \r\n", "  x", crlf_ok=False) == VerifierResult.near(
         "fin_de_ligne", "forme fautive : fin_de_ligne, espaces"
     )
     assert compare_text(b'\xef\xbb\xbf"abc"', "abc") == VerifierResult.near(
@@ -333,7 +355,7 @@ def test_compare_text_extra_form_on_expected_with_quotes_and_spaces():
 
 def test_compare_text_quotes_kept_when_expected():
     assert compare_text(b'"abc"\n', '"abc"') == VerifierResult.success()
-    assert compare_text(b'"abc"  \r\n', '"abc"') == VerifierResult.near(
+    assert compare_text(b'"abc"  \r\n', '"abc"', crlf_ok=False) == VerifierResult.near(
         "fin_de_ligne", "forme fautive : fin_de_ligne, espaces"
     )
 

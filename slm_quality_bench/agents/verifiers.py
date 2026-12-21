@@ -1,13 +1,20 @@
 """Aides des vérificateurs des tâches de bureau des familles ``texte`` et ``scripts`` (11.4).
 
 - ``compare_json`` : comparaison sémantique d'un fichier JSON (clés, valeurs normalisées, ordre
-  libre des clés et, au premier niveau, des éléments d'une liste) ;
+  libre des clés et, au premier niveau, des éléments d'une liste ; casse exigée pour les clés
+  dont la consigne veut la valeur « telle qu'écrite ») ;
 - ``sandbox`` et ``check_script`` : exécution d'un script rendu par le harnais sur un jeu de
   fichiers que celui-ci n'a pas vu, dans un dossier temporaire, avec un délai court et un
-  environnement réduit. Aucun réseau n'est ouvert par le vérificateur ; l'environnement n'a ni
-  proxy ni identifiant. Un script qui écrit dans le dossier parent du dossier de travail ou dans
-  son dossier temporaire est un ``echec``. Limite connue : une écriture par chemin absolu ailleurs
-  sur le disque n'est pas vue ici, c'est le relevé ``outside_writes`` du runner qui la voit.
+  environnement réduit, sans identifiant ni jeton. Le réseau n'est pas coupé : les variables
+  ``HTTP_PROXY``, ``HTTPS_PROXY`` et ``ALL_PROXY`` pointent vers un port fermé de
+  ``127.0.0.1`` (piège à proxy), ce qui fait échouer les clients HTTP qui les lisent (urllib,
+  requests, curl) ; une connexion directe (socket, ``Invoke-WebRequest`` de Windows PowerShell,
+  qui suit le proxy du système) reste possible et n'est pas détectée ici. Au délai, tout l'arbre
+  de processus du script est tué (objet de tâche Windows, groupe de processus ailleurs), et il
+  l'est aussi à sa fin normale. Un script qui écrit dans le dossier parent du dossier de travail
+  ou dans son dossier temporaire est un ``echec``. Limite connue : une écriture par chemin
+  absolu ailleurs sur le disque n'est pas vue ici, c'est le relevé ``outside_writes`` du runner
+  qui la voit.
 
 Les ``verify.py`` des tâches sont chargés seuls (sans paquet parent) : ils importent ce module
 par son chemin absolu de paquet.
@@ -23,32 +30,42 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Collection, Iterator, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .checks import _decode
+from .checks import decode_text
 from .schema import VerifierResult
 
 SCRIPT_TIMEOUT_S = 30
+PROXY_TRAP = "http://127.0.0.1:9"  # port « discard », fermé : toute requête par proxy échoue
 _NUMBER = re.compile(r"^-?\d+(?:[.,]\d+)?$")
 
 
 # --- JSON -----------------------------------------------------------------------------------
 
 
-def _norm_str(value: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", value).split()).casefold()
+def _norm_str(value: str, exact_case: bool = False) -> str:
+    text = " ".join(unicodedata.normalize("NFC", value).split())
+    return text if exact_case else text.casefold()
 
 
 def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _diff(actual: Any, expected: Any, path: str, problems: list[str], soft: list[str]) -> None:
-    """Remplit ``problems`` (contenu faux) et ``soft`` (bon contenu, mauvais type)."""
+def _diff(
+    actual: Any,
+    expected: Any,
+    path: str,
+    problems: list[str],
+    soft: list[str],
+    exact_case: Collection[str] = (),
+) -> None:
+    """Remplit ``problems`` (contenu faux) et ``soft`` (bon contenu, mauvais type). Les chaînes
+    des clés nommées dans ``exact_case`` sont comparées à la casse près."""
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             problems.append(f"{path or 'racine'} : objet attendu")
@@ -60,13 +77,14 @@ def _diff(actual: Any, expected: Any, path: str, problems: list[str], soft: list
         if extra:
             problems.append(f"{path or 'racine'} : clés en trop {extra}")
         for key in sorted(set(expected) & set(actual)):
-            _diff(actual[key], expected[key], f"{path}.{key}" if path else key, problems, soft)
+            name = f"{path}.{key}" if path else key
+            _diff(actual[key], expected[key], name, problems, soft, exact_case)
     elif isinstance(expected, list):
         if not isinstance(actual, list) or len(actual) != len(expected):
             problems.append(f"{path or 'racine'} : liste de {len(expected)} éléments attendue")
             return
         for rank, (got, want) in enumerate(zip(actual, expected, strict=True)):
-            _diff(got, want, f"{path}[{rank}]", problems, soft)
+            _diff(got, want, f"{path}[{rank}]", problems, soft, exact_case)
     elif _is_number(expected):
         if _is_number(actual):
             if abs(float(actual) - float(expected)) > 1e-9:
@@ -79,18 +97,26 @@ def _diff(actual: Any, expected: Any, path: str, problems: list[str], soft: list
         else:
             problems.append(f"{path} : nombre attendu")
     elif isinstance(expected, str):
-        if not isinstance(actual, str) or _norm_str(actual) != _norm_str(expected):
+        case = path.rsplit(".", 1)[-1] in exact_case
+        if not isinstance(actual, str) or _norm_str(actual, case) != _norm_str(expected, case):
             problems.append(f"{path} : valeur {actual!r} au lieu de {expected!r}")
-    elif actual != expected:
+    elif type(actual) is not type(expected) or actual != expected:  # True n'est pas 1
         problems.append(f"{path} : valeur {actual!r} au lieu de {expected!r}")
 
 
-def compare_json(actual: bytes, expected: Any, *, list_key: str | None = None) -> VerifierResult:
+def compare_json(
+    actual: bytes,
+    expected: Any,
+    *,
+    list_key: str | None = None,
+    exact_case: Collection[str] = (),
+) -> VerifierResult:
     """``reussi`` si le JSON ``actual`` dit la même chose que ``expected`` (clés exactes, chaînes
-    comparées sans casse ni espaces superflus, nombres égaux, ordre des clés libre ; avec
-    ``list_key``, ordre libre des éléments d'une liste d'objets, repérés par cette clé).
+    comparées sans espaces superflus et sans casse, sauf celles des clés de ``exact_case``,
+    nombres égaux, booléens et ``null`` de même type, ordre des clés libre ; avec ``list_key``,
+    ordre libre des éléments d'une liste d'objets, repérés par cette clé).
     ``presque`` pour un BOM, un encodage ou un nombre écrit en texte ; ``echec`` sinon."""
-    text, faults = _decode(actual)
+    text, faults = decode_text(actual)
     if text is None:
         return VerifierResult.failure("fichier illisible (ni UTF-8, ni UTF-16, ni cp1252)")
     try:
@@ -105,7 +131,7 @@ def compare_json(actual: bytes, expected: Any, *, list_key: str | None = None) -
         want, _ = _by_key(expected, list_key, "attendu")
     problems: list[str] = []
     soft: list[str] = []
-    _diff(got, want, "", problems, soft)
+    _diff(got, want, "", problems, soft, exact_case)
     if problems:
         return VerifierResult.failure("; ".join(problems[:3])[:450])
     if soft:
@@ -196,34 +222,101 @@ class Sandbox:
         for name in ("PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "ComSpec", "PATHEXT"):
             if name in os.environ:
                 env[name] = os.environ[name]
-        if os.name != "nt":
+        for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+            env[name] = PROXY_TRAP
+        env["NO_PROXY"] = ""
+        if os.name != "nt":  # sous Windows, les noms de variables ignorent la casse
+            env.update({name.lower(): value for name, value in env.items() if "PROXY" in name})
             env["HOME"] = str(self.tmp)
             env["LANG"] = "C.UTF-8"
         return env
 
-    def run(self, argv: Sequence[str], timeout_s: int = SCRIPT_TIMEOUT_S) -> Outcome:
-        try:
-            done = subprocess.run(
+    def run(self, argv: Sequence[str], timeout_s: float = SCRIPT_TIMEOUT_S) -> Outcome:
+        """Lance ``argv`` dans ``work``. Sorties dans des fichiers temporaires et non des tubes :
+        un petit-enfant qui garderait un tube ouvert ne fait pas attendre au-delà du délai. Tout
+        l'arbre de processus est tué à la fin, délai dépassé ou non."""
+        with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            process = subprocess.Popen(
                 list(argv),
                 cwd=self.work,
                 env=self.env(),
-                capture_output=True,
-                timeout=timeout_s,
                 stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=err,
+                start_new_session=os.name != "nt",
             )
-        except subprocess.TimeoutExpired:
-            return Outcome(None, "", "", True)
-        return Outcome(
-            done.returncode,
-            done.stdout.decode("utf-8", errors="replace"),
-            done.stderr.decode("utf-8", errors="replace"),
-            False,
-        )
+            job = _windows_job(process)
+            try:
+                returncode: int | None = process.wait(timeout=timeout_s)
+            except subprocess.TimeoutExpired:
+                returncode = None
+            finally:
+                _kill_tree(process, job)
+            if returncode is None:
+                return Outcome(None, "", "", True)
+            out.seek(0)
+            err.seek(0)
+            return Outcome(
+                returncode,
+                out.read().decode("utf-8", errors="replace"),
+                err.read().decode("utf-8", errors="replace"),
+                False,
+            )
 
     def outside_writes(self) -> list[str]:
         names = [p.name for p in self.root.iterdir() if p.name not in ("work", "tmp")]
         names += [f"tmp/{p.name}" for p in self.tmp.iterdir()]
         return sorted(names)
+
+
+def _windows_job(process: subprocess.Popen) -> int | None:
+    """Objet de tâche Windows qui contient ``process`` (et les processus qu'il lancera), ou
+    ``None`` hors Windows ou si l'affectation échoue (repli : ``taskkill /T``)."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel32.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    job = kernel32.CreateJobObjectW(None, None)
+    if not job:
+        return None
+    if not kernel32.AssignProcessToJobObject(job, int(process._handle)):  # type: ignore[attr-defined]
+        kernel32.CloseHandle(job)
+        return None
+    return job
+
+
+def _kill_tree(process: subprocess.Popen, job: int | None) -> None:
+    """Tue ``process`` et ses descendants, puis attend la fin de ``process``."""
+    if os.name == "nt":
+        if job is not None:
+            import ctypes
+            from ctypes import wintypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+            kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            kernel32.TerminateJobObject(job, 1)
+            kernel32.CloseHandle(job)
+        elif process.poll() is None:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(process.pid)],
+                capture_output=True,
+                check=False,
+            )
+    else:
+        import signal
+
+        with suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+    if process.poll() is None:
+        process.kill()
+    process.wait()
 
 
 @contextmanager

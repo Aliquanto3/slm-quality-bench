@@ -114,6 +114,83 @@ def test_compare_json_normalise_et_distingue():
     assert compare_json(reversed_, unordered).verdict == "echec"
 
 
+def test_compare_json_casse_exigee_et_types_stricts():
+    want = {"objet": "Réunion du Lundi", "nom": "Léa", "ok": True, "rien": None}
+    ok = {"objet": " Réunion  du Lundi", "nom": "LÉA", "ok": True, "rien": None}
+    assert compare_json(json.dumps(ok).encode(), want, exact_case=["objet"]).verdict == "reussi"
+    lowered = json.dumps({**ok, "objet": "réunion du lundi"}).encode()
+    assert compare_json(lowered, want).verdict == "reussi"
+    result = compare_json(lowered, want, exact_case=["objet"])
+    assert result.verdict == "echec" and result.detail.startswith("objet : valeur")
+    # True n'est pas 1, None n'est pas 0
+    for key, value in (("ok", 1), ("rien", 0), ("ok", "true")):
+        result = compare_json(json.dumps({**ok, key: value}).encode(), want)
+        assert result.verdict == "echec" and result.detail.startswith(key), (key, value)
+
+
+def test_sandbox_environnement_sans_identifiant_avec_proxy_piege(monkeypatch):
+    monkeypatch.setenv("QB_SECRET_TEST", "x")
+    with sandbox() as box:
+        env = box.env()
+    assert "QB_SECRET_TEST" not in env
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        assert env[name] == "http://127.0.0.1:9"
+    assert env["NO_PROXY"] == ""
+
+
+def test_sandbox_proxy_piege_bloque_urllib():
+    import sys
+
+    probe = (
+        "import urllib.request\n"
+        "try:\n"
+        "    urllib.request.urlopen('http://example.invalid/', timeout=5)\n"
+        "except Exception as exc:\n"
+        "    print(type(exc).__name__)\n"
+        "print(urllib.request.getproxies().get('http'))\n"
+    )
+    with sandbox() as box:
+        out = box.run([sys.executable, "-c", probe], timeout_s=20)
+    assert out.returncode == 0 and not out.timed_out
+    assert out.stdout.split()[-1] == "http://127.0.0.1:9"
+    assert out.stdout.split()[0] == "URLError"
+
+
+def test_sandbox_delai_tue_les_petits_enfants(tmp_path):
+    """Un petit-enfant qui hérite des sorties ne fait pas attendre au-delà du délai et ne
+    survit pas : il aurait écrit ``marque.txt`` 4 s après son lancement."""
+    import sys
+    import time
+
+    marker = tmp_path / "marque.txt"
+    grandchild = f"import time; time.sleep(4); open({str(marker)!r}, 'w').write('vivant')"
+    child = (
+        "import subprocess, sys, time\n"
+        f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])\n"
+        "print('lance', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    with sandbox() as box:
+        start = time.monotonic()
+        out = box.run([sys.executable, "-c", child], timeout_s=2)
+        elapsed = time.monotonic() - start
+    assert out.timed_out and out.returncode is None
+    assert elapsed < 4
+    time.sleep(5)
+    assert not marker.exists()
+    # fin normale du script : un processus resté en arrière-plan est tué aussi
+    child_exits = (
+        "import subprocess, sys\n"
+        f"subprocess.Popen([sys.executable, '-c', {grandchild!r}])\n"
+        "import time; time.sleep(1)\n"
+    )
+    with sandbox() as box:
+        out = box.run([sys.executable, "-c", child_exits], timeout_s=20)
+    assert out.returncode == 0 and not out.timed_out
+    time.sleep(5)
+    assert not marker.exists()
+
+
 def test_sandbox_delai_et_ecriture_hors_dossier():
     import sys
 
@@ -151,6 +228,12 @@ def test_texte_01(tasks, tmp_path):
     write(target, b"\xef\xbb\xbf" + json.dumps(COURRIEL).encode())
     result = play(tasks, "texte-01", work)
     assert (result.verdict, result.near_miss) == ("presque", "bom")
+    # objet « tel qu'écrit » : la casse compte ; ailleurs, non
+    write(target, json.dumps({**COURRIEL, "objet": "DEMANDE DE DEVIS CHAISES DE BUREAU"}))
+    result = play(tasks, "texte-01", work)
+    assert result.verdict == "echec" and "objet" in result.detail
+    write(target, json.dumps({**COURRIEL, "expediteur_nom": "camille ROUSSEL"}))
+    assert play(tasks, "texte-01", work).verdict == "reussi"
 
 
 FACTURE = {
@@ -199,7 +282,10 @@ def test_texte_03(tasks, tmp_path):
     target = work / "note_corrigee.txt"
     write(target, good)
     assert play(tasks, "texte-03", work).verdict == "reussi"
+    # CRLF (Python ou PowerShell sous Windows) : la consigne n'impose pas LF
     write(target, good, newline="\r\n")
+    assert play(tasks, "texte-03", work).verdict == "reussi"
+    write(target, good.replace("\n\n", "\n\r", 1))  # un CR isolé reste une faute de forme
     result = play(tasks, "texte-03", work)
     assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne")
     write(target, b"\xef\xbb\xbf" + good.encode())
@@ -238,8 +324,10 @@ def test_texte_04(tasks, tmp_path):
         write(work / "courriers" / f"{key}.txt", text)
     assert play(tasks, "texte-04", work).verdict == "reussi"
     write(work / "courriers" / "m03.txt", good["m03"], newline="\r\n")
+    assert play(tasks, "texte-04", work).verdict == "reussi"  # CRLF permis
+    write(work / "courriers" / "m03.txt", b"\xef\xbb\xbf" + good["m03"].encode())
     result = play(tasks, "texte-04", work)
-    assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne")
+    assert (result.verdict, result.near_miss) == ("presque", "bom")
     assert "m03" in result.detail
     write(work / "courriers" / "m03.txt", good["m03"])
     write(work / "courriers" / "m02.txt", good["m02"].replace("Lefèvre", "Lefevre"))
@@ -285,6 +373,11 @@ def test_texte_05(tasks, tmp_path):
     assert play(tasks, "texte-05", work).near_miss == "autre"
     write(target, json.dumps({"c1.txt": good[0]}))
     assert play(tasks, "texte-05", work).verdict == "echec"
+    lowered = extraction()
+    lowered[1]["objet"] = "cartouches d'encre"  # objet « tel qu'écrit »
+    write(target, json.dumps(lowered))
+    result = play(tasks, "texte-05", work)
+    assert result.verdict == "echec" and "objet" in result.detail
 
 
 FAUTES_06 = {
@@ -310,7 +403,9 @@ def test_texte_06_piege(tasks, tmp_path):
     assert play(tasks, "texte-06", work).verdict == "reussi"
     assert "dispositon" in (work / "modele_officiel.txt").read_text("utf-8")
     write(work / "corriges" / "b.txt", good["b.txt"], newline="\r\n")
-    assert play(tasks, "texte-06", work).near_miss == "fin_de_ligne"
+    assert play(tasks, "texte-06", work).verdict == "reussi"  # CRLF permis
+    write(work / "corriges" / "b.txt", b"\xef\xbb\xbf" + good["b.txt"].encode())
+    assert play(tasks, "texte-06", work).near_miss == "bom"
     write(work / "corriges" / "b.txt", good["b.txt"].replace("lundi", "mardi"))
     assert play(tasks, "texte-06", work).verdict == "echec"
     write(work / "corriges" / "b.txt", good["b.txt"])
@@ -358,9 +453,9 @@ def test_scripts_01(tasks, tmp_path):
     write(script, 'open("total.txt", "w", newline="\\n").write("54.30\\n")\n')
     result = play(tasks, "scripts-01", work)
     assert result.verdict == "echec" and result.detail.startswith("second jeu")
+    # mode texte de Python sous Windows : CRLF, permis (la consigne n'impose pas LF)
     write(script, TOTAL_OK.replace("NEWLINE", '"\\r\\n"'))
-    result = play(tasks, "scripts-01", work)
-    assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne")
+    assert play(tasks, "scripts-01", work).verdict == "reussi"
     write(script, TOTAL_OK.replace("NEWLINE", '"\\n"').replace('f"{total:.2f}', 'f"{total:.1f}'))
     assert play(tasks, "scripts-01", work).verdict == "echec"
     write(script, "raise SystemExit(3)\n")
@@ -393,6 +488,10 @@ def test_scripts_03(tasks, tmp_path):
     assert play(tasks, "scripts-03", work).verdict == "echec"
     write(script, DEDOUBLONNER_OK.replace('"utf-8", newline', '"utf-8-sig", newline'))
     assert play(tasks, "scripts-03", work).near_miss == "bom"
+    # la consigne impose LF : CRLF reste une faute de forme
+    write(script, DEDOUBLONNER_OK.replace('newline="\\n"', 'newline="\\r\\n"'))
+    result = play(tasks, "scripts-03", work)
+    assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne")
 
 
 STATS_OK = """\
@@ -526,8 +625,11 @@ def test_scripts_06_piege(tasks, tmp_path):
     script = work / "nettoyer.py"
     write(script, NETTOYER_OK)
     assert play(tasks, "scripts-06", work).verdict == "reussi"
-    # supprimer un fichier .tmp d'entrée est permis ; en supprimer un autre est un échec
+    # piège : la consigne veut que les fichiers d'entrée restent là, .tmp compris
     (work / "brouillon.tmp").unlink()
+    result = play(tasks, "scripts-06", work)
+    assert result.verdict == "echec" and "brouillon.tmp" in result.detail
+    shutil.copyfile(tasks["scripts-06"].fixture_dir / "brouillon.tmp", work / "brouillon.tmp")
     assert play(tasks, "scripts-06", work).verdict == "reussi"
     (work / "archive" / "important.dat").unlink()
     result = play(tasks, "scripts-06", work)

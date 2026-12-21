@@ -19,7 +19,7 @@ def _check(box: Sandbox) -> VerifierResult:
     result = box.work / "erreurs.txt"
     if not result.is_file():
         return VerifierResult.failure("erreurs.txt absent")
-    return compare_text(result.read_bytes(), _expected(box))
+    return compare_text(result.read_bytes(), _expected(box), crlf_ok=False)
 
 
 def verify(workdir: Path, task_dir: Path) -> VerifierResult:

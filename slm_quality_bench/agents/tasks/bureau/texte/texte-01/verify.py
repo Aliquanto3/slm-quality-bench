@@ -21,4 +21,4 @@ def verify(workdir: Path, task_dir: Path) -> VerifierResult:
     result = workdir / "courriel.json"
     if not result.is_file():
         return VerifierResult.failure("courriel.json absent")
-    return compare_json(result.read_bytes(), EXPECTED)
+    return compare_json(result.read_bytes(), EXPECTED, exact_case=("objet",))
