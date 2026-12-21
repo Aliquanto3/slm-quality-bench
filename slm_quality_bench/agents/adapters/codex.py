@@ -13,15 +13,29 @@ from ...common.canonical import plain_json
 from . import RunContext
 from ._common import npm_modules, relay_v1, semver
 
+# ``[features] plugins = false`` : sans lui, la synchro des greffons « curated » joint
+# github.com, api.github.com puis chatgpt.com à chaque démarrage (``core-plugins/src/manager.rs``
+# l. 1033-1048, ``features/src/lib.rs`` l. 2138-2143 en rust-v0.179.0) ; un CODEX_HOME neuf n'a
+# aucun greffon installé, la consigne et les outils envoyés au modèle ne changent pas.
+# Trousseau du système : identifiants de connexion et d'OAuth MCP en fichier sous CODEX_HOME,
+# explicitement (``cli_auth_credentials_store`` vaut déjà ``file`` par défaut,
+# ``config/src/types.rs`` l. 154-164 ; ``mcp_oauth_credentials_store`` vaut ``auto``, trousseau
+# d'abord, l. 169-175) ; les entrées de trousseau de Codex sont de toute façon nommées d'après
+# l'empreinte du chemin de CODEX_HOME (``login/src/auth/storage.rs`` l. 428-438).
 _CONFIG = """model = {model}
 model_provider = "ollama"
 check_for_update_on_startup = false
+cli_auth_credentials_store = "file"
+mcp_oauth_credentials_store = "file"
 
 [analytics]
 enabled = false
 
 [feedback]
 enabled = false
+
+[features]
+plugins = false
 """
 
 

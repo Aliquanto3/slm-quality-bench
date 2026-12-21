@@ -66,7 +66,11 @@ class VibeAdapter:
         ]
 
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
-        return {"VIBE_HOME": str(ctx.config_dir)}
+        # Trousseau du système coupé (``vibe/utils/keyring.py`` l. 63-64, 263, 384, 458 en
+        # 3.2.3) : le profil redirigé ne le couvre pas ; la clé Mistral du poste, trouvée par le
+        # fournisseur ``mistral`` par défaut, déclenchait la lecture de la configuration
+        # d'organisation sur chat.mistral.ai (``app_server/_org_config_service.py`` l. 148-159).
+        return {"VIBE_HOME": str(ctx.config_dir), "VIBE_TEST_DISABLE_KEYRING": "1"}
 
     def config_files(self, ctx: RunContext) -> Mapping[str, str]:
         text = _CONFIG.format(api_base=_toml_str(relay_v1(ctx)), model=_toml_str(ctx.model))
