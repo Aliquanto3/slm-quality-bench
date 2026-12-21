@@ -32,7 +32,7 @@ Rebase sur `origin/main` 431ee6b (11.5 fusionnée) : 1 commit, sans conflit ; 59
 - **Nit**, low, second avis 7 — profils Vibe et OpenCode modifiés sur le poste : sans objet, profil redirigé et `VIBE_HOME`, `OPENCODE_CONFIG_DIR` sous `config_dir`.
 - Complexité : aucun constat.
 
-### Passe 2 (2026-12-21, SHA revu e6c0dbf, CI en cours au rendu : run 50806213935, qualité verte, tests en attente)
+### Passe 2 (2026-12-21, SHA revu e6c0dbf, CI verte)
 
 Relu `a652ded..e6c0dbf` ; `origin/main` inchangé (431ee6b), pas de rebase. Vérifié sur le poste, sans appel de modèle, sous `harness_environment` réel et un `config_dir` neuf : les 5 exécutables résolus (`harness_root()` pour Goose, Codex, OpenCode ; `local_bin()` pour Vibe et Claude Code) sont ceux que donne `Get-Command` et rendent les versions épinglées ; `claude --help` (2.1.353) accepte `--disallowedTools <tools...>` en liste séparée par virgules, suivie d'une autre option, donc rien d'avalé ; `settings.json` écrit à la racine de `config_dir` = `CLAUDE_CONFIG_DIR` ; `opencode debug paths` place data, cache, config, state, log et tmp sous `config_dir/home` et `config_dir/tmp`, sans ses `XDG_*` ; `goose info -v` : config, sessions et journaux sous `config_dir`. `AdapterError` de `semver` n'est levée que par `parse_version`, que ni `discover_adapters` ni aucun code du banc n'appelle encore : pas de plantage du registre.
 
