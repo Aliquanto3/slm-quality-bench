@@ -12,7 +12,7 @@ import pytest
 from slm_quality_bench.agents import adapters
 from slm_quality_bench.agents.adapters import AdapterError, HarnessAdapter, discover_adapters
 from slm_quality_bench.agents.checks import compare_text
-from slm_quality_bench.agents.schema import VerifierResult
+from slm_quality_bench.agents.schema import HARNESSES, VerifierResult
 from slm_quality_bench.agents.tasks import (
     TASKS_ROOT,
     TaskError,
@@ -37,7 +37,7 @@ instruction: Corrige le test qui échoue.
 source: {{repo: Aliquanto3/depot-prive, commit: 0123abc, license: private, private: {private}}}
 """
 VERIFY = (
-    "from slm_quality_bench.agents.schema import VerifierResult\n\n\n"
+    "from slm_quality_bench.agents.schema import HARNESSES, VerifierResult\n\n\n"
     "def verify(workdir, task_dir):\n    return VerifierResult.success()\n"
 )
 
@@ -341,8 +341,11 @@ def test_compare_text_quotes_kept_when_expected():
 # --- Registre d'adaptateurs ------------------------------------------------------------------
 
 
-def test_registry_empty():
-    assert discover_adapters() == {}
+def test_registry_ids_are_known_and_match_their_adapter():
+    """Le dossier réel : chaque adaptateur porte l'identifiant sous lequel il est rangé."""
+    registry = discover_adapters()
+    assert set(registry) <= set(HARNESSES)
+    assert all(adapter.id == key for key, adapter in registry.items())
 
 
 FAKE = """\
@@ -375,10 +378,11 @@ ADAPTER = _Fake()
 
 @pytest.fixture
 def extra_adapter_dir(tmp_path, monkeypatch):
-    """Dossier supplémentaire du paquet ``adapters`` (sans toucher au dépôt), modules purgés."""
+    """Seul dossier du paquet ``adapters`` (sans toucher au dépôt) : les vrais adaptateurs n'y
+    sont pas, leurs identifiants restent libres ; modules purgés ensuite."""
     directory = tmp_path / "adapters_extra"
     directory.mkdir()
-    monkeypatch.setattr(adapters, "__path__", [*adapters.__path__, str(directory)])
+    monkeypatch.setattr(adapters, "__path__", [str(directory)])
     yield directory
     for name in [name for name in sys.modules if name.startswith(adapters.__name__ + ".")]:
         del sys.modules[name]

@@ -89,6 +89,7 @@ STATS_MODULES = {
                 "llamacpp/judge_server.py",
                 "judge/systemone.py",
                 "decision/hosted.py",
+                "agents/temoin_harness.py",  # harnais témoin : client du relais local (AD-21)
                 "agents/relay.py",  # relais local du banc harnais (AD-21) : amont Ollama
             },
         ),

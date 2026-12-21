@@ -63,8 +63,9 @@ class HarnessAdapter(Protocol):
         ...
 
     def environment(self, ctx: RunContext) -> Mapping[str, str]:
-        """Variables à ajouter à l'environnement nettoyé par le runner (clés d'API et jetons
-        déjà retirés, proxy piège déjà posé)."""
+        """Variables à ajouter à l'environnement du passage : liste blanche du parent et profil
+        redirigé sous ``config_dir`` (``_common.harness_environment``), proxy piège posé
+        ensuite par le runner (contrat § 6)."""
         ...
 
     def config_files(self, ctx: RunContext) -> Mapping[str, str]:

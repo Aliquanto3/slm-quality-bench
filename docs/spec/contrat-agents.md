@@ -98,7 +98,7 @@ Une ligne par passage (harnais, modèle, tâche, passage), écrite par le runner
 - `wall_s` : durée murale en secondes ; `started_at`, `ended_at` : ISO 8601 UTC `Z`, à la seconde.
 - `exit_code` : code de retour du harnais, `null` s'il a été tué (délai) ou jamais lancé.
 - `requests`, `tokens_in`, `tokens_out` : sommes sur les requêtes du passage vues au relais ; `max_request_tokens` : tokens d'entrée de la plus longue requête (palier 8 192 déduit, 11.8). `null` si le relais n'a rien pu compter (erreur du banc).
-- `egress` : cibles `hôte:port` des connexions sortantes vues (proxy piège ou relevé direct) ; `outside_writes` : chemins écrits hors du dossier de travail. 50 entrées au plus chacune. Une liste non vide impose `invalide` avec le motif correspondant, sauf `bench_error`.
+- `egress` : cibles `hôte:port` des connexions sortantes vues (proxy piège ou relevé direct) ; `outside_writes` : chemins écrits hors du dossier de travail et hors de `config_dir` du passage (profil redirigé, `TEMP`, configuration et journaux du harnais, § 6). 50 entrées au plus chacune. Une liste non vide impose `invalide` avec le motif correspondant, sauf `bench_error`.
 - `bench_error` : texte de l'erreur du banc (relais arrêté, Ollama en panne, vérificateur qui lève…), renseigné si et seulement si `invalid_reason = bench_error`.
 - `output_tail` : fin de la sortie standard et d'erreur du harnais, 4 096 octets UTF-8 au plus (`output_tail()`). Elle peut contenir une sortie de modèle : ces lignes ne sortent que vers le dépôt privé de résultats.
 
@@ -149,15 +149,24 @@ Un module par harnais dans `agents/adapters/`, nommé d'après l'identifiant (`p
 - `id` (un de `temoin`, `pi`, `mini_swe_agent`, `codeaf`, `copilot`, `goose`, `codex`, `opencode`, `vibe`, `claude_code`) et `expected_version` ;
 - `version_command()` et `parse_version(output)` : lecture de la version installée ;
 - `command(ctx)` : ligne de commande non interactive, sans shell ;
-- `environment(ctx)` : variables ajoutées à l'environnement nettoyé par le runner ;
+- `environment(ctx)` : variables ajoutées à l'environnement du passage (liste blanche et profil redirigé, ci-dessous) ;
 - `config_files(ctx)` : fichiers à écrire, chemin relatif à `ctx.config_dir` → texte.
 
-`RunContext` porte `workdir`, `config_dir` (hors de `workdir`), `relay_url`, `proxy_url`, `model`, `instruction`, `num_ctx` et `timeout_s`. Un adaptateur ne lance aucun processus et n'écrit aucun fichier. `discover_adapters()` parcourt le dossier (modules sans `_` initial) et refuse un module sans `ADAPTER`, un identifiant hors liste ou en double. Une aide commune à plusieurs adaptateurs s'appelle `_<nom>.py`.
+`RunContext` porte `workdir`, `config_dir` (hors de `workdir`, neuf et vide à chaque passage : le profil redirigé n'est jamais partagé entre passages ni entre harnais), `relay_url`, `proxy_url`, `model`, `instruction`, `num_ctx` et `timeout_s`. Un adaptateur ne lance aucun processus et n'écrit aucun fichier. `discover_adapters()` parcourt le dossier (modules sans `_` initial) et refuse un module sans `ADAPTER`, un identifiant hors liste ou en double. Une aide commune à plusieurs adaptateurs s'appelle `_<nom>.py`.
+
+Environnement d'un passage (`_common.harness_environment(adapter, ctx)`, puis `guard.env(…)` du § 8), dans cet ordre, chaque étape l'emportant sur la précédente :
+
+1. **Liste blanche** du parent (`SYSTEM_VARS`) : `PATH`, `PATHEXT`, `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `OS`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `PROCESSOR_IDENTIFIER`, `PROGRAMFILES`, `PROGRAMFILES(X86)`, `PROGRAMW6432`, `PROGRAMDATA`, `COMMONPROGRAMFILES`, `COMMONPROGRAMFILES(X86)`, `COMMONPROGRAMW6432`, `LANG` et `LC_*`. Rien d'autre : ni clé ni jeton (une liste de refus laissait passer `AWS_SECRET_ACCESS_KEY`, `AZURE_OPENAI_KEY`…), ni réglage propre à un harnais installé sur le poste (`CODEAF_SYNC_URL`, `OPENAI_BASE_URL`, `NODE_OPTIONS`…), qui fausserait la mesure ou ouvrirait une sortie.
+2. **Profil redirigé** sous `ctx.config_dir` (dossiers créés) : `USERPROFILE` et `HOME` (`home/`), `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`, `TEMP` et `TMP` (`tmp/`). Aucun harnais n'écrit dans le vrai profil (journaux de Goose sous `%APPDATA%`) ni n'en lit la configuration (`.env` de mini-swe-agent). Un fichier du vrai profil dont un harnais a besoin (venv uv de mini-swe-agent, loader npm de Copilot) passe par son chemin absolu, calculé par l'adaptateur dans le processus du banc ; un harnais qui lit le dossier connu de Windows plutôt que `APPDATA` reçoit sa variable dédiée (`MSWEA_GLOBAL_CONFIG_DIR`).
+3. `adapter.environment(ctx)`.
+4. Proxy piège (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`, `NODE_USE_ENV_PROXY=1`), posé par le runner.
+
+Harnais installés et épinglés : `$QUALITY_BENCH_HARNESS_ROOT` (`bin\`, `npm\`), par défaut `C:\tools\harnais`.
 
 ## 7. Chemins et constantes
 
 - `agent-campaigns/<c>/` sous `$QUALITY_BENCH_DATA` : `manifest.json`, `runs.jsonl`, `requests.jsonl`, journaux.
-- Dossiers de travail : `$QUALITY_BENCH_AGENT_RUNS`, par défaut `C:\tools\harnais\runs\`, hors de tout dépôt ; jamais synchronisés.
+- Dossiers de travail : `$QUALITY_BENCH_AGENT_RUNS`, par défaut `C:\tools\harnais\runs\`, hors de tout dépôt ; jamais synchronisés. Harnais installés : `$QUALITY_BENCH_HARNESS_ROOT`, par défaut `C:\tools\harnais`.
 - Constantes de `agents/schema.py` : `HARNESSES`, `KINDS`, `FAMILIES`, `LEVELS`, `DEFAULT_TIMEOUT_S`, `VERDICTS`, `NEAR_MISS_REASONS`, `INVALID_REASONS`, `NUM_CTX` (16 384), `PASSES` (3), `MODEL_CAP_H` (24), `OUTPUT_TAIL_BYTES` (4 096).
 
 ## 8. Relais et trafic sortant (11.2)
