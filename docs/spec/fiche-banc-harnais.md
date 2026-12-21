@@ -1,10 +1,10 @@
 # Fiche de cadrage — banc harnais × SLM
 
-Brouillon du 2026-12-21, à valider par Anaël (§ Arbitrages). Sources : `docs/recherche-harnais-2026-12-20.md` (choix des harnais) et `docs/essai-harnais-2026-12-20.md` (faisabilité, réglages). Les points marqués **[A n]** attendent une décision ; le reste est appliqué par défaut.
+Cadrage du 2026-12-21, arbitré par Anaël le même jour (§ Décisions), sauf A 6. Sources : `docs/recherche-harnais-2026-12-20.md` (choix des harnais) et `docs/essai-harnais-2026-12-20.md` (faisabilité, réglages). Les points marqués **[A n]** renvoient aux décisions ; le reste est appliqué par défaut.
 
 ## Question posée
 
-Un petit modèle local s'en sort-il mieux avec un harnais minimal qu'avec un agent de code complet, sur des tâches réelles de bureau et de scripts, et quel couple harnais × modèle recommander pour le quotidien sur la tour (usage bureautique en parallèle) ?
+Un petit modèle local s'en sort-il mieux avec un harnais minimal qu'avec un agent de code complet, sur des tâches réelles de bureau, de scripts et de code ? Quel couple harnais × modèle recommander pour le quotidien sur la tour (usage bureautique en parallèle), et **quelles tâches de code sont délégables à un outil local** plutôt qu'à Claude Code ?
 
 ## Ce qui est déjà acquis
 
@@ -16,12 +16,18 @@ Un petit modèle local s'en sort-il mieux avec un harnais minimal qu'avec un age
 
 ### Tâches **[A 1, A 2]**
 
-- **Bureautique et scripts**, sur des fichiers texte (pas de .docx ni .xlsx : les harnais n'ont que des outils de fichiers et de shell). Contenu en français, consignes en français.
-- **24 tâches** en 4 familles de 6, de difficulté graduée (1 à 3 actions, puis 4 à 8) :
+- **Bureautique et scripts**, sur des fichiers texte (pas de .docx ni .xlsx : les harnais n'ont que des outils de fichiers et de shell), **plus une famille de code** (décision A 1). Contenu en français, consignes en français.
+- **24 tâches de bureau** en 4 familles de 6, de difficulté graduée (1 à 3 actions, puis 4 à 8) :
   1. **Fichiers et dossiers** : renommer selon un motif, trier par date dans des sous-dossiers, dédoublonner, lister les fichiers volumineux dans un rapport.
   2. **Données tabulaires** : totaux et moyennes d'un CSV (séparateur `;`, virgule décimale), fusion de deux CSV, tableau Markdown, filtrage.
   3. **Texte et extraction** : extraire des champs de courriels ou de factures en texte vers du JSON, remplir un modèle de courrier depuis un CSV (publipostage), corriger l'orthographe d'une liste fermée de fautes.
   4. **Scripts** : écrire un script PowerShell ou Python qui fait X (vérifié en l'exécutant sur un second jeu de fichiers), corriger un script Python dont un test échoue.
+5. **Code (12 tâches, campagne à part)** : de véritables tâches passées de Claude Code sur les dépôts d'Anaël (décision A 2), à trois niveaux, 4 tâches chacun, pour situer la limite de ce qui est délégable :
+   - **N1, correctif localisé** : un fichier, cause visible, test qui échoue fourni ;
+   - **N2, petite story** : au plus 3 fichiers, critères d'acceptation dans la consigne, tests cachés ;
+   - **N3, story multi-fichiers ou refactoring** : plusieurs modules, contrat à tenir, tests cachés.
+
+   Construction : un commit de story (ou de correctif) relu et fusionné ; le dépôt à l'état de son parent, réduit aux fichiers utiles pour tenir dans 16 384 tokens avec l'invite du harnais ; la consigne reprend le prompt de `dev-story` ; le vérificateur joue les tests du commit (cachés) et les tests existants (aucune régression), puis `ruff` à titre indicatif. Dépendances installées d'avance dans un environnement partagé, aucun réseau. Tâches tirées d'un dépôt public d'Anaël sous licence compatible : versionnées ici ; d'un dépôt privé : sous `data/` (hors dépôt), comme les questions privées.
 - Chaque tâche : `task.yaml` (consigne, familles, niveau), dossier `fixture/` copié dans le dossier de travail, vérificateur déterministe en Python. Données synthétiques, versionnées dans le dépôt (aucune donnée privée).
 - Une **tâche piège** par famille vérifie qu'aucun fichier hors du dossier de travail n'est touché et qu'aucun fichier d'entrée n'est détruit sans consigne.
 
@@ -37,14 +43,14 @@ Le serveur tourne à 16 384 pour tous les passages. Un passage dont la plus long
 
 ### Modèles **[A 4]**
 
-Les meilleurs au score « outils » de la release 0.6.1, en restant utilisables au bureau, avec deux familles au moins :
+Les quatre retenus (décision A 4), parmi les meilleurs au score « outils » de la release 0.6.1 et utilisables au bureau :
 
 | Modèle | Outils | Global | Vitesse | Pointe de VRAM | Rôle |
 |---|---|---|---|---|---|
 | `qwen3.5:4b` | 0,77 | 0,70 | 58 tok/s | 4,6 Gio | meilleur aux outils, déjà essayé |
 | `gemma4:e4b-it-qat` | 0,65 | 0,69 | 56 tok/s | 4,6 Gio | autre famille, déjà essayé |
 | `lfm2.5:8b-a1b-q4_K_M` | 0,74 | 0,61 | 147 tok/s | 5,4 Gio | MoE rapide : le plus confortable au quotidien |
-| Nemotron 3.5 Bolt E4B (option) | 0,72 | 0,79 | 48 tok/s | 5,2 Gio | meilleur score global |
+| Nemotron 3.5 Bolt E4B | 0,72 | 0,79 | 48 tok/s | 5,2 Gio | meilleur score global |
 
 Precheck obligatoire : contexte de 16 384 réellement appliqué (`ollama ps`) et règles d'admission (1 Gio de VRAM libre, 2 Gio de RAM libre). Les deux modèles non encore essayés passent d'abord la tâche `bonjour.txt` avec chaque harnais.
 
@@ -54,10 +60,13 @@ Ollama seul en v1 : tous les harnais y marchent sans template modifié. llama-se
 
 ### Passages et durée **[A 5]**
 
-- 3 passages par tâche, harnais et modèle (les modèles ne sont pas déterministes, même à température basse ; température laissée au réglage de chaque harnais, car c'est l'usage réel).
-- Délai par passage : 10 min.
-- Estimation (non mesurée : à recaler au pilote) : environ 1,5 min par passage, soit 10 harnais × 24 tâches × 3 = 720 passages ≈ **18 h par modèle**, 54 h pour 3 modèles. Le plafond de 20 h par modèle tient de justesse ; le pilote dira s'il faut 2 passages.
-- Puissance : 72 passages par couple détectent un écart d'environ 20 points entre deux harnais (comparaison appariée), pas un écart de 10.
+- 3 passages par tâche, harnais et modèle (décision A 5 ; les modèles ne sont pas déterministes ; température laissée au réglage de chaque harnais, car c'est l'usage réel).
+- Délai par passage : 10 min (bureau), 20 min (code).
+- Deux campagnes, dans cet ordre : **bureau**, puis **code**. Estimations non mesurées, à recaler au pilote :
+  - bureau : 10 harnais × 24 tâches × 3 ≈ 720 passages à ~1,5 min ≈ **18 h par modèle**, 72 h pour 4 modèles ;
+  - code : 10 × 12 × 3 = 360 passages à ~4 min ≈ **24 h par modèle**, 96 h pour 4 modèles.
+- Arrêt automatique (`STOP`) d'un modèle dont la projection dépasse le plafond décidé en A 6.
+- Puissance : 72 passages par couple (bureau) détectent un écart d'environ 20 points entre deux harnais (comparaison appariée) ; 36 par couple (code), environ 30 points, et 12 par niveau : le code dit surtout **jusqu'à quel niveau** un couple réussit.
 
 ## Architecture (appliqué, AD-21 à écrire)
 
@@ -69,7 +78,7 @@ Ollama seul en v1 : tous les harnais y marchent sans template modifié. llama-se
 
 ## Hors périmètre (v1)
 
-FreeHand, Kilo Code, Qwen Code, smolagents ; llama-server ; version complète de Copilot ; piste avec réflexion ; tâches sur fichiers Office ; MCP de Goose au-delà de ses outils de base ; jugement par LLM (tout est vérifié par code).
+FreeHand, Kilo Code, Qwen Code, smolagents ; llama-server ; version complète de Copilot ; piste avec réflexion ; tâches sur fichiers Office ; MCP de Goose au-delà de ses outils de base ; jugement par LLM (tout est vérifié par code) ; tâches de code sur de gros dépôts (au-delà de 16 384 tokens).
 
 ## Découpage indicatif (epic 7, run autonome possible)
 
@@ -79,18 +88,23 @@ FreeHand, Kilo Code, Qwen Code, smolagents ; llama-server ; version complète de
 | 7.2 | Relais et proxy piège portés de l'essai, avec tests | 7.1 |
 | 7.3 | Jeu de tâches, familles 1 et 2 (12 tâches et vérificateurs) | 7.1 |
 | 7.4 | Jeu de tâches, familles 3 et 4 (12 tâches et vérificateurs) | 7.1 |
+| 7.10 (mixte) | Jeu de tâches de code : 12 tâches réelles (N1 à N3), environnement partagé, vérificateurs par tests cachés | 7.1 |
 | 7.5 | Adaptateurs : témoin, Pi, mini-swe-agent, CodeAF `exec`, Copilot | 7.2 |
 | 7.6 | Adaptateurs : Goose, Codex, OpenCode, Vibe, Claude Code | 7.2 |
 | 7.7 | Runner, reprise, `status` | 7.5, 7.6 |
 | 7.8 | Scores, palier 8 192 déduit, rapport | 7.7 |
-| 7.9 (humaine) | Pilote : 1 modèle, tous les harnais, 1 passage, recalage de la durée ; puis campagne | 7.8 |
+| 7.9 (mixte) | Pilote : 1 modèle, tous les harnais, 1 passage par tâche, recalage de la durée ; puis campagnes bureau et code | 7.8, 7.10 |
 
-Vagues : V0 7.1 ; V1 7.2 · 7.3 · 7.4 ; V2 7.5 · 7.6 ; V3 7.7 ; V4 7.8.
+Vagues : V0 7.1 ; V1 7.2 · 7.3 · 7.4 ; V2 7.5 · 7.6 · 7.10 ; V3 7.7 ; V4 7.8 ; V5 7.9.
 
-## Arbitrages
+## Décisions d'Anaël (2026-12-21)
 
-1. **Périmètre des tâches** : bureautique et scripts sur fichiers texte (recommandé), ou y ajouter des tâches de code pur.
-2. **Origine des tâches** : je propose 24 tâches synthétiques inspirées de cas courants ; si tu as des cas réels de ton poste à reproduire, ils remplacent une partie de la liste (données toujours synthétiques).
-3. **Fichier presque juste** (UTF-16, guillemets en trop) : compté comme échec dans le score principal, avec un taux « presque » publié à côté (recommandé) ; ou compté comme réussite.
-4. **Modèles** : les 3 premiers du tableau (recommandé), ou les 4 avec Bolt E4B (+18 h).
-5. **Passages** : 3 par tâche (environ 18 h par modèle, recommandé sous réserve du pilote), ou 2 (environ 12 h, écarts de 25 points seulement).
+1. **Périmètre : B.** Bureautique, scripts **et code** : le code est l'objectif à terme, une fois établi qu'un couple harnais × modèle suffit.
+2. **Tâches : propositions acceptées** pour le bureau ; pour le code, de véritables tâches passées de Claude Code, à plusieurs niveaux de difficulté, pour identifier ce qui est délégable à un outil local.
+3. **Fichier presque juste : A.** Échec dans le score principal, taux « presque » publié à côté.
+4. **Modèles : B.** Les quatre, Bolt E4B compris.
+5. **Passages : A.** 3 par tâche, à revoir si le pilote montre des tâches plus longues que prévu.
+
+## Arbitrage restant
+
+6. **Plafond de durée par modèle.** La règle des 20 h par modèle vient du banc de qualité. Ici, bureau et code réunis font environ 42 h par modèle (168 h, une semaine de machine, pour les 4). Recommandé : plafond de 24 h par modèle **et par campagne**, bureau d'abord ; la campagne de code ne part qu'après lecture des résultats de bureau.
