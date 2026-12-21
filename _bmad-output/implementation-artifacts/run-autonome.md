@@ -100,3 +100,4 @@ Fichiers partagés :
 - 2026-12-21 13:17 · 11.6 · dev · lancé (Sonnet, ..\slm-qb-h6) · —
 - 2026-12-21 13:19 · 11.5 · dev · fini (260 tests ciblés verts, témoin de bout en bout reussi) ; contrat : environment() = ajouts seulement, retrait des clés par _common.harness_environment appelé par le runner, envoyé à 11.6 · ecab422
 - 2026-12-21 13:20 · 11.6 · dev · fini (tests de la story verts ; 2 tests du registre de 11.1 rouges tant que 11.5 n'est pas fusionnée) ; ordre : 11.5 puis 11.6 rebasée · 59e24b8
+- 2026-12-21 13:23 · 11.6 · second-avis · 1 high (Goose écrit ses journaux sous %APPDATA% malgré GOOSE_PATH_ROOT : APPDATA/LOCALAPPDATA à rediriger), 5 medium (test profil trop faible, test clés vacueux, Codex non confiné, proxy dépendant de 11.5, Claude Code sans refus explicite de WebFetch/WebSearch), 3 low ; revue après fusion de 11.5 (rebase) · 59e24b8
