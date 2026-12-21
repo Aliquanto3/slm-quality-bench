@@ -321,7 +321,7 @@ def verify_code_task(
         clean = counts is not None and counts["tests"] > 0
         clean = clean and counts["failures"] == counts["errors"] == counts["skipped"] == 0
         if outcome.returncode != 0 or not clean:
-            junit = report.read_text("utf-8", errors="replace") if report.is_file() else ""
+            junit = report.read_text(encoding="utf-8", errors="replace") if report.is_file() else ""
             missing = _missing_dependencies(box, python, (outcome.stdout, outcome.stderr, junit))
             if missing:
                 raise CodeEnvironmentError(
