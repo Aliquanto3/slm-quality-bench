@@ -79,3 +79,4 @@ Fichiers partagés :
 - 2026-12-21 12:27 · 11.2 · dev · lancé (Sonnet, ..\slm-qb-h2) · —
 - 2026-12-21 12:27 · 11.3 · dev · lancé (Sonnet, ..\slm-qb-h3) · —
 - 2026-12-21 12:27 · 11.4 · dev · lancé (Sonnet, ..\slm-qb-h4) · —
+- 2026-12-21 12:32 · 11.3 · dev · fini (84 tests de tâches, 319 ciblés verts ; test_package_has_no_task_yet restreint au code, conflit possible avec 11.4) · 699a5a4
