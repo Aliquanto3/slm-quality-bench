@@ -1,0 +1,25 @@
+# Scénarios de MASSIVE (source massive-fr), version 1.
+#
+# `names` : les 18 scénarios dans l'ordre de l'étiquette de classe (`ClassLabel`) du jeu à la
+# révision épinglée ; le chargeur compare cet ordre aux métadonnées du fichier parquet quand elles
+# y figurent. Libellés français et anglais de 64 caractères au plus, uniques.
+version: 1
+scenarios:
+  - {name: social, fr: Réseaux sociaux, en: Social media}
+  - {name: transport, fr: Transports, en: Transport}
+  - {name: calendar, fr: Agenda, en: Calendar}
+  - {name: play, fr: Lecture multimédia, en: Media playback}
+  - {name: news, fr: Actualités, en: News}
+  - {name: datetime, fr: Date et heure, en: Date and time}
+  - {name: recommendation, fr: Recommandations, en: Recommendations}
+  - {name: email, fr: Courriels, en: Email}
+  - {name: iot, fr: Objets connectés, en: Connected devices}
+  - {name: general, fr: Général, en: General}
+  - {name: audio, fr: Audio, en: Audio}
+  - {name: lists, fr: Listes, en: Lists}
+  - {name: qa, fr: Questions-réponses, en: Question answering}
+  - {name: cooking, fr: Cuisine, en: Cooking}
+  - {name: takeaway, fr: Plats à emporter, en: Takeaway}
+  - {name: music, fr: Musique, en: Music}
+  - {name: alarm, fr: Alarme, en: Alarm}
+  - {name: weather, fr: Météo, en: Weather}

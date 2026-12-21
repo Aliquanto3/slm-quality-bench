@@ -21,6 +21,7 @@ from slm_quality_bench.common.manifest import (
 from slm_quality_bench.common.schemas import validate
 from slm_quality_bench.report import release
 
+from .factories import judgment_v2
 from .judge_fakes import CAMPAIGN as JUDGE_CAMPAIGN
 from .judge_fakes import FakeServer, build_campaign
 from .report_factories import CAMPAIGN, JUDGE_ID, make_campaign
@@ -171,6 +172,17 @@ def test_relabel_rewrites_every_file_coherently(campaign):
         for old_line, new_line in zip(old_lines, new_lines, strict=True):
             keep = {k: v for k, v in old_line.items() if k not in hashes}
             assert keep == {k: v for k, v in new_line.items() if k not in hashes}
+
+
+def test_relabel_accepts_judgment_v2_lines(campaign):
+    path = paths.judgment_path(CAMPAIGN, JUDGE_ID)
+    rewrite_jsonl(path, [judgment_v2(line) for line in read_jsonl(path)])
+    assert _relabel() == 0
+    generation_hash, judgment_hash = _assert_coherent()
+    lines = read_jsonl(path)
+    assert {line["schema"] for line in lines} == {"qb.judgment/2"}
+    assert {line["manifest"] for line in lines} == {judgment_hash}
+    assert {line["rationale"] for line in lines} == {"Justification de test."}
 
 
 def test_old_label_is_never_written_in_clear(campaign):

@@ -1,0 +1,37 @@
+# Jeu de décision decision-fr-v1 (piste décision, AD-20) : construit par
+# `python -m slm_quality_bench build-decision-set --set decision-fr-v1`.
+# Sources : `decision-fr` (privée, hors dépôt), sources publiques (`qe-an-ministere`, `massive-fr`,
+# `decisionbench-fr`, à télécharger par `fetch-decision`) et conversions de set-v3
+# (`oneruler-fr-decision`, `abstention-fr-decision`, `tools-fr-decision`, par
+# `decision/convert_set.py`).
+# `count` = nombre d'items ; `per_type` (facultatif) = effectifs par `decision_type`, de somme
+# `count` ; `file` (facultatif, sources privées sans conversion) = chemin relatif à
+# $QUALITY_BENCH_DATA, par défaut `private/<source>.yaml`.
+# Tirage calibration/test (40/60 par groupe, stratifié par type) et variantes avec `seed`.
+set: decision-fr-v1
+seed: 20261216
+sources:
+  # 800 items, 200 par type (guide de rédaction de la story 4c) ; la réserve de 10 % reste
+  # dans le fichier privé et n'est pas tirée.
+  - source: decision-fr
+    count: 800
+    per_type: {email_triage: 200, phishing: 200, routing: 200, urgency: 200}
+    file: private/decision-fr.yaml
+  # Tranche publique : environ 100 items chacune, échantillon à graine du chargeur.
+  - source: qe-an-ministere
+    count: 100
+  - source: massive-fr
+    count: 100
+  # DecisionBench : tous les items admissibles au commit épinglé (259 ; les cas à exécuter,
+  # les attendus en liste ou en intervalle et les items trop longs sont sautés et comptés).
+  # À rouvrir si le commit épinglé change.
+  - source: decisionbench-fr
+    count: 259
+  # Conversions de set-v3 : toutes les questions admissibles (les autres sont sautées et comptées
+  # au manifeste : plus de 6 000 tokens estimés, moins de 2 outils).
+  - source: oneruler-fr-decision
+    count: 22
+  - source: abstention-fr-decision
+    count: 30
+  - source: tools-fr-decision
+    count: 16

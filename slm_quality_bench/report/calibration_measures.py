@@ -16,6 +16,10 @@
 - **Admissibilité et proposition** : seulement si les deux seuils sont fournis ; jamais un choix
   appliqué.
 - **Échantillon à étiqueter** : tirage déterministe par graine.
+- **Mesures qui ne dépendent pas de la part de vrais** (story 11.4) : matrice de confusion,
+  TPR, TNR, π de Scott, intervalle de Newcombe du biais Qwen, typologie des critères, mesures
+  pondérées par strate du tirage, accord entre humains (α de Krippendorff), taux de verdicts
+  inversés au rejeu. Elles s'ajoutent : seuils, admissibilité et proposition ne changent pas.
 
 Aucun texte de question ni de réponse n'entre dans le résultat ; les flottants sont finis ou
 ``None``.
@@ -25,11 +29,13 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..common.canonical import sha256_hex
+from ..stats import agreement as stats_agreement
 
 WINNOW = "winnow"
 HAIKU = "haiku"
@@ -108,6 +114,79 @@ def is_counting(criterion: str) -> bool:
     return COUNTING_RE.search(criterion) is not None
 
 
+# -- Typologie des critères (heuristique sur le texte, story 11.4) --------------------------
+
+CRITERION_TYPES = ("comptage", "interdit", "forme", "registre", "contenu")
+_SUFFIX = r"(?:s|x|e|es|le|les)?"
+
+
+def _words(*words: str) -> re.Pattern[str]:
+    return re.compile(r"\b(?:" + "|".join(words) + r")" + _SUFFIX + r"\b")
+
+
+_FORBIDDEN_RE = re.compile(
+    r"\b(?:exempt(?:e|es|s)? de|sans|aucun|aucune|evite|ni)\b"
+    r"|\bne\b[^.?!;]*\bpas\b"
+    r"|\bn['’][a-z]+\b[^.?!;]*\bpas\b"
+)
+_FORM_RE = _words(
+    "longueur",
+    "format",
+    "liste",
+    "puce",
+    "titre",
+    "objet",
+    "signature",
+    "paragraphe",
+    "ligne",
+    "tableau",
+    "majuscule",
+    "structure",
+    "salutation",
+    "formule",
+)
+# « ton » seulement en nom, après un déterminant (« le ton », « un ton ») : le possessif
+# (« ton texte ») n'est pas un critère de registre.
+_TONE_RE = re.compile(r"\b(?:le|un|du|au|ce|son|leur|quel|meme)\s+tons?\b")
+_REGISTER_RE = _words(
+    "registre",
+    "vouvoie",
+    "tutoie",
+    "poli",
+    "courtois",
+    "formel",
+    "familier",
+    "neutre",
+    "bienveillant",
+)
+
+
+def _fold(text: str) -> str:
+    """Minuscules sans accents (décomposition NFD) pour comparer des mots entiers."""
+    decomposed = unicodedata.normalize("NFD", text.lower())
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def criterion_type(text: str) -> str:
+    """Type d'un critère d'après le texte de sa question, premier qui s'applique : ``comptage``
+    (``is_counting``), ``interdit`` (« exempt de », « sans », « aucun(e) », « évite », « ne … pas »,
+    « n'… pas », « ni »), ``forme`` (longueur, format, liste, puces, titre, objet, signature,
+    paragraphe, ligne, tableau, majuscule, structure, salutation, formule), ``registre`` (« ton »
+    après un déterminant, registre, vouvoie, tutoie, poli, courtois, formel, familier, neutre, bienveillant), sinon
+    ``contenu``. Mots entiers, sans tenir compte de la casse ni des accents ; les pluriels et
+    féminins réguliers comptent."""
+    if is_counting(text):
+        return "comptage"
+    folded = _fold(text)
+    if _FORBIDDEN_RE.search(folded):
+        return "interdit"
+    if _FORM_RE.search(folded):
+        return "forme"
+    if _TONE_RE.search(folded) or _REGISTER_RE.search(folded):
+        return "registre"
+    return "contenu"
+
+
 # -- Données d'entrée -----------------------------------------------------------------------
 
 
@@ -124,6 +203,7 @@ class Unit:
     criterion: str
     counting: bool
     private: bool
+    criterion_type: str = "contenu"
 
 
 @dataclass(frozen=True)
@@ -155,8 +235,18 @@ class JudgeData:
 
 @dataclass(frozen=True)
 class Labels:
-    """Étiquettes lues : ``values`` = étiquettes ``true``/``false`` de la campagne ;
-    ``campaign_keys`` = toutes ses clés présentes, quelle que soit l'étiquette."""
+    """Étiquettes lues. Comptes **en lignes** de ``labels.jsonl`` : ``lines``, ``to_label``
+    (``label`` nul), ``undecidable``, ``other_campaigns``. Comptes **en clés** : ``values``,
+    ``campaign_keys``, ``multi_keys``, ``ties``.
+
+    - ``values`` : étiquette de référence ``true``/``false`` par clé de la campagne, la majorité
+      stricte des étiquettes ``true``/``false`` des auteurs de la clé (``undecidable`` et nul ne
+      votent pas ; un seul auteur garde son étiquette ; une égalité retire la clé) ;
+    - ``campaign_keys`` : toutes ses clés présentes, quelle que soit l'étiquette ;
+    - ``by_author`` : auteur → {clé → ``True`` | ``False`` | ``"undecidable"``}, lignes non
+      nulles de la campagne ;
+    - ``multi_keys`` : clés étiquetées (non nul) par au moins deux auteurs ;
+    - ``ties`` : clés retirées de ``values`` par une égalité."""
 
     file_present: bool
     lines: int
@@ -165,6 +255,9 @@ class Labels:
     undecidable: int
     other_campaigns: int
     campaign_keys: frozenset[str] = frozenset()  # toutes les clés de la campagne, nulles comprises
+    by_author: Mapping[str, Mapping[str, bool | str]] = field(default_factory=dict)
+    multi_keys: frozenset[str] = frozenset()
+    ties: int = 0
 
 
 def _finite(value: float | None) -> float | None:
@@ -178,12 +271,8 @@ def _ratio(part: float, whole: float) -> float | None:
 
 
 def _wilson(successes: int, n: int) -> tuple[float | None, float | None]:
-    if n <= 0:
-        return None, None
-    # Import tardif : scipy (stats/), comme pilot.
-    from ..stats.wilson import wilson_interval
-
-    low, high = wilson_interval(successes, n)
+    """Wilson à 95 % : ``stats.agreement.wilson`` (mêmes valeurs que ``stats.wilson``)."""
+    low, high = stats_agreement.wilson(successes, n)
     return _finite(low), _finite(high)
 
 
@@ -241,7 +330,35 @@ def qwen_bias(
     bias = None
     if qwen["rate"] is not None and other["rate"] is not None:
         bias = qwen["rate"] - other["rate"]
-    return {"bias": bias, "qwen": qwen, "non_qwen": other}
+    _, low, high = stats_agreement.newcombe_diff(
+        qwen["agree"], qwen["n"], other["agree"], other["n"]
+    )
+    return {
+        "bias": bias,
+        "qwen": qwen,
+        "non_qwen": other,
+        "diff_ci": {"low": _finite(low), "high": _finite(high)},
+    }
+
+
+def classes(
+    units: Iterable[Unit], labels: Mapping[str, bool], decisions: Mapping[str, bool | None]
+) -> dict[str, Any]:
+    """``confusion`` (humain vrai = classe positive) sur les unités étiquetées vrai ou faux que
+    la configuration a notées d'un verdict booléen (mêmes unités que ``agreement``)."""
+    return stats_agreement.confusion(_pairs(units, labels, decisions))
+
+
+def _pairs(
+    units: Iterable[Unit], labels: Mapping[str, bool], decisions: Mapping[str, bool | None]
+) -> list[tuple[bool, bool]]:
+    pairs = []
+    for unit in units:
+        human = labels.get(unit.key)
+        judged = decisions.get(unit.key)
+        if human is not None and judged is not None:
+            pairs.append((human, judged))
+    return pairs
 
 
 def measures(
@@ -254,6 +371,11 @@ def measures(
         "counting": {
             "counting": agreement((u for u in units if u.counting), labels, decisions),
             "other": agreement((u for u in units if not u.counting), labels, decisions),
+        },
+        "classes": classes(units, labels, decisions),
+        "by_criterion_type": {
+            name: classes((u for u in units if u.criterion_type == name), labels, decisions)
+            for name in CRITERION_TYPES
         },
     }
 
@@ -417,6 +539,9 @@ def stability(base: JudgeData, replay: JudgeData | None) -> dict[str, Any]:
         "ci_low": None,
         "ci_high": None,
         "changed": 0,
+        "flip_rate": None,
+        "flip_ci_low": None,
+        "flip_ci_high": None,
         "true_to_false": 0,
         "false_to_true": 0,
         "judge_only": 0,
@@ -458,6 +583,8 @@ def stability(base: JudgeData, replay: JudgeData | None) -> dict[str, Any]:
     entry["changed"] = entry["n"] - entry["identical"]
     entry["rate"] = _ratio(entry["identical"], entry["n"])
     entry["ci_low"], entry["ci_high"] = _wilson(entry["identical"], entry["n"])
+    entry["flip_rate"] = _ratio(entry["changed"], entry["n"])
+    entry["flip_ci_low"], entry["flip_ci_high"] = _wilson(entry["changed"], entry["n"])
     return entry
 
 
@@ -520,6 +647,257 @@ def proposal(
     return result
 
 
+# -- Pondération par strate (décision 3) ----------------------------------------------------
+
+STRATA = ("false", "true")
+BOOTSTRAP_SEED = 0
+
+
+@dataclass(frozen=True)
+class Strata:
+    """Strates du tirage stratifié relues des manifestes ``sample-<c>-*.json`` : ``jury`` (celui du
+    premier manifeste par nom), ``manifests`` (noms, ordre alphabétique) et ``assignment`` (clé →
+    ``"false"`` ou ``"true"``, pour chaque unité publique à verdict booléen de tout le jury,
+    recalculée depuis les verdicts actuels). ``status`` : ``computed`` ou ``jury_unavailable``
+    (un juge du jury absent, discordant ou sans ligne : aucune strate). ``recorded`` : par
+    manifeste, ``(nom, population « false », population « true », même jury que retenu)``, tailles
+    consignées au tirage, comparées aux tailles recalculées."""
+
+    jury: tuple[str, ...]
+    manifests: tuple[str, ...]
+    assignment: Mapping[str, str]
+    status: str = "computed"
+    recorded: tuple[tuple[str, int, int, bool], ...] = ()
+
+
+def stratum_of(false_votes: int, jury_size: int) -> str:
+    """« false » si plus de la moitié du jury dit faux, sinon « true » (égalité comprise)."""
+    return "false" if false_votes * 2 > jury_size else "true"
+
+
+def assign_strata(
+    units: Iterable[Unit], jury: Sequence[str], judges: Mapping[str, JudgeData]
+) -> dict[str, str] | None:
+    """Strate de chaque unité publique dont tout le jury a un verdict booléen ; ``None`` si un
+    juge du jury n'est pas présent."""
+    if any(j not in judges or not judges[j].present for j in jury):
+        return None
+    lines = [judges[j].verdicts or {} for j in jury]
+    assignment: dict[str, str] = {}
+    for unit in units:
+        if unit.private:
+            continue
+        verdicts = [line[unit.key].verdict if unit.key in line else None for line in lines]
+        if any(v is None for v in verdicts):
+            continue
+        assignment[unit.key] = stratum_of(sum(1 for v in verdicts if not v), len(jury))
+    return assignment
+
+
+def _estimate(value: float | None, draws: Sequence[float | None], n: int) -> dict[str, Any]:
+    """Mesure pondérée : ``ci_low``/``ci_high`` = Wilson à effectif efficace (``n_eff``, borné à
+    ``n``) ; ``bootstrap_ci_low``/``bootstrap_ci_high`` = percentiles 2,5 et 97,5, gardés pour
+    information (largeur nulle dès qu'une strate est unanime)."""
+    if value is None:
+        return {
+            "value": None,
+            "n": n,
+            "n_eff": None,
+            "ci_low": None,
+            "ci_high": None,
+            "bootstrap_ci_low": None,
+            "bootstrap_ci_high": None,
+        }
+    n_eff, low, high = stats_agreement.effective_wilson(
+        value, stats_agreement.bootstrap_variance(draws), n
+    )
+    boot_low, boot_high = stats_agreement.percentile_interval(draws)
+    return {
+        "value": _finite(value),
+        "n": n,
+        "n_eff": _finite(n_eff),
+        "ci_low": _finite(low),
+        "ci_high": _finite(high),
+        "bootstrap_ci_low": _finite(boot_low),
+        "bootstrap_ci_high": _finite(boot_high),
+    }
+
+
+def stratified_block(
+    config_id: str,
+    units: Sequence[Unit],
+    labels: Mapping[str, bool],
+    decisions: Mapping[str, bool | None],
+    assignment: Mapping[str, str],
+    weights: Mapping[str, float],
+) -> dict[str, Any]:
+    """Accord, TPR et TNR pondérés d'une configuration. IC : Wilson à effectif efficace
+    ``n_eff = p(1 − p) / Var``, ``Var`` = variance du bootstrap stratifié (rééchantillon dans
+    chaque strate, 1 000 tirages, graine 0), ``n_eff`` borné à l'effectif réel de la mesure ;
+    percentiles du bootstrap gardés à côté. Une strate de poids non nul sans unité
+    étiquetée notée rend les trois mesures ``None`` (``not_estimable``)."""
+    pairs: dict[str, list[tuple[bool, bool]]] = {name: [] for name in STRATA}
+    for unit in units:
+        stratum = assignment.get(unit.key)
+        human = labels.get(unit.key)
+        judged = decisions.get(unit.key)
+        if stratum is not None and human is not None and judged is not None:
+            pairs[stratum].append((human, judged))
+    entry: dict[str, Any] = {"id": config_id, "n": {name: len(pairs[name]) for name in STRATA}}
+    # Effectif réel de chaque mesure (borne de n_eff) : unités notées, humains vrais, humains faux,
+    # dans les strates de poids non nul.
+    counted = [pair for name in STRATA if weights.get(name, 0.0) > 0 for pair in pairs[name]]
+    positives = sum(1 for human, _ in counted if human)
+    sizes = (len(counted), positives, len(counted) - positives)
+    acc, tpr, tnr = stratified_rates_of(pairs, weights)
+    if acc is None:
+        entry.update(
+            status="not_estimable",
+            accuracy=_estimate(None, [], sizes[0]),
+            tpr=_estimate(None, [], sizes[1]),
+            tnr=_estimate(None, [], sizes[2]),
+        )
+        return entry
+    draws = stats_agreement.bootstrap_strata_draws(
+        pairs, lambda sample: stratified_rates_of(sample, weights), seed=BOOTSTRAP_SEED
+    )
+    entry.update(
+        status="estimable",
+        accuracy=_estimate(acc, draws[0], sizes[0]),
+        tpr=_estimate(tpr, draws[1], sizes[1]),
+        tnr=_estimate(tnr, draws[2], sizes[2]),
+    )
+    return entry
+
+
+def stratified_rates_of(
+    pairs: Mapping[str, Sequence[tuple[bool, bool]]], weights: Mapping[str, float]
+) -> tuple[float | None, float | None, float | None]:
+    return stats_agreement.stratified_rates(pairs, weights)
+
+
+def stratified_report(
+    strata: Strata,
+    units: Sequence[Unit],
+    labels: Labels,
+    entries: Sequence[tuple[str, Mapping[str, bool | None]]],
+) -> dict[str, Any]:
+    """Bloc ``stratified`` du rapport : jury, ``N_s``, ``W_s``, unités étiquetées par strate, et
+    les mesures pondérées de chaque configuration de ``entries`` (identifiant, verdicts)."""
+    block: dict[str, Any] = {
+        "status": strata.status,
+        "jury": list(strata.jury),
+        "manifests": list(strata.manifests),
+        "population": len(strata.assignment),
+        "strata": {},
+        "unstratified_labeled": 0,
+        "recorded_sizes": [],
+        "sizes_match": None,
+        "bootstrap": {"resamples": stats_agreement.BOOTSTRAP_RESAMPLES, "seed": BOOTSTRAP_SEED},
+        "configurations": [],
+    }
+    if strata.status != "computed":
+        return block
+    population = len(strata.assignment)
+    sizes = {name: sum(1 for s in strata.assignment.values() if s == name) for name in STRATA}
+    # Tailles consignées au tirage contre tailles recalculées (jury retenu seulement) : un juge
+    # ajouté ou modifié depuis le tirage déplace les W_s ; l'écart est publié, jamais corrigé.
+    block["recorded_sizes"] = [
+        {
+            "manifest": name,
+            "false": recorded_false,
+            "true": recorded_true,
+            "same_jury": same_jury,
+            "matches": (
+                (recorded_false, recorded_true) == (sizes["false"], sizes["true"])
+                if same_jury
+                else None
+            ),
+        }
+        for name, recorded_false, recorded_true, same_jury in strata.recorded
+    ]
+    compared = [item["matches"] for item in block["recorded_sizes"] if item["same_jury"]]
+    block["sizes_match"] = all(compared) if compared else None
+    weights = {name: (sizes[name] / population if population else 0.0) for name in STRATA}
+    labeled = {
+        name: [k for k in labels.values if strata.assignment.get(k) == name] for name in STRATA
+    }
+    block["strata"] = {
+        name: {
+            "population": sizes[name],
+            "weight": weights[name],
+            "labeled": len(labeled[name]),
+            "labeled_true": sum(1 for k in labeled[name] if labels.values[k]),
+            "labeled_false": sum(1 for k in labeled[name] if not labels.values[k]),
+        }
+        for name in STRATA
+    }
+    block["unstratified_labeled"] = sum(1 for k in labels.values if k not in strata.assignment)
+    if not population:
+        block["status"] = "empty_population"
+        return block
+    block["configurations"] = [
+        stratified_block(config_id, units, labels.values, decisions, strata.assignment, weights)
+        for config_id, decisions in entries
+    ]
+    return block
+
+
+# -- Accord entre humains -------------------------------------------------------------------
+
+
+def humans_report(labels: Labels) -> dict[str, Any]:
+    """Accord entre annotateurs sur les clés multi-annotées : α de Krippendorff nominal sur
+    {vrai, faux} (``undecidable`` = manquant), IC bootstrap (unités = clés, graine 0), nombre
+    d'unités, d'annotateurs et d'égalités, accord brut de chaque paire d'annotateurs sur les clés
+    étiquetées vrai ou faux par les deux. Pseudonymes cités tels qu'écrits."""
+    if not labels.multi_keys:
+        return {"status": "single_annotator", "ties": labels.ties}
+    authors = sorted(
+        a for a, votes in labels.by_author.items() if any(k in labels.multi_keys for k in votes)
+    )
+
+    def booleans(author: str) -> dict[str, bool]:
+        return {k: v for k, v in labels.by_author[author].items() if isinstance(v, bool)}
+
+    values = {author: booleans(author) for author in authors}
+    keys = sorted(labels.multi_keys)
+    units = [[values[a][k] for a in authors if k in values[a]] for k in keys]
+    alpha = stats_agreement.krippendorff_alpha_nominal(units)
+    low, high = stats_agreement.bootstrap_ci(
+        units, stats_agreement.krippendorff_alpha_nominal, seed=BOOTSTRAP_SEED
+    )
+    pairs = []
+    for i, first in enumerate(authors):
+        for second in authors[i + 1 :]:
+            shared = sorted(set(values[first]) & set(values[second]))
+            agree = sum(1 for k in shared if values[first][k] == values[second][k])
+            ci_low, ci_high = _wilson(agree, len(shared))
+            pairs.append(
+                {
+                    "a": first,
+                    "b": second,
+                    "n": len(shared),
+                    "agree": agree,
+                    "rate": _ratio(agree, len(shared)),
+                    "ci_low": ci_low,
+                    "ci_high": ci_high,
+                }
+            )
+    return {
+        "status": "computed",
+        "units": len(keys),
+        "annotators": len(authors),
+        "authors": authors,
+        "ties": labels.ties,
+        "alpha": _finite(alpha),
+        "alpha_ci_low": _finite(low),
+        "alpha_ci_high": _finite(high),
+        "bootstrap": {"resamples": stats_agreement.BOOTSTRAP_RESAMPLES, "seed": BOOTSTRAP_SEED},
+        "pairs": pairs,
+    }
+
+
 # -- Rapport --------------------------------------------------------------------------------
 
 
@@ -564,8 +942,10 @@ def build_report(
     max_qwen_bias: float | None,
     margins: Sequence[float],
     projected_judgments: int,
+    strata: Strata | None = None,
 ) -> dict[str, Any]:
-    """Rapport de calibration (JSON) : aucune date, aucun texte, ordre fixe."""
+    """Rapport de calibration (JSON) : aucune date, aucun texte, ordre fixe. ``strata`` : strates
+    du tirage stratifié (``None`` : aucun manifeste, ``stratified`` vaut ``None``)."""
     order = configuration_order(judges)
     configurations: list[dict[str, Any]] = []
     candidates: list[dict[str, Any]] = []
@@ -588,6 +968,7 @@ def build_report(
         key: {"status": "computed", "missing": [], "margins": []} for _, _, key in CASCADES
     }
     cascade_specs = {cascade_name: (fallback, key) for cascade_name, fallback, key in CASCADES}
+    weighted_inputs: list[tuple[str, Mapping[str, bool | None]]] = []
     for config_id in order:
         if config_id in cascade_specs:
             fallback_id, section_key = cascade_specs[config_id]
@@ -611,6 +992,16 @@ def build_report(
                     margin_entry["admissibility"] = candidate(
                         margin_entry["id"], margin_entry, margin_entry["cost"]
                     )
+                    weighted_inputs.append(
+                        (
+                            margin_entry["id"],
+                            cascade_decisions(
+                                judges[WINNOW].verdicts or {},
+                                judges[fallback_id].verdicts or {},
+                                margin_entry["margin"],
+                            )[0],
+                        )
+                    )
                 entry["status"] = "computed"
             configurations.append(entry)
             continue
@@ -621,6 +1012,7 @@ def build_report(
             entry["cost"] = judge_cost(data, projected_judgments)
             entry.update(measures(units, labels.values, decisions_of(data)))
             entry["admissibility"] = candidate(config_id, entry, entry["cost"])
+            weighted_inputs.append((config_id, decisions_of(data)))
         configurations.append(entry)
 
     stability_entries = []
@@ -646,6 +1038,9 @@ def build_report(
             "undecidable": labels.undecidable,
             "to_label": labels.to_label,
             "other_campaigns": labels.other_campaigns,
+            "authors": len(labels.by_author),
+            "multi_annotated": len(labels.multi_keys),
+            "ties": labels.ties,
         },
         "settings": {
             "min_agreement": min_agreement,
@@ -658,6 +1053,10 @@ def build_report(
         "cascade": cascade_sections["cascade"],
         "cascade_opus": cascade_sections["cascade_opus"],
         "stability": stability_entries,
+        "stratified": (
+            None if strata is None else stratified_report(strata, units, labels, weighted_inputs)
+        ),
+        "humans": humans_report(labels),
         "proposal": proposal(candidates, min_agreement, max_qwen_bias),
     }
 
@@ -686,6 +1085,19 @@ def _model_items(units: Sequence[Unit], quota: int, seed: int) -> list[Unit]:
                 chosen.append(criteria[depth])
         depth += 1
     return chosen
+
+
+def order_items(units: Sequence[Unit], seed: int) -> list[Unit]:
+    """Ordre final des items à étiqueter : empreinte ``[seed, "calibration-order", key]``."""
+    order = _hash_key(seed, "calibration-order")
+    return sorted(units, key=lambda u: order(u.key))
+
+
+def order_items_for(units: Sequence[Unit], seed: int, annotator: str) -> list[Unit]:
+    """Ordre propre à un annotateur : empreinte ``[seed, "calibration-order", A, key]``."""
+    return sorted(
+        units, key=lambda u: (sha256_hex([seed, "calibration-order", annotator, u.key]), u.key)
+    )
 
 
 @dataclass(frozen=True)

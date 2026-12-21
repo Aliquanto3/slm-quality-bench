@@ -76,11 +76,12 @@ def test_winnow_writes_one_line_per_criterion(server):
     bodies = server.systemone_bodies()
     assert len(bodies) == len(campaign["writing_keys"])
     for body in bodies:
-        assert [q["type"] for q in body["questions"]] == ["noul"] * 4
-        assert [q["id"] for q in body["questions"]] == ["c1", "c2", "c3", "c4"]
+        assert [q["type"] for q in body["questions"].values()] == ["noul"] * 4
+        assert list(body["questions"]) == ["c1", "c2", "c3", "c4"]
+        assert "messages" not in body
         assert body["model"] == "winnow-e4b"
-        assert ANSWER_MARK in body["messages"][-1]["content"]  # réponse verbatim
-        assert "user : Question synthétique writing-fr" in body["messages"][-1]["content"]
+        assert ANSWER_MARK in body["state"]  # réponse verbatim
+        assert "user : Question synthétique writing-fr" in body["state"]
     # Tokens de la requête répartis sur ses lignes, somme conservée.
     per_request = [x["tokens"] for x in lines if x["generation_key"] == campaign["writing_keys"][0]]
     assert sum(t["input"] for t in per_request) == 801
@@ -291,7 +292,7 @@ def test_server_error_is_transient(server):
 
 def test_unreadable_answer_writes_error_lines(server):
     campaign = build_campaign(writing=1)
-    server.responder = lambda body, fake: {"answers": [{"id": "c1", "noul": 2.0}], "usage": {}}
+    server.responder = lambda body, fake: {"answers": {"c1": {"noul": 2.0}}, "usage": {}}
     assert _run() == 0
     lines = _lines()
     assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
@@ -307,15 +308,84 @@ def test_client_error_is_a_unit_failure(server):
     assert all(line["error"] == "requête refusée (statut 400)" for line in _lines())
 
 
-def test_answers_matched_by_position_without_id(server):
-    build_campaign(writing=1)
-
-    def positional(body, fake):
-        return {"answers": [{"type": "noul", "noul": 0.9}] * len(body["questions"])}
-
-    server.responder = positional
+def _all_unreadable(server, responder):
+    campaign = build_campaign(writing=1)
+    server.responder = responder
     assert _run() == 0
-    assert all(line["verdict"] is True for line in _lines())
+    lines = _lines()
+    assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
+    for line in lines:
+        assert line["verdict"] is None and "réponse illisible" in line["error"]
+    return lines
+
+
+def test_answers_as_list_is_unreadable(server):
+    """Ancien format (liste, appariement par position) : refusé, plus de repli."""
+    _all_unreadable(
+        server,
+        lambda body, fake: {
+            "answers": [{"type": "noul", "noul": 0.9}] * len(body["questions"]),
+            "usage": {"input_tokens": 1, "output_tokens": 0},
+        },
+    )
+
+
+def test_missing_or_extra_answer_name_is_unreadable(server):
+    def missing(body, fake):
+        out = systemone_answers(body)
+        del out["answers"]["c4"]
+        return out
+
+    def extra(body, fake):
+        out = systemone_answers(body)
+        out["answers"]["c9"] = {"type": "noul", "noul": 0.5}
+        return out
+
+    _all_unreadable(server, missing)
+    _all_unreadable(server, extra)
+
+
+def test_non_noul_answer_type_is_unreadable(server):
+    def other(body, fake):
+        out = systemone_answers(body)
+        out["answers"]["c2"]["type"] = "boolean"
+        return out
+
+    _all_unreadable(server, other)
+
+
+def test_unreadable_answer_keeps_tokens_from_input_output(server):
+    lines = _all_unreadable(
+        server,
+        lambda body, fake: {
+            "answers": {},
+            "usage": {"input_tokens": 40, "output_tokens": 0, "prompt_tokens": 999},
+        },
+    )
+    assert sum(line["tokens"]["input"] for line in lines) == 40 * 3  # 3 essais par unité
+
+
+def test_status_501_stops_without_lines(server):
+    """llama-server : GGUF sans métadonnée de décision, panne de configuration."""
+    build_campaign(writing=1)
+    server.responder = lambda body, fake: httpx2.Response(501, json={"error": "pas de décision"})
+    assert _run() == 1
+    assert _lines() == []
+    assert len(server.systemone_bodies()) == 1  # sans nouvel essai
+
+
+def test_old_contract_request_is_rejected_by_the_fake(server):
+    """Preuve que le faux serveur ne masque plus l'écart : l'ancienne forme reçoit 422."""
+    old = {
+        "model": "winnow-e4b",
+        "messages": [{"role": "user", "content": "x"}],
+        "questions": [{"id": "c1", "type": "noul", "question": "q"}],
+    }
+    response = httpx2.Client(transport=server.transport(), base_url="http://localhost:11434").post(
+        "/v1/systemone", json=old
+    )
+    assert response.status_code == 422
+    assert "messages" in response.json()["error"]
 
 
 def test_manifest_mismatch_refuses_resume(server):
@@ -363,7 +433,7 @@ def test_stop_present_at_launch_is_removed(server):
     assert sorted(line["key"] for line in _lines()) == campaign["expected_keys"]
 
 
-@pytest.mark.parametrize("status", [401, 403, 404])
+@pytest.mark.parametrize("status", [401, 402, 403, 404])
 def test_missing_model_or_path_stops_without_lines(server, status):
     """Modèle non importé, chemin ou clé refusés : panne de configuration, aucune ligne."""
     build_campaign(writing=1)
@@ -410,7 +480,7 @@ def test_criteria_checked_by_code_are_never_submitted_to_the_judge(server):
     assert keys == campaign["expected_keys"] and keys
     assert not any(key.endswith("|c1") for key in keys)
     for body in server.systemone_bodies():
-        assert [q["id"] for q in body["questions"]] == ["c2", "c3", "c4"]
+        assert list(body["questions"]) == ["c2", "c3", "c4"]
 
 
 def test_grade_combines_code_and_judge_verdicts(server, tmp_path, monkeypatch):
@@ -477,3 +547,119 @@ def test_local_judge_refuses_when_machine_lock_is_held(server):
         assert _run() == 1
     assert not paths.judgment_dir(CAMPAIGN, JUDGE_ID).exists()
     assert server.systemone_bodies() == []
+
+
+def test_more_than_64_criteria_are_sent_in_packets_of_64(server):
+    criteria = [{"id": f"k{i:02d}", "question": f"Critère synthétique {i} ?"} for i in range(70)]
+    campaign = build_campaign(writing=1, criteria=criteria)
+    server.responder = lambda body, fake: {
+        "model": body["model"],
+        "answers": {name: {"type": "noul", "noul": 0.8} for name in body["questions"]},
+        "usage": {"input_tokens": 10, "output_tokens": 0},
+    }
+    assert _run() == 0
+    assert [len(body["questions"]) for body in server.systemone_bodies()] == [64, 6]
+    assert sorted(line["key"] for line in _lines()) == campaign["expected_keys"]
+    assert all(line["error"] is None for line in _lines())
+
+
+def test_duplicate_criterion_id_refuses_launch_without_lines(server, capsys):
+    criteria = [{"id": "c1", "question": "Critère synthétique 1 ?"}] * 2
+    build_campaign(criteria=criteria)
+    assert _run() == 1
+    assert "identifiant de critère en double" in capsys.readouterr().err
+    assert not paths.judgment_path(CAMPAIGN, JUDGE_ID).exists()
+    assert server.systemone_bodies() == []
+
+
+# --- Juge hébergé Gemini Decision (api: gemini) ---------------------------------------------
+
+
+class _GoogleFake:
+    def __init__(self, status: int = 200, payload: dict | None = None) -> None:
+        self.requests: list[httpx2.Request] = []
+        self.status = status
+        self.payload = payload
+
+    def transport(self) -> httpx2.MockTransport:
+        return httpx2.MockTransport(self)
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        body = json.loads(request.content)
+        if self.payload is not None:
+            return httpx2.Response(self.status, json=self.payload)
+        return httpx2.Response(
+            200,
+            json={
+                "answers": {
+                    name: {"type": "noul", "noul": PROBABILITIES[name], "confidence": 0.9}
+                    for name in body["questions"]
+                },
+                "usage": {"total_input_tokens": 1000, "total_output_tokens": 0},
+            },
+        )
+
+
+@pytest.fixture
+def google(monkeypatch, _reset_logging):
+    fake = _GoogleFake()
+    monkeypatch.setattr(commands, "make_transport", fake.transport)
+    monkeypatch.setattr(commands, "SLEEP", lambda seconds: None)
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    return fake
+
+
+def test_gemini_decision_judges_end_to_end_with_cost(google):
+    from slm_quality_bench.judge.prompt import prompt_template_hash
+
+    campaign = build_campaign()
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 0
+    lines = read_jsonl(paths.judgment_path(CAMPAIGN, "gemini-decision"))
+    assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
+    assert all(r.url.path == "/v1beta/decisions" for r in google.requests)
+    assert all(r.headers["x-goog-api-key"] == "cle-de-test" for r in google.requests)
+    assert len(google.requests) == len(campaign["writing_keys"])
+    for line in lines:
+        validate(line)
+        assert line["probability"] == PROBABILITIES[line["criterion"]]
+    first = [x for x in lines if x["generation_key"] == campaign["writing_keys"][0]]
+    assert sum(x["tokens"]["input"] for x in first) == 1000
+    assert sum(x["cost_usd"] for x in first) == pytest.approx(0.0001)
+    manifest_path = paths.judgment_manifest_path(CAMPAIGN, "gemini-decision")
+    judge = json.loads(manifest_path.read_text(encoding="utf-8"))["blocking"]["judge"]
+    assert judge["prompt_template_hash"] == prompt_template_hash("systemone", "gemini")
+    assert judge["settings"]["api"] == "gemini"
+    assert judge["model"] == "gemini-decision-2"
+
+
+def test_gemini_decision_needs_its_key_a_cost_cap_and_no_private_question(google, monkeypatch):
+    build_campaign()
+    monkeypatch.delenv("GEMINI_API_KEY")
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 2
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    assert _run("gemini-decision") == 2
+    assert google.requests == []
+    assert not paths.judgment_dir(CAMPAIGN, "gemini-decision").exists()
+
+
+def test_gemini_decision_refuses_private_questions(google):
+    build_campaign(private=True)
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 1
+    assert google.requests == []
+    assert not paths.judgment_dir(CAMPAIGN, "gemini-decision").exists()
+
+
+def test_gemini_decision_safety_block_fails_units_without_stopping(monkeypatch, _reset_logging):
+    fake = _GoogleFake(400, {"error": {"code": "safety", "message": "m"}})
+    monkeypatch.setattr(commands, "make_transport", fake.transport)
+    monkeypatch.setattr(commands, "SLEEP", lambda seconds: None)
+    monkeypatch.setenv("GEMINI_API_KEY", "cle-de-test")
+    campaign = build_campaign()
+    assert _run("gemini-decision", "--max-cost-usd", "1") == 0
+    lines = read_jsonl(paths.judgment_path(CAMPAIGN, "gemini-decision"))
+    assert sorted(line["key"] for line in lines) == campaign["expected_keys"]
+    assert {line["error"] for line in lines} == {
+        "bloqué par le filtre de sécurité de Google : safety"
+    }
+    assert all(line["verdict"] is None for line in lines)

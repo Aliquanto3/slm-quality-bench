@@ -26,9 +26,9 @@ Entrées reprises de Frugal AI Workbench (`_bmad-output/implementation-artifacts
 - source_spec: `docs/spec/stories/4-correcteurs-deterministes-environnements-outils-phase-grade.md`
   summary: Rejeu des verdicts de juge en `error` : un verdict en erreur rend toute la ligne de rédaction `error` (AD-10), retirée des comparaisons. Décider s'il faut un moyen de relancer proprement ces critères (aujourd'hui définitifs, AD-12) ou les compter à part dans le rapport.
   evidence: La story 7 applique AD-13 transposé sans règle nouvelle : panne passagère (connexion, délai, 429, 5xx, lot expiré ou annulé) = aucune ligne, nouvel essai jusqu'à `max_attempts`, puis code 1 et critère resté `awaiting_judgment` ; échec propre au critère (4xx, verdict illisible, refus, troncature) = ligne `error` après `max_attempts` essais. Une ligne `error` n'est jamais rejugée (clé présente sautée) ; seul un nouveau dossier de juge (autre identifiant) rejugerait tout. Rejeu des `error` réservé par le Deferred du spine (« seulement si le pilote en montre »). Relevé à la revue de suivi des stories 4 à 6 (medium), mis à jour à la story 7. Story 9 : `calibrate` compte les lignes `error` de chaque juge (couverture) et les unités étiquetées en `error`, sans rien rejuger ; un rejeu complet reste possible par un identifiant distinct (`<id>-replay` ou autre), jamais dans un dossier existant. Décision toujours ouverte.
-- source_spec: `docs/spec/stories/7-jugement-decouple-redaction-francais.md`
-  summary: Juge local Winnow : mesures sur la tour non faites (déport en CPU du Q8_0 de 8,01 Go, durée par requête, pic de VRAM, tenue en français) et contrat `/v1/systemone` d'Ollama 0.40.2 jamais interrogé ; `weights_sha256` nul dans `judges.yaml`.
-  evidence: Les permissions de la session ont refusé tout accès au dépôt EldanRing/Winnow-E4B et toute sonde de `/v1/systemone` ; téléchargement, import dans Ollama et appel réel interdits par l'orchestrateur. Juge écrit contre le contrat (faux serveur sur `httpx2.MockTransport`). Procédure manuelle en 8 étapes dans `juge-et-calibration.md` (« Procédure manuelle »), à suivre avant la calibration (story 9).
+- source_spec: `docs/spec/fiche-piste-decision.md`
+  summary: Juge local de campagne : aucun des modèles de décision locaux essayés n'est admissible. Winnow-E4B, retenu à la story 7, sort du cadre de la tour (pic de 8,56 Gio, 10 Go de VRAM conseillés, serveur non validé sous Windows, absent d'Ollama et de llama.cpp amont) et n'a pas été essayé. À sa place, la story 2 de la piste décision a essayé laya multilingue, d1-omni 600M et kev 0,8 B : accord de 62 à 79 % sur les 100 étiquettes du pilote, sous le seuil de 0,95. L'essai des 2 à 5 B par `llama-server` (story F, PR #84 et #85) n'en trouve pas non plus : d1-3B et Kev-4B atteignent 85 à 89 % d'accord, d1-2B est écarté. **Décision d'Anaël du 2026-12-15 : juge de campagne `opus`, repli `mimo`** ; reste à essayer ArseneLupin (runtime dédié) si le sujet revient.
+  evidence: `docs/mesures/decision-20261215/README.md` ; relevé du 2026-12-15 (`docs/spec/etat-de-l-art-modeles-decision.md`, § 1 à 3). Le contrat `/v1/systemone` du juge a été aligné sur le contrat réel par la story 1 (PR #81). `weights_sha256` de `winnow` reste nul dans `judges.yaml` ; si Winnow est essayé un jour, suivre la procédure manuelle de `docs/spec/juge-et-calibration.md` (« Procédure manuelle »).
 - source_spec: `docs/spec/stories/7-jugement-decouple-redaction-francais.md`
   summary: Point d'accès hébergé de Perplexity Decider (`/v1/systemone` ou équivalent) à relever : `endpoint: null` dans `judges.yaml`, le juge `decider` refuse le lancement (code 2).
   evidence: OpenRouter le sert par une « Decisions API » propre, Perplexity Labs par son SDK ; le contrat exact (chemin, en-tête d'authentification) n'est pas vérifié. Repli seulement si Winnow est inutilisable.
@@ -371,3 +371,51 @@ Même débit ; llama.cpp prend environ 1,1 Gio de VRAM de moins et finit 6 % plu
 - source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.5)
   summary: `admission-llamacpp-ovh-20261210` (Olala sans raisonnement) a tourné avec le cache de prompts de 8 Gio de `llama-server` : ses sorties ne sont pas affectées (`cache_prompt: false`), mais sa mesure de RAM l'est (working set 12 Gio, RAM libre 3,6 Gio). Verdict `office_use` d'Olala à remesurer par un essai court avec `--cache-ram 0`. `calib-llamacpp-20261209` (même client, même cache actif) est concernée de la même façon : sorties intactes, aucune mesure de RAM n'en est tirée (calibration de moteur) ; rien à refaire.
   evidence: journal de `llama-server` du 2026-12-10 (« prompt cache is enabled, size limit: 8192 MiB »), `slm_quality_bench/llamacpp/client.py`.
+
+## Demande d'EvalDojo : contenu des verdicts (2026-12-20)
+
+EvalDojo (module 1, visionneuse de verdict) importe les jugements du pilote. Le rapport de calibration enrichi de l'epic 11 couvre déjà sa première demande (TPR, TNR, π de Scott, Newcombe). Relevé sur `main` (9877fd5) pour les verdicts :
+
+- **Déjà disponible, sans changement du banc.** Le modèle, `config_hash` (modèle et réglages qui changent un verdict) et `prompt_template_hash` (gabarit seul, identique d'une unité à l'autre) sont dans le manifeste de jugement `judgment-<juge>/manifest.json` (`qb.manifest/1`, `blocking.judge`), que chaque ligne `qb.judgment/1` désigne par `manifest`. La version de la grille est celle du jeu (`blocking.set`). EvalDojo lira ce manifeste.
+- **Manque 1 : le texte du prompt envoyé au juge.** Il n'est conservé nulle part ; EvalDojo ne le reconstruit pas, car il ne devine aucun champ. Demande : l'écrire pour les unités des questions publiques seulement, jamais pour une question privée. La forme (champ de `qb.judgment/2` ou fichier à part sous `judgment-<juge>/`) est à choisir ici.
+- **Manque 2 : la justification du juge.** Elle n'existe pas : les juges LLM répondent `{"verdict": booléen}` (`VERDICT_SCHEMA`). En demander une change la sortie structurée, donc `prompt_template_hash` et l'instrument : les verdicts ne seraient plus comparables à ceux d'`opus` sur les campagnes passées. Recommandation : un juge distinct (par exemple `opus-rationale`) lancé sur le seul pilote, sans toucher à `opus`, avec `--max-cost-usd`. Coût à estimer avant lancement (ordre de grandeur : `opus-replay`, ~2,80 $ sur 875 unités, plus les tokens de la justification). **Décision d'Anaël du 2026-12-20 : juge distinct accepté, à lancer sur l'API Anthropic (budget disponible).**
+- **Manque 3 (mineur) : la version de modèle renvoyée par le fournisseur.** `model` porte l'identifiant demandé ; la version effectivement servie, quand l'API la renvoie, n'est pas consignée.
+- Tant que ces manques demeurent, EvalDojo affiche « absent » pour le prompt et la justification ; la clé d'instrument, elle, est complète dès qu'il lit le manifeste de jugement.
+- **Livré le 2026-12-20 (story H, PR #108, `main` 4b321ab) : les trois manques sont comblés pour le pilote, par le juge `opus-rationale`.**
+  - **Le juge.** Même modèle (`claude-opus-5-5`) et mêmes réglages qu'`opus`, plus la clé `rationale: true`. Sa sortie structurée donne d'abord le verdict, puis la justification (choix technique : rester au plus près d'`opus`). Son gabarit a son propre `prompt_template_hash` (`c2ebb382…`).
+  - **Ce qui ne change pas.** `opus` garde son gabarit, son `VERDICT_SCHEMA` et ses empreintes (figées par un test), et reste le juge des campagnes.
+  - **Où sont les champs.** Ils sont dans `judgment-opus-rationale/judgment.jsonl`, en lignes `qb.judgment/2`, plutôt que dans un fichier à part : une ligne par unité garde l'écriture atomique à la reprise. On y trouve les champs de `/1`, plus :
+    - `rationale` ;
+    - `prompt` (`{system, user}`, exactement tels qu'envoyés) ;
+    - `model_version` (le `model` renvoyé par l'API).
+  - **Questions privées.** Pour une question privée, `prompt` et `rationale` sont toujours nuls ; de toute façon, un juge cloud n'en reçoit aucune.
+  - **Lecteurs.** `grade`, `calibrate` et `relabel` lisent `/1` et `/2`. Format décrit dans `slm_quality_bench/questions/SOURCES.md`.
+  - **Lancement sur `pilot-20261017`** (875 unités, le 2026-12-20 de 19:39 à 20:53) :
+    - estimation de 4 à 5 $, avec un plafond `--max-cost-usd 7.5` ;
+    - 35 lots de 25 ;
+    - **jugement complet : 875 lignes, dont 0 en erreur** (779 vrais, 96 faux) ;
+    - **coût réel : 4,10 $** (1 232 928 tokens d'entrée, 163 622 de sortie, tarif de lot) ;
+    - `model_version` vaut `claude-opus-5-5` sur toutes les lignes ;
+    - verdict identique à celui d'`opus` sur 868 unités sur 875.
+  - **Reste côté EvalDojo :** importer `qb.judgment/2` (en plus de `/1`) depuis `judgment-opus-rationale/`.
+
+## Demande d'EvalDojo : rejeux d'`opus` et candidats de juge (2026-12-20)
+
+Arbitrages d'Anaël du 2026-12-20, pris pour EvalDojo (spec `spec-eval-dojo-lot-1`). Ils touchent le banc sur trois points.
+
+- **Rejeux d'`opus` : au moins deux de plus sur `pilot-20261017`**, soit trois avec `opus-replay`.
+  - **Pourquoi.** EvalDojo ne mesure un bruit de test-retest qu'à partir de 3 rejeux d'une même clé d'instrument sur les mêmes unités. Avec un seul rejeu, tout écart mesuré sur le banc s'y affiche « non interprétable ». Ces rejeux disent aussi quelle part des 7 verdicts sur 875 qui séparent `opus` d'`opus-rationale` vient du gabarit, et quelle part du bruit. Le banc y gagne une mesure de la stabilité de son juge de campagne.
+  - **Conditions.** Même modèle, mêmes réglages et même gabarit qu'`opus`, donc les mêmes `prompt_template_hash` et `settings` dans `blocking.judge`. Seul l'identifiant du juge change. Sinon, EvalDojo range le rejeu comme un juge à part.
+  - **Coût.** Environ 2,80 $ par rejeu d'après `opus-replay`, soit environ 5,60 $ pour les deux, avec `--max-cost-usd`.
+  - **Nommage, à choisir ici.** EvalDojo doit lire le rang du rejeu dans l'identifiant du juge. Il ne lit aujourd'hui que `<id>-replay`, rang 1 ; la piste décision utilise `<id>-replay-start` et `<id>-replay-end`. Proposition : `opus-replay-2` et `opus-replay-3`. EvalDojo alignera son import sur le nom retenu.
+- **Liste commune de candidats de juge.**
+  - Le banc doit évaluer des modèles récents pour remplacer MiMo. EvalDojo cherche, pour son correcteur, un second modèle à côté d'Opus 5.5, d'une autre famille qu'Anthropic.
+  - Une seule liste sert les deux projets : les candidats du banc, plus au moins un GPT-6.x et un Gemini 4. gpt-5.5 est écarté.
+    - GPT-6.x : catalogue Azure relevé le 2026-12-20 (`gpt-6-astra`, `-sol`, `-luna`, `6.1-sol`, `6.1-terra`, `6.2-astra`, `6.2-sol`, `6.3-astra`), tous en Data Zone UE.
+    - Gemini 4 : la règle du banc reste en vigueur, rien chez Google hors des items `cloud_ok`.
+  - EvalDojo n'admet au correcteur qu'un identifiant daté, hors préversion : relever, pour chaque candidat, s'il en existe un.
+  - La calibration du banc sur le pilote sert à EvalDojo de présélection, et ses verdicts y deviennent du matériau d'étude. Le choix du correcteur se fait ensuite dans EvalDojo, sur sa propre tâche. Le choix du remplaçant de MiMo reste au banc.
+- **Un appel de test des réglages par candidat, partagé.**
+  - À relever : `temperature`, `top_p`, `logprobs`, sortie structurée, version servie renvoyée par l'API.
+  - La page Azure des modèles de raisonnement (MàJ 2026-12-16) se contredit : son texte réserve `temperature` et `logprobs` à GPT-6 Astra, son tableau les donne aux huit GPT-6.
+  - Le résultat, consigné une fois sous `docs/mesures/`, sert aux deux projets.

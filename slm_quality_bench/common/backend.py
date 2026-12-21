@@ -11,6 +11,8 @@ Le runner (``generation/``) ne connaît que ce module : il ne capture que les cl
   flux) ; ``BackendContextExceededError`` en est le refus d'un prompt plus long que ``num_ctx``.
 - ``BackendGoneError`` : service resté absent, ou relance refusée au-delà de ``recover_limit``.
 - ``BackendVersionChangedError`` : service revenu dans une autre version (AD-8).
+- ``BackendCapabilityError`` : le service ne rend pas ce que la requête exige (``logprobs`` de la
+  piste décision, AD-20) : erreur du banc ou du service, jamais un échec du modèle.
 
 Aucune de ces erreurs n'est en soi un statut ``error`` de ligne : c'est au runner d'en décider
 (AD-13).
@@ -18,6 +20,7 @@ Aucune de ces erreurs n'est en soi un statut ``error`` de ligne : c'est au runne
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -72,6 +75,39 @@ class BackendGoneError(BackendError):
 
 class BackendVersionChangedError(BackendError):
     """Le service répond dans une autre version que celle de la campagne (AD-8)."""
+
+
+class BackendCapabilityError(BackendError):
+    """Le service répond, mais sans la capacité exigée (ex. aucun ``logprobs`` dans la réponse,
+    story 3b) : arrêt du modèle en code 2, jamais une ligne ``error`` ni un échec du modèle."""
+
+
+LOGPROB_TOLERANCE = 1e-6  # arrondi d'un log(1) calculé par le serveur
+
+
+def read_top_logprobs(entries: Any, endpoint: str) -> list[tuple[str, float]]:
+    """``[{"token": …, "logprob": …}, …]`` → ``[(token, logprob), …]`` ; toute forme inattendue
+    (liste absente ou vide, jeton sans texte, ``logprob`` non numérique ou positif : une
+    log-probabilité vaut au plus 0, et ``exp`` d'une valeur aberrante déborderait) lève
+    ``BackendCapabilityError`` qui nomme ``logprobs``."""
+    if not isinstance(entries, list) or not entries:
+        raise BackendCapabilityError(
+            f"{endpoint} : aucun top_logprobs dans la réponse (logprobs non rendus)"
+        )
+    top: list[tuple[str, float]] = []
+    for entry in entries:
+        token = entry.get("token") if isinstance(entry, dict) else None
+        logprob = entry.get("logprob") if isinstance(entry, dict) else None
+        if (
+            not isinstance(token, str)
+            or not isinstance(logprob, (int, float))
+            or isinstance(logprob, bool)
+            or math.isnan(logprob)
+            or logprob > LOGPROB_TOLERANCE
+        ):
+            raise BackendCapabilityError(f"{endpoint} : logprobs de forme inattendue")
+        top.append((token, float(logprob)))
+    return top
 
 
 @dataclass

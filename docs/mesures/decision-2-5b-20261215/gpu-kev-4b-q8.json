@@ -1,0 +1,55 @@
+{
+  "model": "kev-4b-q8",
+  "label": "gpu",
+  "first_request": {
+    "status": 200,
+    "seconds": 0.11,
+    "error": null,
+    "body": null
+  },
+  "server": "llamacpp",
+  "ollama_ps": [
+    {
+      "build_info": "b13097-99cb21352",
+      "n_ctx": 8192,
+      "total_slots": 1
+    }
+  ],
+  "latency_s": {
+    "1": {
+      "n": 30,
+      "p50": 0.069,
+      "p95": 0.12
+    },
+    "4": {
+      "n": 30,
+      "p50": 0.262,
+      "p95": 0.475
+    }
+  },
+  "vram_mib": {
+    "baseline": 5181,
+    "peak": 6402
+  },
+  "ram_mib": {
+    "available_before": 9812,
+    "available_min": 9024,
+    "runner_peak_working_set": {
+      "26640": 4886
+    }
+  },
+  "contract": {
+    "requests": 60,
+    "non_conform": 0,
+    "first_errors": [],
+    "last_usage": {
+      "input_tokens": 273,
+      "output_tokens": 0
+    }
+  },
+  "synthetic": {
+    "n": 120,
+    "accuracy": 0.875,
+    "brier": 0.11
+  }
+}

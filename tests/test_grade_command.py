@@ -20,7 +20,7 @@ from slm_quality_bench.common.schemas import validate
 from slm_quality_bench.questions.schema import set_hash
 
 from .conftest import REAL_NLTK_DATA
-from .factories import JUDGE, manifest
+from .factories import JUDGE, judgment_v2, manifest
 from .grading_factories import (
     CWE_WORDS,
     GOOD_STEPS,
@@ -293,6 +293,26 @@ def test_two_cli_passes_are_byte_identical(campaign):
     assert outputs[0] == outputs[1]
     assert outputs[0].count(b"\n") == len(campaign["expected"])
     assert b"created_at" not in outputs[0]
+
+
+def test_judgment_v2_lines_are_read_like_v1(campaign, _reset_logging):
+    """Dossier d'un juge à justification (qb.judgment/2) : mêmes verdicts, même correction."""
+    assert _run() == 0
+    expected = paths.grading_path(CAMPAIGN).read_bytes()
+    paths.grading_path(CAMPAIGN).unlink()
+    rewrite_jsonl(
+        paths.judgment_path(CAMPAIGN, JUDGE_ID),
+        [judgment_v2(line) for line in campaign["judgments"]],
+    )
+    assert _run() == 0
+    assert paths.grading_path(CAMPAIGN).read_bytes() == expected
+
+
+def test_judgment_v2_line_without_rationale_field_is_refused(campaign, _reset_logging):
+    lines = [judgment_v2(line) for line in campaign["judgments"]]
+    del lines[0]["rationale"]
+    rewrite_jsonl(paths.judgment_path(CAMPAIGN, JUDGE_ID), lines)
+    _assert_refused(1)
 
 
 def _assert_refused(code, _reset_logging=None):

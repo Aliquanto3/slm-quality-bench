@@ -1,0 +1,68 @@
+{
+  "model": "d1-omni:600m",
+  "label": "gpu",
+  "first_request": {
+    "status": 200,
+    "seconds": 1.61,
+    "error": null,
+    "body": null
+  },
+  "ollama_ps": [
+    {
+      "name": "d1-omni:600m",
+      "size": 2784996883,
+      "size_vram": 2784996883,
+      "context_length": 16384
+    },
+    {
+      "name": "nomic-embed-text:latest",
+      "size": 336257351,
+      "size_vram": 336257351,
+      "context_length": 2048
+    },
+    {
+      "name": "granite4:350m",
+      "size": 847490579,
+      "size_vram": 847490579,
+      "context_length": 4096
+    }
+  ],
+  "latency_s": {
+    "1": {
+      "n": 30,
+      "p50": 0.017,
+      "p95": 0.036
+    },
+    "4": {
+      "n": 30,
+      "p50": 0.03,
+      "p95": 0.048
+    }
+  },
+  "vram_mib": {
+    "baseline": 1352,
+    "peak": 4528
+  },
+  "ram_mib": {
+    "available_before": 11319,
+    "available_min": 9575,
+    "runner_peak_working_set": {
+      "6696": 69,
+      "27428": 27
+    }
+  },
+  "contract": {
+    "requests": 60,
+    "non_conform": 0,
+    "first_errors": [],
+    "last_usage": {
+      "input_tokens": 305,
+      "output_tokens": 0
+    }
+  },
+  "synthetic": {
+    "n": 120,
+    "accuracy": 0.708,
+    "brier": 0.225
+  }
+}

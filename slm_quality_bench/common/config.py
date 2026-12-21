@@ -914,7 +914,15 @@ JUDGE_OPERATIONAL_KEYS = (
     "retry_wait_s",
     "timeout_s",
     "unload_after",
+    "binary",
+    "gguf",
+    "wait_s",
 )
+JUDGE_SERVERS = ("ollama", "llamacpp")
+JUDGE_APIS = ("typesafe", "gemini")  # dialecte d'un juge systemone (AD-16)
+JUDGE_LLAMACPP_KEYS = ("binary", "build", "gguf", "ngl", "ctx", "wait_s")
+JUDGE_LLAMACPP_DEFAULT_CTX = 8192
+OLLAMA_DEFAULT_URL = "http://127.0.0.1:11434"
 _JUDGE_COMMON_DEFAULTS: dict[str, Any] = {
     "max_attempts": 3,
     "retry_wait_s": 10,
@@ -924,11 +932,20 @@ _JUDGE_COMMON_DEFAULTS: dict[str, Any] = {
 }
 _JUDGE_KIND_DEFAULTS: dict[str, dict[str, Any]] = {
     "systemone": {
-        "ollama_url": "http://127.0.0.1:11434",
+        "ollama_url": OLLAMA_DEFAULT_URL,
         "unload_after": True,
         "api_key_env": None,
         "prices": None,
         "chars_per_token": 3.0,
+        "server": "ollama",
+        "api": "typesafe",
+        # Clés propres à ``server: llamacpp`` (refusées avec ollama) ; ``ctx`` vaut 8192 si absent.
+        "binary": None,
+        "build": None,
+        "gguf": None,
+        "ngl": None,
+        "ctx": None,
+        "wait_s": None,
     },
     "anthropic_batch": {
         "api_key_env": "ANTHROPIC_API_KEY",
@@ -936,6 +953,7 @@ _JUDGE_KIND_DEFAULTS: dict[str, dict[str, Any]] = {
         "batch_size": 1000,
         "poll_s": 60,
         "chars_per_token": 2.5,
+        "rationale": False,  # story H : sortie {verdict, rationale}, lignes qb.judgment/2
     },
     "openai_chat": {"thinking": None, "chars_per_token": 3.0},
 }
@@ -979,6 +997,21 @@ class JudgeConfig:
     @property
     def local(self) -> bool:
         return bool(self.options.get("local"))
+
+    @property
+    def server(self) -> str:
+        """Serveur du juge local : ``ollama`` (défaut) ou ``llamacpp`` (lancé par le banc)."""
+        return str(self.options.get("server", "ollama"))
+
+    @property
+    def api(self) -> str:
+        """Dialecte d'un juge ``systemone`` : ``typesafe`` (défaut) ou ``gemini``."""
+        return str(self.options.get("api", "typesafe"))
+
+    @property
+    def rationale(self) -> bool:
+        """Juge à justification (``anthropic_batch`` avec ``rationale: true``) : lignes ``/2``."""
+        return bool(self.settings.get("rationale", False))
 
     @property
     def cloud(self) -> bool:
@@ -1063,6 +1096,54 @@ def _optional_string(value: Any, where: str) -> str | None:
     return None if value is None else _string(value, where)
 
 
+def _resolve_llamacpp_judge(
+    resolved: dict[str, Any], given: Mapping[str, Any], where: str
+) -> dict[str, Any]:
+    """Clés de ``server`` d'un juge ``systemone`` ; rend les réglages qui entrent dans
+    ``config_hash`` (vide pour Ollama : le hachage des juges Ollama ne change pas)."""
+    if resolved["server"] == "ollama":
+        for key in JUDGE_LLAMACPP_KEYS:
+            if key in given:
+                raise ConfigError(f"{where}.{key} : réservé à server: llamacpp")
+        for key in JUDGE_LLAMACPP_KEYS:
+            resolved.pop(key, None)
+        return {}
+    if not resolved["local"]:
+        raise ConfigError(f"{where}.server : llamacpp exige local: true")
+    for key in ("ollama_url", "unload_after", "endpoint"):
+        if given.get(key) is not None:
+            raise ConfigError(f"{where}.{key} : interdit avec server: llamacpp")
+    del resolved["ollama_url"], resolved["unload_after"]
+    if resolved["weights_sha256"] is None:
+        raise ConfigError(f"{where}.weights_sha256 : obligatoire avec server: llamacpp")
+    for key in ("binary", "build", "gguf"):
+        if given.get(key) is None:
+            raise ConfigError(f"{where}.{key} : obligatoire avec server: llamacpp")
+        resolved[key] = _string(resolved[key], f"{where}.{key}")
+    for key in ("binary", "gguf"):
+        if not Path(resolved[key]).is_absolute():
+            raise ConfigError(f"{where}.{key} : chemin absolu attendu")
+    if given.get("ngl") is None:
+        raise ConfigError(f"{where}.ngl : obligatoire avec server: llamacpp")
+    resolved["ngl"] = _int(resolved["ngl"], f"{where}.ngl", 0)
+    resolved["ctx"] = _int(
+        JUDGE_LLAMACPP_DEFAULT_CTX if resolved["ctx"] is None else resolved["ctx"],
+        f"{where}.ctx",
+        1,
+    )
+    resolved["wait_s"] = (
+        600.0
+        if resolved["wait_s"] is None
+        else _positive_number(resolved["wait_s"], f"{where}.wait_s")
+    )
+    return {
+        "server": "llamacpp",
+        "build": resolved["build"],
+        "ngl": resolved["ngl"],
+        "ctx": resolved["ctx"],
+    }
+
+
 def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
     where = f"judges.{judge_id}"
     _config_id(judge_id, "juge")
@@ -1073,10 +1154,18 @@ def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
     defaults = {**_JUDGE_COMMON_DEFAULTS, **_JUDGE_KIND_DEFAULTS[kind]}
     required = ("kind", "endpoint", "model", *_JUDGE_KIND_REQUIRED[kind])
     _reject_unknown(value, {*required, *defaults}, where)
+    if kind == "systemone" and value.get("server", "ollama") not in JUDGE_SERVERS:
+        raise ConfigError(f"{where}.server : une valeur de {list(JUDGE_SERVERS)} attendue")
+    if kind == "systemone" and value.get("api", "typesafe") not in JUDGE_APIS:
+        raise ConfigError(f"{where}.api : une valeur de {list(JUDGE_APIS)} attendue")
+    llamacpp = kind == "systemone" and value.get("server") == "llamacpp"
     for key in required:
+        if key == "endpoint" and llamacpp:
+            continue  # le banc choisit le port : endpoint absent (ou nul) avec llamacpp
         if key not in value:
             raise ConfigError(f"{where}.{key} : obligatoire (null permis pour endpoint)")
     resolved: dict[str, Any] = {**defaults, **value}
+    resolved.setdefault("endpoint", None)
     resolved["model"] = _string(resolved["model"], f"{where}.model")
     resolved["endpoint"] = _optional_string(resolved["endpoint"], f"{where}.endpoint")
     resolved["server_version"] = _optional_string(
@@ -1103,13 +1192,27 @@ def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
         for key in ("local", "unload_after"):
             if not isinstance(resolved[key], bool):
                 raise ConfigError(f"{where}.{key} : booléen attendu")
+        if resolved["server"] not in JUDGE_SERVERS:
+            raise ConfigError(f"{where}.server : une valeur de {list(JUDGE_SERVERS)} attendue")
         resolved["ollama_url"] = _string(resolved["ollama_url"], f"{where}.ollama_url")
+        server_settings = _resolve_llamacpp_judge(resolved, value, where)
         if not resolved["local"]:
             if resolved["api_key_env"] is None:
                 raise ConfigError(f"{where}.api_key_env : obligatoire pour un juge hébergé")
             if resolved["prices"] is None:
                 raise ConfigError(f"{where}.prices : obligatoire pour un juge hébergé")
         settings: dict[str, Any] = {"local": resolved["local"], "threshold": 0.5}
+        settings.update(server_settings)
+        if resolved["api"] == "gemini":
+            # Dialecte Google : hébergé, https, clé et prix (déjà exigés plus haut pour un juge
+            # non local) ; entre dans config_hash. Absent = typesafe : hachages inchangés.
+            if resolved["local"]:
+                raise ConfigError(f"{where}.api : gemini exige local: false")
+            if resolved["server"] != "ollama":
+                raise ConfigError(f"{where}.api : gemini est incompatible avec server: llamacpp")
+            if resolved["endpoint"] is None or not resolved["endpoint"].startswith("https://"):
+                raise ConfigError(f"{where}.endpoint : https attendu avec api: gemini")
+            settings["api"] = "gemini"
     else:
         # Juge cloud : clé d'API et prix obligatoires, null compris (sinon coût et plafond nuls).
         if resolved["api_key_env"] is None:
@@ -1129,6 +1232,11 @@ def _resolve_judge(judge_id: str, raw: Any) -> JudgeConfig:
                 raise ConfigError(f"{where}.batch_size : 100 000 requêtes au plus par lot")
             resolved["poll_s"] = _positive_number(resolved["poll_s"], f"{where}.poll_s")
             settings["effort"] = resolved["effort"]
+            if not isinstance(resolved["rationale"], bool):
+                raise ConfigError(f"{where}.rationale : booléen attendu")
+            if resolved["rationale"]:
+                # Clé émise seulement si vraie (AD-19) : config_hash des juges existants inchangé.
+                settings["rationale"] = True
     settings["max_attempts"] = resolved["max_attempts"]
 
     blocking = {

@@ -20,13 +20,17 @@ from slm_quality_bench.report.calibration_measures import (
     cascade_decisions,
     cascade_id,
     configuration_order,
+    criterion_type,
     draw_sample,
     is_counting,
     judge_cost,
     measures,
+    order_items,
+    order_items_for,
     proposal,
     qwen_bias,
     stability,
+    stratified_block,
 )
 from slm_quality_bench.stats.wilson import wilson_interval
 
@@ -406,3 +410,117 @@ def test_sample_follows_the_hash_rules_and_is_deterministic():
         assert first in keys
     assert [u.key for u in draw_sample(units, 4, 9).items] == keys
     assert [u.key for u in draw_sample(units, 4, 10).items] != keys
+
+
+def test_order_items_for_gives_each_annotator_a_stable_permutation_of_their_own():
+    units = [_unit(_key("m:1b", i, 1)) for i in range(20)]
+    orders = {a: order_items_for(units, 5, a) for a in ("A1", "A2", "A3")}
+    for ordered in orders.values():
+        assert sorted(u.key for u in ordered) == sorted(u.key for u in units)
+    assert len({tuple(u.key for u in ordered) for ordered in orders.values()}) == 3
+    assert orders["A1"] != order_items(units, 5)
+    # Indépendant de l'ordre d'entrée, stable, et fonction de la graine.
+    assert order_items_for(list(reversed(units)), 5, "A2") == orders["A2"]
+    assert order_items_for(units, 6, "A2") != orders["A2"]
+    # Valeur écrite en dur : première clé de A1 (graine 5), pour détecter un changement de sel.
+    assert orders["A1"][0].key == "c|m:1b|think_off|writing/writing-fr/0009|0|c1"
+
+
+# -- Typologie des critères (story 11.4) ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("La réponse comporte-t-elle exactement trois paragraphes ?", "comptage"),
+        ("Le texte contient-il moins de 120 mots ?", "comptage"),
+        ("La réponse est-elle exempte de tout jargon ?", "interdit"),
+        ("Le courriel est-il sans menace ?", "interdit"),
+        ("Aucune formule de politesse n'apparaît-elle ?", "interdit"),
+        ("Le texte évite-t-il le mot « urgent » ?", "interdit"),
+        ("Le courriel ne mentionne-t-il pas de prix ?", "interdit"),
+        ("L'auteur n'utilise-t-il pas le tutoiement ?", "interdit"),
+        ("Ni le mot « rapidement » ni « urgent » n'est employé.", "interdit"),
+        ("La réponse commence-t-elle par une ligne « Objet : » ?", "forme"),
+        ("La réponse se termine-t-elle par une signature ?", "forme"),
+        ("Le résultat est-il présenté sous forme de liste à puces ?", "forme"),
+        ("Le titre commence-t-il par une MAJUSCULE ?", "forme"),
+        ("La réponse respecte-t-elle la structure demandée ?", "forme"),
+        ("Le ton reste-t-il courtois de bout en bout ?", "registre"),
+        ("L'auteur vouvoie-t-il son interlocuteur ?", "registre"),
+        ("Le registre est-il familier ?", "registre"),
+        ("Le message est-il poli et bienveillant ?", "registre"),
+        ("Le courriel mentionne-t-il le remplacement du pied ?", "contenu"),
+        ("Le texte reste-t-il en français ?", "contenu"),
+    ],
+)
+def test_criterion_type_first_matching_type_wins(text, expected):
+    assert criterion_type(text) == expected
+
+
+def test_criterion_type_ignores_case_accents_and_partial_words():
+    assert criterion_type("LE TON EST-IL POLI ?") == "registre"
+    assert criterion_type("Le TITRE est-il présent ?") == "forme"
+    assert criterion_type("EVITE-t-il les répétitions ?") == "interdit"
+    # Mots entiers : « sans » dans « sensation » ou « ton » dans « bouton » ne comptent pas.
+    assert criterion_type("La sensation de froid est-elle décrite ?") == "contenu"
+    assert criterion_type("Le bouton rouge est-il cité ?") == "contenu"
+    # « ton » possessif (« ton texte ») n'est pas un registre ; le nom après un déterminant l'est.
+    assert criterion_type("Ton texte cite-t-il la date ?") == "contenu"
+    assert criterion_type("Est-ce que ton message cite Paris ?") == "contenu"
+    assert criterion_type("Un ton chaleureux est-il gardé ?") == "registre"
+    assert criterion_type("L'informatique est-elle citée ?") == "contenu"
+    # Le comptage l'emporte sur l'interdit, l'interdit sur la forme, la forme sur le registre.
+    assert criterion_type("Le texte compte-t-il trois phrases sans adjectif ?") == "comptage"
+    assert criterion_type("Le titre est-il sans majuscule ?") == "interdit"
+    assert criterion_type("Le titre garde-t-il un ton neutre ?") == "forme"
+
+
+# -- Intervalles des mesures pondérées (revue 11.4, passe 2) -------------------------------
+
+
+def _weighted(pairs_by_stratum, weights):
+    units, labels, decisions, assignment = [], {}, {}, {}
+    for stratum, pairs in pairs_by_stratum.items():
+        for i, (human, judged) in enumerate(pairs):
+            key = f"g{stratum}{i}|c"
+            units.append(_unit(key))
+            labels[key], decisions[key], assignment[key] = human, judged, stratum
+    return stratified_block("j", units, labels, decisions, assignment, weights)
+
+
+def test_unanimous_single_stratum_gives_the_wilson_interval_of_n():
+    # Seule la strate « true » pèse : 10 faux humains, tous reconnus. Le bootstrap par
+    # percentiles s'effondre sur [1 ; 1] ; l'intervalle publié est Wilson(10, 10).
+    entry = _weighted({"true": [(False, False)] * 10}, {"false": 0.0, "true": 1.0})
+    tnr = entry["tnr"]
+    assert tnr["value"] == 1.0 and tnr["n"] == 10 and tnr["n_eff"] == 10.0
+    assert tnr["ci_low"] == pytest.approx(0.722467, abs=1e-6)
+    assert tnr["ci_high"] == pytest.approx(1.0)
+    assert (tnr["bootstrap_ci_low"], tnr["bootstrap_ci_high"]) == (1.0, 1.0)
+    assert entry["tpr"] == {
+        "value": None,
+        "n": 0,
+        "n_eff": None,
+        "ci_low": None,
+        "ci_high": None,
+        "bootstrap_ci_low": None,
+        "bootstrap_ci_high": None,
+    }
+
+
+def test_weighting_away_from_the_sample_shrinks_the_effective_size():
+    # Deux strates de 10, poids 0,05 et 0,95 : la pondération perd de l'information,
+    # l'effectif efficace de l'accord (n = 20) tombe vers 11 (effet de plan attendu
+    # 0,25 / ((0,05² + 0,95²) × 0,025) ≈ 11,05).
+    false_stratum = [(True, True)] * 5 + [(False, True)] * 5
+    true_stratum = [(True, True), (False, False)] * 2 + [(True, True)] + [(False, True)] * 5
+    entry = _weighted({"false": false_stratum, "true": true_stratum}, {"false": 0.05, "true": 0.95})
+    accuracy = entry["accuracy"]
+    assert accuracy["value"] == pytest.approx(0.5) and accuracy["n"] == 20
+    assert accuracy["n_eff"] == pytest.approx(10.902736, abs=1e-6)
+    assert accuracy["ci_low"] == pytest.approx(0.244784, abs=1e-6)
+    assert accuracy["ci_high"] == pytest.approx(0.755216, abs=1e-6)
+    assert (accuracy["bootstrap_ci_low"], accuracy["bootstrap_ci_high"]) == pytest.approx(
+        (0.21, 0.785125)
+    )

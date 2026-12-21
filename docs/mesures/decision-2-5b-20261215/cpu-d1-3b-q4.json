@@ -1,0 +1,55 @@
+{
+  "model": "d1-3b-q4",
+  "label": "cpu",
+  "first_request": {
+    "status": 200,
+    "seconds": 0.48,
+    "error": null,
+    "body": null
+  },
+  "server": "llamacpp",
+  "ollama_ps": [
+    {
+      "build_info": "b13097-99cb21352",
+      "n_ctx": 8192,
+      "total_slots": 1
+    }
+  ],
+  "latency_s": {
+    "1": {
+      "n": 30,
+      "p50": 0.496,
+      "p95": 0.549
+    },
+    "4": {
+      "n": 30,
+      "p50": 1.996,
+      "p95": 2.121
+    }
+  },
+  "vram_mib": {
+    "baseline": 0,
+    "peak": 0
+  },
+  "ram_mib": {
+    "available_before": 12829,
+    "available_min": 12795,
+    "runner_peak_working_set": {
+      "30124": 3193
+    }
+  },
+  "contract": {
+    "requests": 60,
+    "non_conform": 0,
+    "first_errors": [],
+    "last_usage": {
+      "input_tokens": 329,
+      "output_tokens": 0
+    }
+  },
+  "synthetic": {
+    "n": 120,
+    "accuracy": 1.0,
+    "brier": 0.001
+  }
+}
