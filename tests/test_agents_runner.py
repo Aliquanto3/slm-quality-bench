@@ -242,6 +242,9 @@ def test_campaign_writes_manifest_runs_and_requests_with_verdicts(bench):
     assert fake_ok["exit_code"] == 0
     assert (fake_ok["requests"], fake_ok["tokens_in"], fake_ok["tokens_out"]) == (1, 40, 9)
     assert fake_ok["max_request_tokens"] == 40
+    assert (
+        fake_ok["prompt_chars"] == fake_ok["max_prompt_chars"] == 31
+    )  # une requête : total = plus grande
     assert fake_ok["manifest"] == agents_runner.blocking_hash(manifest)
     assert fake_ok["harness_version"] == "1.0"
     assert fake_ok["model_digest"] == "d" * 64

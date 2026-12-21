@@ -119,7 +119,9 @@ def test_openai_request_is_rewritten_and_logged_without_content(
     assert set(line) == {
         "schema", "key", "run_key", "rank", "at", "tokens_in", "tokens_out", "duration_s",
         "http_status", "model_asked", "model_served", "endpoint", "rewrites",
+        "prompt_chars",
     }  # fmt: skip
+    assert line["prompt_chars"] == 64  # 30 de JSON compact autour des 34 caractères de la consigne
     assert secret not in requests_path.read_text(encoding="utf-8")
 
 
@@ -225,7 +227,7 @@ def test_tally_of_three_requests_of_different_sizes(
             post(relay, "/api/chat", {"model": "m"})
     assert handle.result == RunTally(
         requests=3, tokens_in=7600, tokens_out=140, max_request_tokens=5100
-    )
+    )  # corps sans prompt : prompt_chars reste None
     assert [line["rank"] for line in lines(requests_path)] == [1, 2, 3]
     assert [line["key"] for line in lines(requests_path)][-1] == f"{RUN}|3"
 
@@ -512,3 +514,70 @@ def test_model_lookup_is_rewritten_but_not_counted(
 def test_upstream_outside_localhost_is_refused(url: str, requests_path: Path) -> None:
     with pytest.raises(ValueError, match="hors localhost"):
         Relay(model=CAMPAIGN_MODEL, upstream=url, requests=lambda record: None)  # type: ignore
+
+
+MESSAGES = [{"role": "user", "content": "é€"}]  # JSON compact : 32 caractères
+TOOLS = [{"type": "function", "function": {"name": "ls"}}]  # 46 caractères
+
+
+def test_prompt_chars_counts_messages_tools_and_system_exactly(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    body = {"model": "m", "messages": MESSAGES, "tools": TOOLS, "system": "sys", "stream": False}
+    with relay.run(RUN):
+        status, reply = post(relay, "/api/chat", body)
+    assert status == 200
+    assert json.loads(reply)["prompt_eval_count"] == 100  # flux rendu inchangé
+    [line] = lines(requests_path)
+    assert line["prompt_chars"] == 32 + 46 + 3
+    sent = upstream.body()  # le corps transmis garde son contenu
+    assert sent["messages"] == MESSAGES and sent["tools"] == TOOLS and sent["system"] == "sys"
+
+
+def test_prompt_chars_per_entry_point(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    cases = [
+        ("/api/generate", {"model": "m", "prompt": "abcd", "system": "xy"}, 6),
+        ("/v1/completions", {"model": "m", "prompt": "abcde"}, 5),
+        ("/v1/messages", {"model": "m", "system": "s", "messages": MESSAGES}, 33),
+        ("/v1/responses", {"model": "m", "instructions": "ab", "input": "cde"}, 5),
+        ("/v1/chat/completions", {"model": "m", "messages": MESSAGES, "tools": TOOLS}, 78),
+    ]
+    with relay.run(RUN):
+        for path, body, _ in cases:
+            post(relay, path, body)
+    assert [line["prompt_chars"] for line in lines(requests_path)] == [c[2] for c in cases]
+
+
+def test_prompt_chars_is_null_without_a_prompt_or_with_a_broken_body(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    with relay.run(RUN):
+        post(relay, "/api/chat", {"model": "m"})
+        conn = http.client.HTTPConnection("127.0.0.1", relay.port, timeout=30)
+        conn.request("POST", "/api/chat", "pas du json", {"Content-Type": "application/json"})
+        assert conn.getresponse().status == 200  # relayé quand même
+        conn.close()
+    assert [line["prompt_chars"] for line in lines(requests_path)] == [None, None]
+
+
+def test_run_tally_carries_total_and_max_prompt_chars(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    with relay.run(RUN) as handle:
+        for prompt in ("a" * 10, "b" * 40, "c" * 25):
+            post(relay, "/api/generate", {"model": "m", "prompt": prompt})
+        mid = handle.tally()
+    assert (mid.prompt_chars, mid.max_prompt_chars) == (75, 40)
+    assert (handle.result.prompt_chars, handle.result.max_prompt_chars) == (75, 40)
+
+
+def test_prompt_chars_function_never_raises() -> None:
+    from slm_quality_bench.agents.relay import prompt_chars
+
+    cyclic: list[Any] = []
+    cyclic.append(cyclic)
+    assert prompt_chars({"messages": cyclic}) is None
+    assert prompt_chars([1]) is None
+    assert prompt_chars({"messages": []}) == 2

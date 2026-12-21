@@ -303,6 +303,81 @@ def test_validation_flag_and_warning_in_the_report(campaign):
     assert "validée sur un vrai Ollama" in report
 
 
+# --- Taille du prompt estimée (correctif 11.9) ---------------------------------------------
+
+
+def write_requests(run_key: str, pairs: list[tuple[int | None, int | None]]) -> None:
+    """Lignes ``qb.agent_request/1`` d'un passage : (tokens_in, prompt_chars) par requête."""
+    path = schema.agent_requests_path(CAMPAIGN)
+    with open(path, "a", encoding="utf-8") as handle:
+        for rank, (tokens, chars) in enumerate(pairs, start=1):
+            record = {
+                "schema": "qb.agent_request/1",
+                "key": f"{run_key}|{rank}",
+                "run_key": run_key,
+                "rank": rank,
+                "at": "2026-12-22T08:00:00Z",
+                "tokens_in": tokens,
+                "tokens_out": 10,
+                "duration_s": 1.0,
+                "http_status": 200,
+                "model_asked": None,
+                "model_served": QWEN,
+                "prompt_chars": chars,
+            }
+            handle.write(json.dumps(record) + "\n")
+
+
+def test_cache_drop_is_caught_by_the_estimated_context():
+    run_a = run(
+        "pi", QWEN, "fichiers-01", 1, "reussi",
+        max_request_tokens=4000, tokens_in=4350, prompt_chars=46000, max_prompt_chars=24000,
+    )  # fmt: skip
+    run_b = run(
+        "pi", QWEN, "fichiers-01", 2, "reussi",
+        max_request_tokens=3000, tokens_in=3000, prompt_chars=8000, max_prompt_chars=8000,
+    )  # fmt: skip
+    old = run("pi", GEMMA, "fichiers-01", 1, "reussi", max_request_tokens=5000)
+    write_campaign([run_a, run_b, old])
+    # run A : la 1re requête (4000 tokens, 10000 car.) n'a pas le cache, les suivantes l'ont
+    write_requests(run_a["key"], [(4000, 10000), (150, 12000), (200, 24000)])
+    write_requests(run_b["key"], [(3000, 8000), (None, 5000), (0, 5000)])
+    summary, lines, report = score()
+    # ratios : 0,4 ; 0,0125 ; 0,008333 ; 0,375 -> p90 de 4 valeurs = la plus haute, 0,4
+    assert summary["prompt_ratio"] == {QWEN: {"r": 0.4, "n": 4}}
+    assert summary["prompt_ratio_quantile"] == 0.9
+    pi = line(lines, "pi", QWEN)
+    small = pi["tier_8192"]
+    # A : 24000 x 0,4 = 9600 >= 8192 -> trop long malgré 4000 mesurés ; B : 3200 -> tient
+    assert (small["n"], small["reussi"], small["too_long"]) == (2, 1, 1)
+    assert pi["max_context_estimated"] == 9600
+    assert pi["tokens_in_estimated_total"] == 21600  # (46000 + 8000) x 0,4
+    assert (pi["tokens_in_total"], pi["max_request_tokens"]) == (7350, 4000)  # mesures gardées
+    # modèle sans r (ancienne ligne) : comportement d'avant, 5000 < 8192
+    g = line(lines, "pi", GEMMA)
+    assert g["tier_8192"]["reussi"] == 1 and g["tokens_in_estimated_total"] is None
+    assert summary["tier_unestimated_runs"] == 1
+    assert "Mesure non validée" in report  # un passage n'est pas estimé : mise en garde gardée
+    assert "estimée" in report and "| 0,400 | 4 |" in report
+
+
+def test_fully_estimated_campaign_drops_the_warning():
+    a = run("pi", QWEN, "fichiers-01", 1, "reussi", prompt_chars=100, max_prompt_chars=100)
+    write_campaign([a])
+    write_requests(a["key"], [(40, 100)])
+    summary, _, report = score()
+    assert summary["tier_unestimated_runs"] == 0
+    assert "Mesure non validée" not in report and "estimée" in report
+
+
+def test_old_lines_without_prompt_chars_keep_the_current_behaviour(campaign):
+    summary, lines, report = score()
+    assert summary["prompt_ratio"] == {}
+    assert line(lines, "pi", QWEN)["tokens_in_estimated_total"] is None
+    assert line(lines, "pi", QWEN)["tier_8192"]["too_long"] == 1  # 12 000 mesurés
+    assert "Mesure non validée" in report
+
+
 # --- Comparaisons appariées -----------------------------------------------------------------
 
 

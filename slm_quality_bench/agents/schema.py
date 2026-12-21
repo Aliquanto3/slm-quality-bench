@@ -192,6 +192,10 @@ RUN_V1: dict[str, Any] = {
         # Facultatif (correctif 11.9, choix 11 : sans changement de version) : hôtes de
         # démarrage connus relevés, absents de ``egress``.
         "egress_startup": {"type": "array", "items": _TEXT, "maxItems": LIST_MAX_ITEMS},
+        # Facultatifs (correctif 11.9, taille du prompt mesurée sans Ollama) : caractères du
+        # prompt, total du passage et de sa plus grande requête.
+        "prompt_chars": _COUNT,
+        "max_prompt_chars": _COUNT,
     },
 }
 
@@ -225,6 +229,8 @@ REQUEST_V1: dict[str, Any] = {
         # Facultatifs (métadonnées du relais, jamais de contenu) :
         "endpoint": _TEXT,
         "rewrites": {"type": "array", "items": _TEXT},
+        # Taille du prompt en caractères, lue dans le corps de la requête (``null`` : non mesurée).
+        "prompt_chars": _COUNT,
     },
 }
 

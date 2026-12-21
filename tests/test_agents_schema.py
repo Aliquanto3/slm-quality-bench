@@ -509,3 +509,19 @@ def test_run_egress_startup_is_optional_typed_and_bounded():
         validate_run(run(egress_startup="models.dev:443"))
     with pytest.raises(AgentSchemaError, match="egress_startup"):
         validate_run(run(egress_startup=[f"h{i}:443" for i in range(51)]))
+
+
+def test_prompt_chars_fields_are_optional_typed_and_bounded():
+    """Correctif 11.9 : ``prompt_chars`` (requête, passage) et ``max_prompt_chars`` (passage)
+    facultatifs, entiers positifs ou nuls, ``null`` accepté."""
+    validate_run(run(prompt_chars=120, max_prompt_chars=80))
+    validate_run(run(prompt_chars=None, max_prompt_chars=None))
+    validate_request(request(prompt_chars=0))
+    validate_request(request(prompt_chars=None))
+    for bad in (-1, "12", 1.5):
+        with pytest.raises(AgentSchemaError, match="prompt_chars"):
+            validate_run(run(prompt_chars=bad))
+        with pytest.raises(AgentSchemaError, match="prompt_chars"):
+            validate_run(run(max_prompt_chars=bad))
+        with pytest.raises(AgentSchemaError, match="prompt_chars"):
+            validate_request(request(prompt_chars=bad))

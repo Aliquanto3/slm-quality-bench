@@ -95,6 +95,8 @@ class RunTally:
     tokens_out: int | None
     max_request_tokens: int | None
     in_flight: int = 0
+    prompt_chars: int | None = None
+    max_prompt_chars: int | None = None
 
 
 class _Tally:
@@ -106,9 +108,18 @@ class _Tally:
         self.tokens_in: int | None = None
         self.tokens_out: int | None = None
         self.max_in: int | None = None
+        self.prompt_chars: int | None = None
+        self.max_chars: int | None = None
 
-    def add(self, tokens_in: int | None, tokens_out: int | None) -> None:
+    def add(
+        self, tokens_in: int | None, tokens_out: int | None, prompt_chars: int | None = None
+    ) -> None:
         self.requests += 1
+        if prompt_chars is not None:
+            self.prompt_chars = (self.prompt_chars or 0) + prompt_chars
+            self.max_chars = (
+                prompt_chars if self.max_chars is None else max(self.max_chars, prompt_chars)
+            )
         if tokens_in is not None:
             self.tokens_in = (self.tokens_in or 0) + tokens_in
             self.max_in = tokens_in if self.max_in is None else max(self.max_in, tokens_in)
@@ -116,7 +127,15 @@ class _Tally:
             self.tokens_out = (self.tokens_out or 0) + tokens_out
 
     def freeze(self) -> RunTally:
-        return RunTally(self.requests, self.tokens_in, self.tokens_out, self.max_in, self.in_flight)
+        return RunTally(
+            self.requests,
+            self.tokens_in,
+            self.tokens_out,
+            self.max_in,
+            self.in_flight,
+            self.prompt_chars,
+            self.max_chars,
+        )
 
 
 def _count(value: Any) -> int | None:
@@ -159,6 +178,35 @@ def _scan(buffer: bytes, acc: dict[str, int | None]) -> None:
             continue
         if isinstance(chunk, dict):
             _usage_from(chunk, acc)
+
+
+# Parties du corps que le modèle reçoit : messages, consigne système, entrée, définition des
+# outils (``tools``). Les autres clés (options, flux, modèle) ne sont pas du prompt.
+_PROMPT_KEYS = ("messages", "system", "prompt", "input", "instructions", "tools")
+
+
+def prompt_chars(body: Any) -> int | None:
+    """Taille du prompt d'une requête de génération, en caractères, lue dans son corps (aucun
+    appel à Ollama, donc insensible au cache de préfixe). Une valeur texte compte sa longueur ;
+    une liste ou un objet (messages, appels d'outils et leurs résultats, définitions d'outils)
+    compte la longueur de son JSON compact, sans échappement ASCII. ``None`` si le corps n'est
+    pas un objet, n'a aucune de ces clés, ou si la mesure échoue : jamais d'exception."""
+    try:
+        if not isinstance(body, dict):
+            return None
+        total, found = 0, False
+        for key in _PROMPT_KEYS:
+            value = body.get(key)
+            if value is None:
+                continue
+            found = True
+            if isinstance(value, str):
+                total += len(value)
+            else:
+                total += len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+        return total if found else None
+    except Exception:  # noqa: BLE001 - une erreur de mesure ne coupe jamais le flux
+        return None
 
 
 def _rewrite(
@@ -376,6 +424,7 @@ class Relay:
         model_asked: str | None,
         endpoint: str,
         rewrites: list[str],
+        prompt_chars: int | None = None,
     ) -> None:
         tally, rank = claim
         record = {
@@ -392,6 +441,7 @@ class Relay:
             "model_served": self.model,
             "endpoint": endpoint,
             "rewrites": rewrites,
+            "prompt_chars": prompt_chars,
         }
         with self._settled:
             # Le passage a pu se terminer entre-temps : la ligne lui appartient quand même.
@@ -403,7 +453,7 @@ class Relay:
             except Exception:  # noqa: BLE001 - un échec d'écriture ne doit pas couper le harnais
                 logger.exception("relais : ligne de requête non écrite (%s)", record["key"])
                 return
-            tally.add(tokens_in, tokens_out)
+            tally.add(tokens_in, tokens_out, prompt_chars)
 
 
 class RunHandle:
@@ -472,6 +522,7 @@ class _Handler(BaseHTTPRequestHandler):
         kind = generation_kind(path) if self.command == "POST" else None
         asked: str | None = None
         rewrites: list[str] = []
+        chars: int | None = None
         if kind is not None:
             try:
                 body = json.loads(raw)
@@ -479,6 +530,7 @@ class _Handler(BaseHTTPRequestHandler):
                 body = None
             if isinstance(body, dict):
                 asked = body.get("model")
+                chars = prompt_chars(body)
                 rewrites = _rewrite(body, kind, relay.model, relay.num_ctx, relay.no_think)
                 raw = plain_json(body).encode("utf-8")
         else:
@@ -519,6 +571,7 @@ class _Handler(BaseHTTPRequestHandler):
                 model_asked=asked,
                 endpoint=path,
                 rewrites=rewrites,
+                prompt_chars=chars,
             )
         try:
             if complete:
