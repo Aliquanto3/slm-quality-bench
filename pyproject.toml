@@ -45,7 +45,17 @@ dependencies = { file = ["requirements.txt"] }
 include = ["slm_quality_bench*"]
 
 [tool.setuptools.package-data]
-slm_quality_bench = ["*.yaml", "**/*.yaml", "**/*.md", "**/LICENSE", "decision/prompts/*.txt"]
+slm_quality_bench = [
+    "*.yaml",
+    "**/*.yaml",
+    "**/*.md",
+    "**/LICENSE",
+    "decision/prompts/*.txt",
+    # Tâches du banc harnais (AD-21) : task.yaml, verify.py, fixture/ et données cachées du
+    # vérificateur, quel que soit leur type (dossiers sans __init__.py, hors packages.find).
+    "agents/tasks/bureau/**/*",
+    "agents/tasks/code/**/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

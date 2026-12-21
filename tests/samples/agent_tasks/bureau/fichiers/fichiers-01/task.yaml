@@ -1,0 +1,10 @@
+# Tâche d'exemple des tests (contrat-agents.md § 2) : jamais lancée en campagne.
+schema: qb.agent_task/1
+id: fichiers-01
+kind: bureau
+family: fichiers
+level: 1
+instruction: >-
+  Dans le dossier courant, crée un fichier liste.txt qui contient le nom de chaque fichier
+  .txt du dossier, un par ligne, dans l'ordre alphabétique. Ne modifie aucun autre fichier.
+trap: false

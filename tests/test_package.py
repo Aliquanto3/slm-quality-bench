@@ -95,8 +95,9 @@ STATS_MODULES = {
         ("anthropic", {"judge/haiku.py"}),
         ("openai", {"judge/mimo.py"}),
         ("yaml", {"common/config.py"}),
-        # decision/schema.py : qb.decision/1 et qb.decision_manifest/1 (exception d'AD-20).
-        ("jsonschema", {"common/schemas.py", "decision/schema.py"}),
+        # decision/schema.py : qb.decision/1 et qb.decision_manifest/1 (exception d'AD-20) ;
+        # agents/schema.py : qb.agent_*/1 (exception d'AD-21).
+        ("jsonschema", {"common/schemas.py", "decision/schema.py", "agents/schema.py"}),
         # Réseau des importeurs (AD-15) : un seul module télécharge les jeux publics.
         ("huggingface_hub", {"questions/importers/remote.py"}),
         ("datasets", {"questions/importers/remote.py"}),
