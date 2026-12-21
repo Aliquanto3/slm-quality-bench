@@ -19,6 +19,8 @@ from slm_quality_bench.common.telemetry import disable_telemetry
 
 disable_telemetry()
 
+from slm_quality_bench.agents.runner import AGENTS_RUN  # noqa: E402
+from slm_quality_bench.agents.sync import AGENTS_SYNC  # noqa: E402
 from slm_quality_bench.decision.commands import DECIDE  # noqa: E402
 
 # Imports des modules de sous-commandes : ici, après disable_telemetry() (noqa: E402).
@@ -66,6 +68,8 @@ SUBCOMMANDS: list[Subcommand] = [
     RELABEL_MACHINE,
     PILOT,
     STATUS,
+    AGENTS_RUN,
+    AGENTS_SYNC,
     CALIBRATE_SAMPLE,
     CALIBRATE_IMPORT,
     CALIBRATE,

@@ -1,5 +1,6 @@
-"""Sous-commande ``status --campaign <c>`` : avancement d'une campagne de génération, ou d'une
-campagne de décision (YAML ``kind: decision``, ``monitor/decision_status.py``).
+"""Sous-commande ``status --campaign <c>`` : avancement d'une campagne de génération, d'une
+campagne de décision (YAML ``kind: decision``, ``monitor/decision_status.py``) ou d'une campagne
+d'agents (YAML ``kind: agents``, ``monitor/agent_status.py``).
 
 Lecture seule (voir ``monitor/status.py``). Codes de sortie : 0 ; 2 (identifiant invalide,
 configuration de campagne ou jeu introuvable ou illisible, option invalide). Ctrl+C pendant
@@ -22,6 +23,7 @@ from ..common.canonical import pretty_bytes
 from ..common.config import ConfigError
 from ..common.logs import setup_logging
 from ..decision.campaign import is_decision_campaign
+from .agent_status import agent_status, is_agent_campaign, render_agent_text
 from .decision_status import decision_status, render_decision_text
 from .notify import Notifier, ToastNotifier, Transitions, dispatch
 from .status import (
@@ -84,6 +86,8 @@ def run_status(
 ) -> int:
     if is_decision_campaign(campaign):
         return run_decision_status(campaign, as_json=as_json, watch=watch)
+    if is_agent_campaign(campaign):
+        return run_agent_status(campaign, as_json=as_json, watch=watch)
     plan = expected_lines(campaign)  # StatusError si campagne ou jeu introuvable
     cache = RowCache(paths.generation_path(campaign))
     baseline_path = Path(baseline)
@@ -157,6 +161,33 @@ def run_decision_status(campaign: str, *, as_json: bool, watch: float | None) ->
         return 0
 
 
+def run_agent_status(campaign: str, *, as_json: bool, watch: float | None) -> int:
+    """Campagne d'agents (``kind: agents``) : passages faits sur passages prévus, par modèle."""
+
+    def once() -> None:
+        status = agent_status(campaign)
+        if as_json:
+            print(pretty_bytes(status).decode("utf-8"), end="")
+        else:
+            if watch:
+                _clear_screen()
+            print(render_agent_text(status))
+        sys.stdout.flush()
+
+    if not watch:
+        once()
+        return 0
+    try:
+        while True:
+            try:
+                once()
+            except Exception as exc:  # noqa: BLE001 - un tour raté ne doit pas arrêter le suivi
+                logger.warning("Tour de suivi en échec (%s : %s)", type(exc).__name__, exc)
+            SLEEP(watch)
+    except KeyboardInterrupt:
+        return 0
+
+
 def _configure(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--campaign", required=True, help="identifiant de la campagne")
     parser.add_argument("--json", action="store_true", help="sortie JSON qb.status/1")
@@ -209,8 +240,8 @@ def _run(args: argparse.Namespace) -> int:
 
 STATUS = (
     COMMAND,
-    "Avancement d'une campagne de génération (tableau, --json qb.status/1, --watch, --notify) : "
-    "lecture seule, sans verrou ni réseau",
+    "Avancement d'une campagne de génération, de décision ou d'agents (tableau, --json, "
+    "--watch, --notify) : lecture seule, sans verrou ni réseau",
     _configure,
     _run,
 )
