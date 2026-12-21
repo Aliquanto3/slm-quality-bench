@@ -118,3 +118,7 @@ Fichiers partagés :
 - 2026-12-21 14:27 · 11.6 · fusion · PR #125 fusionnée (CI verte sur 311ac80 ; 1dda7e3 ne change qu'une ligne de la spec), MERGED vérifié · c7a8098
 - 2026-12-21 14:46 · 11.4 · CI · rouge sur 5ad5f97 : test_scripts_02 passe (délai 60 s), mais PowerShell démarre en 19,3 s sur le runner de CI (0,24 s sur la tour) ; test de démarrage limité au poste (orchestrateur) · 1d5fa6c
 - 2026-12-21 15:11 · 11.4 · fusion · PR #122 fusionnée (CI verte sur 1d5fa6c), MERGED vérifié ; V1 terminée, 11.5 et 11.6 de V2 aussi ; pause pour le redémarrage de Claude Code demandé par Anaël · 2d20961
+- 2026-12-21 15:32 · run · reprise · après redémarrage de Claude Code, main à 2d20961 ; V2 restante (11.10) et V3 (11.7) lancées ensemble à la demande d'Anaël (11.7 ne dépend que de 11.5 et 11.6, fusionnées) · —
+- 2026-12-21 15:32 · 11.7 · dev · lancé (Opus, ..\slm-qb-h7, feat/agents-runner) · —
+- 2026-12-21 15:32 · 11.10 · décision · 12 commits choisis par l'orchestrateur, tous de dépôts publics Apache-2.0 ou MIT (tâches versionnées) : N1 librarian-bench 7b56ebc2d, pentest-scribe 3c14cec35, librarian-bench 661f70741, agent-cost-kit 6051062c5 ; N2 librarian-bench 2229b27c5, pentest-scribe 1a02a6a80, agent-cost-kit 186286e6a, slm-quality-bench fc9fe45f6 ; N3 librarian-bench f83b806f4, pilotage-projets e46b8a780 et 21308dabf, pentest-scribe 62b529754 ; remplaçants par niveau listés dans le prompt ; environnement partagé limité à pytest, pyyaml, numpy, scipy · —
+- 2026-12-21 15:32 · 11.10 · dev · lancé (Opus, ..\slm-qb-h10, feat/agents-taches-code) · —
