@@ -4,8 +4,8 @@ authors:
   - family-names: "Yahi"
     given-names: "Anaël"
 title: "slm-quality-bench : banc de qualité difficile pour petits modèles locaux, en français"
-version: 0.6.0
-date-released: 2026-12-20
+version: 0.6.1
+date-released: 2026-12-21
 url: "https://github.com/Aliquanto3/slm-quality-bench"
 repository-code: "https://github.com/Aliquanto3/slm-quality-bench"
 license: Apache-2.0
