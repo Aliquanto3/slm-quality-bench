@@ -78,6 +78,12 @@ def npm_modules() -> Path:
     return harness_root() / "npm" / "node_modules"
 
 
+def local_bin() -> Path:
+    """``~/.local/bin`` du vrai profil (outils uv, installeur de Claude Code), lu dans le
+    processus du banc : le harnais lancé, lui, ne voit que le profil redirigé."""
+    return Path.home() / ".local" / "bin"
+
+
 def is_system_name(name: str) -> bool:
     upper = name.upper()
     return upper in SYSTEM_VARS or upper.startswith(_LOCALE_PREFIX)

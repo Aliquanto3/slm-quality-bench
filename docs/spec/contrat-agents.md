@@ -161,7 +161,12 @@ Environnement d'un passage (`_common.harness_environment(adapter, ctx)`, puis `g
 3. `adapter.environment(ctx)`.
 4. Proxy piège (`HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY`, `NO_PROXY`, `NODE_USE_ENV_PROXY=1`), posé par le runner.
 
-Harnais installés et épinglés : `$QUALITY_BENCH_HARNESS_ROOT` (`bin\`, `npm\`), par défaut `C:\tools\harnais`.
+Harnais installés et épinglés : `$QUALITY_BENCH_HARNESS_ROOT` (`bin\`, `npm\`), par défaut `C:\tools\harnais` ; Vibe (outil uv) et Claude Code (installeur natif) sous `~\.local\bin` du vrai profil, chemin calculé dans le processus du banc.
+
+Limites connues (11.6) :
+
+- **Aucun bac à sable** : tous les harnais exécutent les commandes du modèle sans confinement ni approbation (Goose `GOOSE_MODE=auto`, OpenCode `{"*": "allow"}`, Vibe `--auto-approve`, Claude Code `bypassPermissions`). Codex tourne avec `--dangerously-bypass-approvals-and-sandbox` (décision d'Anaël du 2026-12-20 : son bac à sable Windows bloque toute écriture) ; son `-C` fixe le dossier courant, ce n'est pas un confinement. Le garde-fou est le relevé `outside_writes` du runner (§ 4), avec un dossier de travail jetable hors de tout dépôt.
+- **Claude Code** : WebFetch et WebSearch refusés par `settings.json` (`permissions.deny`) sous `CLAUDE_CONFIG_DIR`, trafic non essentiel et télémétrie coupés (`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_TELEMETRY`). L'essai du 2026-12-20 tournait en `acceptEdits`, qui refuse en `-p` toute commande hors édition de fichiers (lancer un script, des tests) ; une tâche qui demande d'exécuter un script le désavantagerait face aux autres harnais. Le mode tient dans `claude_code.PERMISSION_MODE` ; les extensions par défaut de Goose dans `goose.LOAD_DEFAULT_EXTENSIONS` (`False` : `--no-profile`, `developer` seul). Deux choix en attente d'Anaël.
 
 ## 7. Chemins et constantes
 
