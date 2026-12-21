@@ -1051,3 +1051,106 @@ def test_requirements_hash_ignores_line_endings(tmp_path):
     unix.write_bytes(b"a==1\nb==3\n")
     assert requirements_hash(unix) != requirements_hash(windows)
     assert len(requirements_hash()) == 64
+
+
+# --- Hôtes de démarrage connus (décision d'Anaël du 2026-12-21, option A) --------------------
+
+
+class StartupAdapter(FakeAdapter):
+    """Harnais qui déclare un hôte de démarrage connu (comme Goose et models.dev)."""
+
+    startup_hosts = frozenset({"models.dev:443"})
+
+
+def connections(*targets: tuple[str, int]):
+    def snapshot(pid: int) -> list[tuple[str, int]]:
+        return list(targets)
+
+    return snapshot
+
+
+def test_known_startup_host_alone_is_recorded_without_invalidating(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    snapshot = connections(("models.dev", 443))
+    assert launch(
+        bench, Upstream(), {"pi": StartupAdapter({FICHIERS: "rename"})}, egress_snapshot=snapshot
+    )
+    (record,) = runs()
+    assert record["verdict"] == "reussi" and record["invalid_reason"] is None
+    assert record["egress"] == [] and record["bench_error"] is None
+    assert record["egress_startup"] == ["models.dev:443"]
+
+
+def test_other_host_with_known_startup_host_stays_egress(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    snapshot = connections(("models.dev", 443), ("pypi.org", 443))
+    assert launch(
+        bench, Upstream(), {"pi": StartupAdapter({FICHIERS: "rename"})}, egress_snapshot=snapshot
+    )
+    (record,) = runs()
+    assert (record["verdict"], record["invalid_reason"]) == ("invalide", "egress")
+    assert record["egress"] == ["pypi.org:443"]
+    assert record["egress_startup"] == ["models.dev:443"]
+
+
+def test_startup_host_without_declaration_is_egress_and_field_absent(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    snapshot = connections(("models.dev", 443))
+    assert launch(
+        bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})}, egress_snapshot=snapshot
+    )
+    (record,) = runs()
+    assert (record["verdict"], record["invalid_reason"]) == ("invalide", "egress")
+    assert record["egress"] == ["models.dev:443"]
+    assert "egress_startup" not in record
+
+
+def test_failed_probe_with_only_a_known_host_is_not_a_bench_error(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    calls: list[int] = []
+
+    def flaky(pid: int) -> list[tuple[str, int]]:
+        calls.append(pid)
+        if len(calls) == 1:
+            raise RuntimeError("PowerShell absent")
+        return [("models.dev", 443)]
+
+    assert launch(
+        bench, Upstream(), {"pi": StartupAdapter({FICHIERS: "rename"})}, egress_snapshot=flaky
+    )
+    (record,) = runs()
+    assert record["bench_error"] is None and record["verdict"] == "reussi"
+    assert record["egress_startup"] == ["models.dev:443"]
+
+
+def test_failed_probe_without_any_target_stays_a_bench_error(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+
+    def broken(pid: int) -> list[tuple[str, int]]:
+        raise RuntimeError("PowerShell absent")
+
+    assert launch(
+        bench, Upstream(), {"pi": StartupAdapter({FICHIERS: "rename"})}, egress_snapshot=broken
+    )
+    (record,) = runs()
+    assert (record["verdict"], record["invalid_reason"]) == ("invalide", "bench_error")
+
+
+def test_startup_hosts_are_blocking_and_resume_refused_when_they_change(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    assert launch(bench, Upstream(), {"pi": StartupAdapter({FICHIERS: "rename"})})
+    manifest = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))
+    assert manifest["blocking"]["startup_hosts"] == {"pi": ["models.dev:443"]}
+    other = StartupAdapter({FICHIERS: "rename"})
+    other.startup_hosts = frozenset({"models.dev:443", "cdn.example:443"})
+    with pytest.raises(ManifestMismatchError):
+        launch(bench, Upstream(), {"pi": other})
+    with pytest.raises(ManifestMismatchError):
+        launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})})
+
+
+def test_no_startup_hosts_field_when_no_harness_declares_one(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    assert launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})})
+    manifest = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))
+    assert "startup_hosts" not in manifest["blocking"]
