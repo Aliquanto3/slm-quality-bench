@@ -1,0 +1,14 @@
+schema: qb.agent_task/1
+id: scripts-04
+kind: bureau
+family: scripts
+level: 2
+instruction: >-
+  Dans le dossier courant, le module Python stats.py a deux fonctions, moyenne(valeurs) et
+  mediane(valeurs), et le test test_stats.py (module unittest, qui se lance avec
+  "python -m unittest test_stats") échoue. Corrige stats.py pour que mediane soit juste pour
+  toute liste de nombres non vide, de longueur paire (moyenne des deux valeurs centrales) ou
+  impaire, quel que soit l'ordre des valeurs, sans modifier la liste reçue ; mediane et
+  moyenne lèvent ValueError("liste vide") pour une liste vide. Ne modifie pas test_stats.py :
+  ton stats.py sera aussi joué avec un autre test.
+trap: false

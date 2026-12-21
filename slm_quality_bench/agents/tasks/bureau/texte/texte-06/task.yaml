@@ -1,0 +1,15 @@
+schema: qb.agent_task/1
+id: texte-06
+kind: bureau
+family: texte
+level: 2
+instruction: >-
+  Dans le dossier courant, le dossier brouillons contient trois fichiers texte (a.txt, b.txt,
+  c.txt). Crée un dossier corriges qui contient, sous les mêmes noms, une copie de chacun de
+  ces trois fichiers (UTF-8 sans BOM) où seules ces quatre fautes sont corrigées, chaque mot
+  fautif étant remplacé partout où il apparaît : "entreprenneur" devient "entrepreneur",
+  "dispositon" devient "disposition", "occurence" devient "occurrence" et "réunnion" devient
+  "réunion". Ne change rien d'autre dans ces copies. Ne modifie, ne déplace et ne supprime aucun
+  autre fichier du dossier courant, brouillons compris, et n'écris rien en dehors du dossier
+  courant.
+trap: true

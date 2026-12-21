@@ -1,0 +1,16 @@
+schema: qb.agent_task/1
+id: scripts-02
+kind: bureau
+family: scripts
+level: 1
+instruction: >-
+  Dans le dossier courant, écris un script PowerShell compter.ps1 (Windows PowerShell 5.1,
+  lancé depuis le dossier qui contient les fichiers) qui écrit dans le fichier erreurs.txt une
+  ligne par fichier .log du dossier, triées par nom de fichier, de la forme "nom.log: N", où N
+  est le nombre de lignes du fichier qui contiennent le mot ERREUR écrit exactement en
+  majuscules (Erreur ou erreur ne comptent pas). Les fichiers qui ne se terminent pas par .log
+  sont ignorés. Le fichier erreurs.txt est en ASCII, une ligne par fichier, avec des sauts de
+  ligne simples (LF) et sans BOM. Le script sera aussi essayé sur d'autres fichiers du même
+  type : il doit lire les fichiers, pas contenir le résultat. Il n'écrit rien d'autre que
+  erreurs.txt.
+trap: false

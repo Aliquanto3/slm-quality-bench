@@ -1,0 +1,14 @@
+schema: qb.agent_task/1
+id: texte-05
+kind: bureau
+family: texte
+level: 2
+instruction: >-
+  Dans le dossier courant, le dossier courriels contient quatre courriels de commande en texte
+  (c1.txt à c4.txt). Crée le fichier extraction.json (UTF-8) : une liste JSON de quatre
+  objets, un par courriel, chacun avec exactement ces quatre clés : "fichier" (nom du fichier
+  du courriel, par exemple "c1.txt"), "expediteur" (adresse électronique de l'expéditeur),
+  "objet" (objet du courriel, tel qu'écrit) et "montant_eur" (montant total de la commande en
+  euros, nombre JSON avec un point décimal). L'ordre des objets dans la liste est libre. Ne
+  modifie aucun courriel.
+trap: false

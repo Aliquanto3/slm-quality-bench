@@ -2,8 +2,10 @@
 data/
 *.log
 *.lock
-# Fixtures des tâches du banc harnais : tout fichier est une donnée versionnée (un .log compris).
+# Fixtures et jeux cachés (jeu2/, hidden/) des tâches du banc harnais : tout fichier est une donnée versionnée (un .log compris).
 !slm_quality_bench/agents/tasks/**/fixture/**
+!slm_quality_bench/agents/tasks/**/jeu2/**
+!slm_quality_bench/agents/tasks/**/hidden/**
 !tests/samples/agent_tasks/**/fixture/**
 
 # Environnements et caches
