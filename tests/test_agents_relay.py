@@ -19,6 +19,7 @@ from slm_quality_bench.common.locks import FileLock
 
 RUN = "pi|qwen3.5:4b|fichiers-01|1"
 CAMPAIGN_MODEL = "qwen3.5:4b"
+UPSTREAM = "http://127.0.0.1:11434"  # jamais joint : MockTransport
 
 
 class FakeUpstream:
@@ -64,7 +65,7 @@ def relay(upstream: FakeUpstream, requests_path: Path, tmp_path: Path) -> Iterat
     with FileLock(tmp_path / "campagne.lock") as lock, open_for_append(requests_path, lock) as sink:
         relay = Relay(
             model=CAMPAIGN_MODEL,
-            upstream="http://ollama.invalid",
+            upstream=UPSTREAM,
             requests=sink,
             transport=httpx2.MockTransport(upstream),
         )
@@ -100,7 +101,7 @@ def test_openai_request_is_rewritten_and_logged_without_content(
     assert status == 200
     received = upstream.body()
     assert received["model"] == CAMPAIGN_MODEL
-    assert received["options"]["num_ctx"] == 16384
+    assert "options" not in received  # ignoré par Ollama ici : contexte fixé par le serveur
     assert received["reasoning_effort"] == "none"
     assert received["chat_template_kwargs"] == {"enable_thinking": False}
     assert received["messages"][0]["content"] == secret  # le contenu passe à l'amont, intact
@@ -114,7 +115,7 @@ def test_openai_request_is_rewritten_and_logged_without_content(
     assert line["model_asked"] == "pi-model"
     assert line["model_served"] == CAMPAIGN_MODEL
     assert line["endpoint"] == "/v1/chat/completions"
-    assert line["rewrites"] == ["model", "num_ctx", "no_think"]
+    assert line["rewrites"] == ["model", "no_think"]
     assert set(line) == {
         "schema", "key", "run_key", "rank", "at", "tokens_in", "tokens_out", "duration_s",
         "http_status", "model_asked", "model_served", "endpoint", "rewrites",
@@ -143,7 +144,7 @@ def test_wrong_num_ctx_is_overridden_and_no_think_can_be_left_alone(
     with FileLock(tmp_path / "c.lock") as lock, open_for_append(requests_path, lock) as sink:
         relay = Relay(
             model=CAMPAIGN_MODEL,
-            upstream="http://ollama.invalid",
+            upstream=UPSTREAM,
             requests=sink,
             no_think=False,
             transport=httpx2.MockTransport(upstream),
@@ -323,7 +324,7 @@ def test_free_port_and_clean_stop(upstream: FakeUpstream, requests_path: Path, t
     with FileLock(tmp_path / "c.lock") as lock, open_for_append(requests_path, lock) as sink:
         relay = Relay(
             model=CAMPAIGN_MODEL,
-            upstream="http://ollama.invalid",
+            upstream=UPSTREAM,
             requests=sink,
             transport=httpx2.MockTransport(upstream),
         ).start()
@@ -339,3 +340,172 @@ def test_free_port_and_clean_stop(upstream: FakeUpstream, requests_path: Path, t
 def test_empty_run_key_is_refused(relay: Relay) -> None:
     with pytest.raises(ValueError, match="clé de passage vide"):
         relay.begin_run("")
+
+
+# --- Revue, passe 1 -------------------------------------------------------------------------
+
+
+def test_chunked_request_body_is_read_rewritten_and_keep_alive_survives(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    body = json.dumps({"model": "pi-model", "messages": []}).encode()
+    conn = http.client.HTTPConnection("127.0.0.1", relay.port, timeout=30)
+    with relay.run(RUN):
+        conn.request(
+            "POST", "/api/chat", iter([body[:10], body[10:]]), encode_chunked=True,
+            headers={"Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+        )  # fmt: skip
+        first = conn.getresponse()
+        assert first.status == 200
+        first.read()
+        conn.request("GET", "/api/tags")  # même connexion : le flux n'est pas désynchronisé
+        second = conn.getresponse()
+        assert second.status == 200
+        second.read()
+    conn.close()
+    assert upstream.body(0)["model"] == CAMPAIGN_MODEL
+    assert upstream.body(0)["options"] == {"num_ctx": 16384}
+    assert upstream.seen[1].url.path == "/api/tags"
+    assert lines(requests_path)[0]["rewrites"] == ["model", "num_ctx", "no_think"]
+
+
+def test_malformed_chunked_body_gets_400_and_nothing_is_forwarded(
+    relay: Relay, upstream: FakeUpstream
+) -> None:
+    import socket
+
+    with socket.create_connection(("127.0.0.1", relay.port), timeout=10) as sock:
+        sock.sendall(
+            b"POST /api/chat HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n"
+        )
+        assert sock.recv(64).startswith(b"HTTP/1.1 400")
+    assert upstream.seen == []
+
+
+def _blocking_reply(gate: Any) -> Any:
+    def reply(request: httpx2.Request) -> httpx2.Response:
+        gate.wait(10)
+        return _ollama_reply(70, 5)(request)
+
+    return reply
+
+
+def _post_in_thread(relay: Relay) -> Any:
+    import threading
+
+    worker = threading.Thread(target=post, args=(relay, "/api/chat", {"model": "m"}))
+    worker.start()
+    return worker
+
+
+def _wait_until(condition: Any) -> None:
+    import time
+
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def test_request_in_flight_past_the_drain_gets_its_line_under_its_own_run(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    import threading
+
+    gate = threading.Event()
+    upstream.reply = _blocking_reply(gate)
+    relay.begin_run(RUN)
+    worker = _post_in_thread(relay)
+    _wait_until(lambda: upstream.seen)
+    tally = relay.end_run(drain_s=0.1)
+    assert tally == RunTally(0, None, None, None, in_flight=1)
+    relay.begin_run("pi|qwen3.5:4b|fichiers-01|2")  # passage suivant ouvert avant la fin
+    gate.set()
+    worker.join(10)
+    [line] = lines(requests_path)
+    assert (line["run_key"], line["rank"], line["tokens_in"]) == (RUN, 1, 70)
+    assert relay.tally().requests == 0  # le passage suivant ne l'a pas comptée
+
+
+def test_request_in_flight_finishing_within_the_drain_enters_the_tally(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    import threading
+
+    gate = threading.Event()
+    upstream.reply = _blocking_reply(gate)
+    with relay.run(RUN, drain_s=10) as handle:
+        worker = _post_in_thread(relay)
+        _wait_until(lambda: upstream.seen)
+        threading.Timer(0.2, gate.set).start()
+    worker.join(10)
+    assert handle.result == RunTally(1, 70, 5, 70, in_flight=0)
+    assert len(lines(requests_path)) == 1
+
+
+def test_absolute_url_proxy_form_is_refused_and_never_forwarded(
+    relay: Relay, upstream: FakeUpstream
+) -> None:
+    conn = http.client.HTTPConnection("127.0.0.1", relay.port, timeout=30)
+    conn.request("GET", "http://telemetrie.exemple.org/api/tags")
+    assert conn.getresponse().status == 400
+    conn.close()
+    assert upstream.seen == []
+
+
+def test_prefixed_generation_path_is_recognised_like_the_trial(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    with relay.run(RUN):
+        post(relay, "/ollama/v1/chat/completions", {"model": "pi-model"})
+    assert upstream.seen[0].url.path == "/ollama/v1/chat/completions"
+    assert upstream.body()["model"] == CAMPAIGN_MODEL
+    assert lines(requests_path)[0]["endpoint"] == "/ollama/v1/chat/completions"
+
+
+def test_legacy_completions_has_no_thinking_switch_so_no_think_is_not_noted(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    with relay.run(RUN):
+        post(relay, "/v1/completions", {"model": "pi-model", "prompt": "x"})
+    received = upstream.body()
+    assert set(received) == {"model", "prompt"}
+    assert lines(requests_path)[0]["rewrites"] == ["model"]
+
+
+@pytest.mark.parametrize(
+    "path, expected",
+    [
+        ("/v1/messages", {"thinking": {"type": "disabled"}}),
+        ("/v1/responses", {"reasoning": {"effort": "none"}}),
+    ],
+)
+def test_anthropic_and_responses_get_their_switch_and_no_num_ctx(
+    relay: Relay, upstream: FakeUpstream, path: str, expected: dict[str, Any]
+) -> None:
+    with relay.run(RUN):
+        post(relay, path, {"model": "pi-model"})
+    assert upstream.body() == {"model": CAMPAIGN_MODEL, **expected}
+
+
+def test_model_lookup_is_rewritten_but_not_counted(
+    relay: Relay, upstream: FakeUpstream, requests_path: Path
+) -> None:
+    upstream.reply = lambda request: httpx2.Response(200, json={})
+    with relay.run(RUN) as handle:
+        post(relay, "/api/show", {"name": "pi-model"})
+        conn = http.client.HTTPConnection("127.0.0.1", relay.port, timeout=30)
+        conn.request("GET", "/v1/models/pi-model?x=1")
+        conn.getresponse().read()
+        conn.close()
+        assert handle.tally().requests == 0
+    assert upstream.body(0) == {"model": CAMPAIGN_MODEL, "name": CAMPAIGN_MODEL}
+    assert upstream.seen[1].url.path == f"/v1/models/{CAMPAIGN_MODEL}"
+    assert upstream.seen[1].url.query == b"x=1"
+    assert lines(requests_path) == []
+
+
+@pytest.mark.parametrize("url", ["http://ollama.exemple.org:11434", "http://10.0.0.5:11434"])
+def test_upstream_outside_localhost_is_refused(url: str, requests_path: Path) -> None:
+    with pytest.raises(ValueError, match="hors localhost"):
+        Relay(model=CAMPAIGN_MODEL, upstream=url, requests=lambda record: None)  # type: ignore

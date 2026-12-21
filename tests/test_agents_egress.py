@@ -140,6 +140,22 @@ def test_watcher_survives_a_failing_snapshot() -> None:
 
     watcher = ConnectionWatcher(1, snapshot=broken).start()
     assert watcher.stop() == []
+    assert watcher.failures >= 2  # au moins un relevé du fil et le dernier, à l'arrêt
+
+
+def test_guard_reports_probe_failures_apart_from_an_empty_list() -> None:
+    def broken(pid: int):
+        raise egress.EgressProbeError("relevé impossible")
+
+    with EgressGuard(snapshot=broken) as guard:
+        guard.watch(7)
+        assert guard.stop() == []
+    assert guard.probe_failures >= 1
+    quiet = EgressGuard(snapshot=lambda pid: [])
+    quiet.start()
+    quiet.watch(7)
+    assert quiet.stop() == []
+    assert quiet.probe_failures == 0
 
 
 def test_guard_merges_trap_and_direct_connections() -> None:
@@ -167,6 +183,147 @@ def test_parse_powershell_keeps_only_address_port_lines() -> None:
     assert parse_powershell(output) == [("203.0.113.9", 443), ("::1", 11434)]
 
 
+class _Done:
+    def __init__(self, returncode: int, stdout: str) -> None:
+        self.returncode, self.stdout = returncode, stdout
+
+
+def _fake_powershell(monkeypatch, returncode: int, stdout: str) -> list[list[str]]:
+    calls: list[list[str]] = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return _Done(returncode, stdout)
+
+    monkeypatch.setitem(sys.modules, "psutil", None)  # psutil absent
+    monkeypatch.setattr(egress.sys, "platform", "win32")
+    monkeypatch.setattr(egress.subprocess, "run", run)
+    return calls
+
+
+def test_powershell_snapshot_needs_the_completion_marker(monkeypatch) -> None:
+    calls = _fake_powershell(monkeypatch, 0, "203.0.113.9 443\r\n::1 11434\r\nqb-ok\r\n")
+    assert egress.snapshot_connections(4242) == [("203.0.113.9", 443), ("::1", 11434)]
+    assert "Add(4242)" in calls[0][-1]
+
+
+@pytest.mark.parametrize("returncode, stdout", [(3, ""), (0, ""), (0, "203.0.113.9 443\r\n")])
+def test_failed_powershell_snapshot_raises_instead_of_reporting_nothing(
+    monkeypatch, returncode: int, stdout: str
+) -> None:
+    _fake_powershell(monkeypatch, returncode, stdout)
+    with pytest.raises(egress.EgressProbeError, match="relevé incomplet"):
+        egress.snapshot_connections(1)
+
+
+def test_without_psutil_or_windows_the_snapshot_raises(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "psutil", None)
+    monkeypatch.setattr(egress.sys, "platform", "linux")
+    with pytest.raises(egress.EgressProbeError, match="ni psutil ni PowerShell"):
+        egress.snapshot_connections(1)
+
+
+def _fake_psutil(*, net_error: bool = False, gone: bool = False) -> object:
+    import types
+
+    module = types.ModuleType("psutil")
+
+    class Error(Exception):
+        pass
+
+    class NoSuchProcess(Error):  # noqa: N818 - nom de psutil
+        pass
+
+    class Child:
+        def __init__(self, pid: int) -> None:
+            self.pid = pid
+
+    class Process:
+        def __init__(self, pid: int) -> None:
+            if gone:
+                raise NoSuchProcess(pid)
+            self.pid = pid
+
+        def children(self, recursive: bool = False) -> list[Child]:
+            return [Child(11)]
+
+    def net_connections(kind: str) -> list[object]:
+        if net_error:
+            raise Error("accès refusé")
+        addr = types.SimpleNamespace
+        return [
+            types.SimpleNamespace(pid=10, raddr=addr(ip="203.0.113.9", port=443)),
+            types.SimpleNamespace(pid=11, raddr=addr(ip="198.51.100.4", port=80)),
+            types.SimpleNamespace(pid=12, raddr=addr(ip="192.0.2.1", port=443)),  # autre arbre
+            types.SimpleNamespace(pid=10, raddr=()),  # écoute, sans distant
+        ]
+
+    module.Error, module.NoSuchProcess = Error, NoSuchProcess
+    module.Process, module.net_connections = Process, net_connections
+    return module
+
+
+def test_psutil_snapshot_keeps_the_process_tree_only(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "psutil", _fake_psutil())
+    assert egress.snapshot_connections(10) == [("203.0.113.9", 443), ("198.51.100.4", 80)]
+
+
+def test_psutil_on_a_finished_process_sees_no_connection(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "psutil", _fake_psutil(gone=True))
+    assert egress.snapshot_connections(10) == []
+
+
+def test_psutil_failure_falls_back_to_powershell_on_windows(monkeypatch) -> None:
+    calls = _fake_powershell(monkeypatch, 0, "203.0.113.7 443\r\nqb-ok\r\n")
+    monkeypatch.setitem(sys.modules, "psutil", _fake_psutil(net_error=True))
+    assert egress.snapshot_connections(10) == [("203.0.113.7", 443)]
+    assert len(calls) == 1
+
+
+def test_psutil_failure_elsewhere_raises(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "psutil", _fake_psutil(net_error=True))
+    monkeypatch.setattr(egress.sys, "platform", "linux")
+    with pytest.raises(egress.EgressProbeError, match="psutil"):
+        egress.snapshot_connections(10)
+
+
+def test_polling_is_slower_with_powershell_than_with_psutil(monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "psutil", None)
+    assert ConnectionWatcher(1).interval_s == 2.0
+    assert ConnectionWatcher(1, snapshot=lambda pid: []).interval_s == 0.2
+    monkeypatch.setitem(sys.modules, "psutil", _fake_psutil())
+    assert ConnectionWatcher(1).interval_s == 0.2
+
+
+def test_stop_does_not_wait_for_a_slow_snapshot_to_finish(monkeypatch) -> None:
+    import threading
+    import time
+
+    release = threading.Event()
+    calls: list[int] = []
+
+    def slow(pid: int):
+        calls.append(pid)
+        if len(calls) == 1:
+            release.wait(30)  # premier relevé bloqué, comme un PowerShell qui traîne
+        return []
+
+    watcher = ConnectionWatcher(1, snapshot=slow).start()
+    while not calls:
+        time.sleep(0.01)
+    monkeypatch.setattr(egress, "_STOP_JOIN_S", 0.2)
+    started = time.monotonic()
+    try:
+        assert watcher.stop() == []
+    finally:
+        release.set()
+    assert time.monotonic() - started < 5
+    assert len(calls) == 2  # le dernier relevé a eu lieu malgré le premier encore en cours
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32" and not egress.has_psutil(), reason="ni psutil ni PowerShell"
+)
 def test_default_snapshot_sees_a_real_local_child_only_as_local() -> None:
     """Le relevé réel tourne sans erreur sur un processus quelconque et rend une liste de
     couples (la machine n'a pas de trafic sortant garanti : on ne vérifie que la forme)."""
