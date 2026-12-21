@@ -63,10 +63,17 @@ CAMPAIGN = "agents-test-20261222"
 class Upstream:
     """Ollama simulé : ``FakeOllama`` pour l'administration, ``/api/chat`` scénarisé."""
 
-    def __init__(self, *, chat_down: bool = False, ps_context: int | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        chat_down: bool = False,
+        ps_context: int | None = None,
+        chat_status: int | None = None,
+    ) -> None:
         self.fake = FakeOllama({MODEL: FakeModel([]), MODEL_B: FakeModel([], digest="e" * 64)})
         self.chat_down = chat_down
         self.ps_context = ps_context
+        self.chat_status = chat_status
         self.chats: list[dict[str, Any]] = []
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
@@ -76,6 +83,9 @@ class Upstream:
         self.chats.append(body)
         if self.chat_down:
             raise httpx2.ConnectError("connexion refusée", request=request)
+        if self.chat_status is not None:
+            # Forme des erreurs d'Ollama : {"error": "..."} avec le statut.
+            return httpx2.Response(self.chat_status, json={"error": "llama runner terminated"})
         context = self.ps_context or body["options"]["num_ctx"]
         self.fake.loaded = (body["model"], context)
         message = {"role": "assistant", "content": "C'est fait."}
@@ -419,11 +429,107 @@ def test_ollama_down_is_a_bench_error_and_stops_the_model_after_the_limit(bench)
     assert [r["http_status"] for r in requests] == [None, None]
 
 
-def test_wrong_loaded_context_stops_the_campaign(bench):
-    write_config(bench["configs"])
+def test_wrong_loaded_context_stops_the_campaign_without_writing_the_passage(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    adapter = FakeAdapter({FICHIERS: "rename"})
     with pytest.raises(RunnerError, match="OLLAMA_CONTEXT_LENGTH=16384"):
-        launch(bench, Upstream(ps_context=4096), {"pi": FakeAdapter()})
-    assert len(runs()) == 1  # le passage joué est écrit
+        launch(bench, Upstream(ps_context=4096), {"pi": adapter})
+    assert runs() == []  # joué au mauvais contexte : non écrit…
+    # …et rejoué à la reprise, Ollama relancé au bon contexte (requête déjà écrite gardée).
+    assert launch(bench, Upstream(), {"pi": adapter}) is True
+    (record,) = runs()
+    assert record["verdict"] == "reussi"
+    requests = schema.read_requests(schema.agent_requests_path(CAMPAIGN))
+    assert [r["key"] for r in requests] == [f"pi|{MODEL}|fichiers-01|1|1"]
+
+
+def test_ollama_5xx_is_a_bench_error_but_4xx_stays_with_the_harness(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    assert launch(bench, Upstream(chat_status=500), {"pi": FakeAdapter({FICHIERS: "rename"})})
+    (record,) = runs()
+    assert (record["verdict"], record["invalid_reason"]) == ("invalide", "bench_error")
+    assert record["bench_error"] == "Ollama en erreur : 1 requête(s) en 5xx"
+    requests = schema.read_requests(schema.agent_requests_path(CAMPAIGN))
+    assert [r["http_status"] for r in requests] == [500]
+
+    write_config(bench["configs"], campaign="agents-test-20261223", tasks=["fichiers-01"])
+    adapter = FakeAdapter({FICHIERS: "rename"})
+    assert launch(
+        bench, Upstream(chat_status=400), {"pi": adapter}, campaign="agents-test-20261223"
+    )
+    (record,) = runs("agents-test-20261223")
+    assert record["verdict"] == "reussi"  # requête mal formée : affaire du harnais
+    assert record["bench_error"] is None
+
+
+def test_campaign_timeout_applies_to_tasks_without_their_own(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"], timeout_s=2)
+    started = time.monotonic()
+    assert launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "sleep"})})
+    assert time.monotonic() - started < 40  # et non les 60 s du sommeil du faux harnais
+    (record,) = runs()
+    assert record["verdict"] == "hors_delai"
+    assert 2 <= record["wall_s"] < 30
+    manifest = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))
+    assert manifest["blocking"]["timeout_s"] == 2
+
+
+def test_own_task_timeout_wins_over_the_campaign_timeout(bench):
+    shutil.rmtree(bench["tasks_root"])
+    copy_task(bench["tasks_root"], "fichiers", "fichiers-01", timeout_s=2)
+    write_config(bench["configs"], timeout_s=3000)
+    timeouts = agents_runner.task_timeouts(
+        load_agent_campaign(CAMPAIGN),
+        agents_runner.discover_tasks(bench["tasks_root"], bench["private_root"], kind="bureau"),
+    )
+    assert timeouts == {"fichiers-01": 2}
+
+
+def test_egress_wins_over_a_failed_connection_probe(bench):
+    write_config(bench["configs"], tasks=["fichiers-01"])
+
+    def broken(pid: int) -> list[tuple[str, int]]:
+        raise RuntimeError("PowerShell absent")
+
+    adapter = FakeAdapter({FICHIERS: "rename+proxy"})
+    assert launch(bench, Upstream(), {"pi": adapter}, egress_snapshot=broken)
+    (record,) = runs()
+    assert (record["verdict"], record["invalid_reason"]) == ("invalide", "egress")
+    assert record["bench_error"] is None
+
+
+class UpdatingAdapter(FakeAdapter):
+    """Harnais qui se met à jour en cours de campagne : 1.0 au lancement, 1.1 ensuite."""
+
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, **kw)
+        self.reads = 0
+
+    def parse_version(self, output: str) -> str:
+        self.reads += 1
+        return "1.0" if self.reads == 1 else "1.1"
+
+
+def test_harness_updated_between_models_stops_the_campaign(bench):
+    write_config(bench["configs"], models=[MODEL, MODEL_B], tasks=["fichiers-01"])
+    adapter = UpdatingAdapter({FICHIERS: "rename"})
+    with pytest.raises(ManifestMismatchError, match=r"harnesses\[pi\]\.version"):
+        launch(bench, Upstream(), {"pi": adapter})
+    assert [r["model"] for r in runs()] == [MODEL]  # rien n'est joué avec la nouvelle version
+    assert adapter.reads == 2
+
+
+def test_watch_roots_are_blocking_when_present(bench):
+    watched = bench["tmp"] / "surveille"
+    watched.mkdir()
+    write_config(bench["configs"], tasks=["fichiers-01"], watch=[str(watched)])
+    assert launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})})
+    manifest = schema.load_manifest(schema.agent_manifest_path(CAMPAIGN))
+    assert manifest["blocking"]["watch"] == [str(watched)]
+    assert manifest["informative"]["bench_error_limit"] == 5
+    write_config(bench["configs"], tasks=["fichiers-01"])
+    with pytest.raises(ManifestMismatchError, match=r"blocking\.watch"):
+        launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})})
 
 
 def test_context_variable_other_than_16384_refuses_the_launch(bench, monkeypatch):
@@ -634,7 +740,7 @@ def git(cwd: Path, *args: str) -> str:
 
 @pytest.fixture
 def results(tmp_path, monkeypatch):
-    remote = tmp_path / "remote.git"
+    remote = tmp_path / "slm-quality-bench-resultats.git"
     git(tmp_path, "init", "--bare", "-b", "main", str(remote))
     clone = tmp_path / "resultats"
     git(tmp_path, "clone", str(remote), str(clone))
@@ -683,7 +789,13 @@ def test_sync_copies_results_commits_and_pushes(results):
 
 def test_unreachable_remote_warns_without_failing(results, caplog):
     fill_campaign()
-    git(results["clone"], "remote", "set-url", "origin", str(results["clone"].parent / "absent"))
+    git(
+        results["clone"],
+        "remote",
+        "set-url",
+        "origin",
+        str(results["clone"].parent / "absent" / "slm-quality-bench-resultats.git"),
+    )
     outcome = sync.sync_campaign(CAMPAIGN)
     assert (outcome.committed, outcome.pushed) == (True, False)
     assert outcome.warning.startswith("push en échec")
@@ -699,9 +811,46 @@ def test_sync_refuses_another_branch_or_a_missing_repo(results, tmp_path):
     assert cli.main(["agents-sync", "--campaign", "inconnue"]) == 2
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/Aliquanto3/slm-quality-bench.git",
+        "git@github.com:Aliquanto3/slm-quality-bench",
+        "https://github.com/Aliquanto3/slm-quality-bench-resultats-copie.git",
+    ],
+)
+def test_sync_refuses_a_clone_that_pushes_elsewhere_than_the_results_repo(results, url):
+    fill_campaign()
+    git(
+        results["clone"], "remote", "set-url", "--push", "origin", url
+    )  # aucun réseau : refus avant
+    assert cli.main(["agents-sync", "--campaign", CAMPAIGN]) == 2
+    assert not (results["clone"] / "agent-campaigns").exists()
+    assert git(results["remote"], "log", "-1", "--format=%s", "main") == "init"
+
+
+def test_remote_repo_name_reads_every_url_form():
+    assert sync.remote_repo_name(
+        "https://github.com/Aliquanto3/slm-quality-bench-resultats.git"
+    ) == ("slm-quality-bench-resultats")
+    assert sync.remote_repo_name("git@github.com:Aliquanto3/Slm-Quality-Bench-Resultats") == (
+        "slm-quality-bench-resultats"
+    )
+    assert sync.remote_repo_name("C:\\depots\\slm-quality-bench-resultats.git\\") == (
+        "slm-quality-bench-resultats"
+    )
+    assert sync.remote_repo_name("") == ""
+
+
 def test_runner_end_sync_with_unreachable_remote_does_not_fail(bench, results):
     write_config(bench["configs"], tasks=["fichiers-01"], sync=True)
-    git(results["clone"], "remote", "set-url", "origin", str(results["clone"].parent / "absent"))
+    git(
+        results["clone"],
+        "remote",
+        "set-url",
+        "origin",
+        str(results["clone"].parent / "absent" / "slm-quality-bench-resultats.git"),
+    )
     assert launch(bench, Upstream(), {"pi": FakeAdapter({FICHIERS: "rename"})}) is True
     synced = results["clone"] / "agent-campaigns" / CAMPAIGN / "runs.jsonl"
     assert synced.read_bytes() == schema.agent_runs_path(CAMPAIGN).read_bytes()

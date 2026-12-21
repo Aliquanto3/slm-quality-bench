@@ -23,19 +23,21 @@ Forme du YAML :
     tasks: [fichiers-01]         # facultatif : défaut, toutes les tâches du type
     passes: 3                    # facultatif (3)
     model_cap_h: 24              # facultatif (24, décision A 6)
-    timeout_s: 600               # facultatif : délai par défaut du type (manifeste)
+    timeout_s: 600               # facultatif : délai des tâches sans délai propre (manifeste)
     bench_error_limit: 5         # facultatif : erreurs du banc d'affilée avant d'écarter le modèle
-    watch: []                    # facultatif : dossiers de plus relevés pour outside_writes
+    watch: []                    # facultatif : dossiers de plus relevés (bloquant si non vide)
     sync: true                   # facultatif : agents-sync en fin de campagne
 
 Ordre : modèle, puis passage (1 à ``passes``), puis tâche, puis harnais ; un modèle arrêté par
 son plafond garde ainsi une couverture égale des harnais et des tâches.
 
-Un passage : version du harnais contrôlée au lancement (``check_harness_versions``), dossier
-neuf, environnement ``_common.harness_environment`` puis proxy piège (§ 6), harnais lancé sans
-shell dans un objet de tâche Windows (groupe de processus ailleurs), délai ``timeout_s`` de la
-tâche, arrêt de tout l'arbre, puis ``end_run`` du relais, relevés ``egress`` et
-``outside_writes``, enfin vérificateur. Verdict par priorité (§ 3) : ``bench_error``, ``egress``,
+Un passage : version du harnais contrôlée au lancement et avant chaque modèle
+(``check_harness_versions``), dossier neuf, environnement ``_common.harness_environment`` puis
+proxy piège (§ 6), harnais lancé sans shell dans un objet de tâche Windows (groupe de processus
+ailleurs), délai ``timeout_s`` (celui de la tâche, sinon celui de la campagne, sinon celui du
+type), arrêt de tout l'arbre, puis ``end_run`` du relais, relevés ``egress`` et
+``outside_writes``, enfin vérificateur. Une requête sans réponse d'Ollama ou rendue en 5xx par
+Ollama fait du passage une erreur du banc. Verdict par priorité (§ 3) : ``bench_error``, ``egress``,
 ``outside_write``, ``hors_delai``, puis le vérificateur ; une exception du vérificateur ou du
 banc est un ``invalide``/``bench_error``, jamais un ``echec``.
 
@@ -66,7 +68,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-
 from ..common import paths
 from ..common.canonical import sha256_hex, utc_now
 from ..common.config import ConfigError, read_yaml
@@ -80,9 +81,9 @@ from ..ollama.client import DEFAULT_BASE_URL, OllamaClient, OllamaError, check_l
 from . import schema
 from .adapters import HarnessAdapter, RunContext, discover_adapters
 from .adapters._common import harness_environment
-from .egress import EgressGuard, Snapshot, snapshot_connections
+from .egress import EgressGuard, Snapshot, TrapProxy, snapshot_connections
 from .relay import Relay, RunTally
-from .tasks import TASKS_ROOT, Task, discover_tasks, tasks_hash
+from .tasks import TASK_FILE, TASKS_ROOT, Task, discover_tasks, tasks_hash
 from .verifiers import _CREATE_SUSPENDED, _kill_tree, _remove_tree, _windows_job
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,7 @@ CONTEXT_ENV = "OLLAMA_CONTEXT_LENGTH"
 PROJECTION_MIN_RUNS = 6
 BENCH_ERROR_LIMIT = 5
 VERSION_TIMEOUT_S = 60
+SERVER_ERROR = 500  # statut HTTP d'Ollama à partir duquel la requête est une erreur du banc
 LOCK_NAME = "agents-run.lock"
 STOP_NAME = "STOP"
 LOG_NAME = "log-agents-run.log"
@@ -223,6 +225,20 @@ def select_tasks(cfg: AgentCampaign, available: Sequence[Task]) -> list[Task]:
     if missing:
         raise ConfigError(f"tâche(s) introuvable(s) de type {cfg.task_kind} : {', '.join(missing)}")
     return sorted((of_kind[task_id] for task_id in cfg.tasks), key=lambda task: task.id)
+
+
+def task_timeouts(cfg: AgentCampaign, tasks: Sequence[Task]) -> dict[str, int]:
+    """Délai de chaque tâche : le sien s'il est écrit dans son ``task.yaml`` (il entre dans
+    ``task_hash``), sinon ``timeout_s`` de la campagne (délai par défaut du type, bloquant au
+    manifeste), sinon le défaut du type."""
+    timeouts = {}
+    for task in tasks:
+        own = read_yaml(task.directory / TASK_FILE).get("timeout_s")
+        if own is None and cfg.timeout_s is not None:
+            timeouts[task.id] = cfg.timeout_s
+        else:
+            timeouts[task.id] = task.timeout_s
+    return timeouts
 
 
 # --- Chemins de la campagne -------------------------------------------------------------------
@@ -365,11 +381,14 @@ def mentions_task_paths(output: bytes, task_paths: Iterable[Path]) -> bool:
 
 class RequestSink:
     """Écrit ``requests.jsonl`` et note, par passage, les requêtes sans réponse de l'amont
-    (``http_status`` nul : Ollama injoignable, erreur du banc)."""
+    (``http_status`` nul : Ollama injoignable) et celles qu'Ollama a rendues en 5xx (panne du
+    serveur ou du processus du modèle : mémoire, plantage) ; les deux sont des erreurs du banc.
+    Une requête mal formée par le harnais est rendue en 4xx par Ollama : elle reste au harnais."""
 
     def __init__(self, appender: JsonlAppender) -> None:
         self._appender = appender
         self.unanswered: Counter[str] = Counter()
+        self.server_errors: Counter[str] = Counter()
 
     def append(self, record: dict[str, Any]) -> None:
         if record["key"] in self._appender:
@@ -380,8 +399,11 @@ class RequestSink:
             )
         else:
             self._appender.append(record)
-        if record.get("http_status") is None:
+        status = record.get("http_status")
+        if status is None:
             self.unanswered[record.get("run_key", "")] += 1
+        elif status >= SERVER_ERROR:
+            self.server_errors[record.get("run_key", "")] += 1
 
 
 # --- Runner ----------------------------------------------------------------------------------
@@ -412,31 +434,35 @@ def plan(cfg: AgentCampaign, tasks: Sequence[Task]) -> list[Planned]:
 
 def read_version(adapter: HarnessAdapter, scratch: Path) -> str:
     """Version installée du harnais, lue sous l'environnement d'un passage (profil redirigé
-    sous ``scratch``) ; une commande en échec rend un texte qui le dit."""
-    ctx = RunContext(
-        workdir=scratch / WORK_DIR,
-        config_dir=scratch / CONFIG_DIR,
-        relay_url="http://127.0.0.1:9",
-        proxy_url="http://127.0.0.1:9",
-        model="version",
-        instruction="version",
-        num_ctx=schema.NUM_CTX,
-        timeout_s=VERSION_TIMEOUT_S,
-    )
-    ctx.workdir.mkdir(parents=True, exist_ok=True)
-    try:
-        done = subprocess.run(
-            adapter.version_command(),
-            cwd=ctx.workdir,
-            env=harness_environment(adapter, ctx),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=VERSION_TIMEOUT_S,
-            check=False,
+    sous ``scratch``, proxy piège : une vérification de mise à jour ne sort pas) ; une commande
+    en échec rend un texte qui le dit."""
+    with TrapProxy() as trap:
+        ctx = RunContext(
+            workdir=scratch / WORK_DIR,
+            config_dir=scratch / CONFIG_DIR,
+            relay_url="http://127.0.0.1:9",
+            proxy_url=trap.url,
+            model="version",
+            instruction="version",
+            num_ctx=schema.NUM_CTX,
+            timeout_s=VERSION_TIMEOUT_S,
         )
-        output = (done.stdout + done.stderr).decode("utf-8", errors="replace")
-        return adapter.parse_version(output)
-    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        ctx.workdir.mkdir(parents=True, exist_ok=True)
+        try:
+            done = subprocess.run(
+                adapter.version_command(),
+                cwd=ctx.workdir,
+                env={**harness_environment(adapter, ctx), **trap.env()},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=VERSION_TIMEOUT_S,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            return f"<illisible : {type(exc).__name__}>"
+    try:
+        return adapter.parse_version((done.stdout + done.stderr).decode("utf-8", errors="replace"))
+    except ValueError as exc:
         return f"<illisible : {type(exc).__name__}>"
 
 
@@ -462,6 +488,8 @@ class CampaignRunner:
         egress_snapshot: Snapshot = snapshot_connections,
         keep_workdirs: bool = False,
         clock: Callable[[], float] = time.monotonic,
+        timeouts: Mapping[str, int] | None = None,
+        version_reader: Callable[[], Mapping[str, str]] | None = None,
     ) -> None:
         self.cfg = cfg
         self.manifest = manifest
@@ -480,6 +508,9 @@ class CampaignRunner:
         self.egress_snapshot = egress_snapshot
         self.keep_workdirs = keep_workdirs
         self.clock = clock
+        self.timeouts = dict(timeouts or {})
+        self.version_reader = version_reader
+        self.set_aside: dict[str, str] = {}  # modèles écartés par le seuil d'erreurs du banc
         self.digests = {m["id"]: m["digest"] for m in manifest["blocking"]["models"]}
         self.num_ctx = int(manifest["blocking"]["num_ctx"])
         self.expected = Counter(p.model for p in self.planned)
@@ -513,13 +544,21 @@ class CampaignRunner:
 
     def run(self) -> bool:
         """Rend ``True`` si tous les passages prévus sont écrits ou écartés par un plafond ou
-        par le seuil d'erreurs du banc, ``False`` après un arrêt demandé (``STOP``, Ctrl+C)."""
+        par le seuil d'erreurs du banc (``set_aside``, rejoués à la reprise), ``False`` après un
+        arrêt demandé (``STOP``, Ctrl+C). Les versions des harnais sont relues avant chaque
+        modèle après le premier (``ManifestMismatchError`` si un harnais s'est mis à jour)."""
+        first = True
         for model in self.cfg.models:
             todo = [p for p in self.planned if p.model == model and p.key not in self.runs]
             if not todo:
                 continue
             if self.stop.should_stop():
                 return False
+            if not first and self.version_reader is not None:
+                versions = dict(self.version_reader())
+                schema.check_harness_versions(self.manifest, versions)
+                self.harness_versions = versions
+            first = False
             if not self._run_model(model, todo):
                 return False
         return True
@@ -549,6 +588,9 @@ class CampaignRunner:
                         )
                         break
                     record = self.play(relay, planned)
+                    # Avant l'écriture : un passage joué au mauvais contexte n'est pas écrit,
+                    # il est rejoué à la reprise (ses lignes de requêtes restent, choix 10).
+                    self._check_context(model)
                     self.runs.append(record)
                     self.done[model] += 1
                     self.wall[model] += record["wall_s"]
@@ -560,11 +602,10 @@ class CampaignRunner:
                         record["wall_s"],
                         record["requests"],
                     )
-                    self._check_context(model)
                     if record["invalid_reason"] == "bench_error":
                         errors_in_a_row += 1
                         if errors_in_a_row >= self.cfg.bench_error_limit:
-                            self.capped[model] = f"{errors_in_a_row} erreurs du banc d'affilée"
+                            self.set_aside[model] = f"{errors_in_a_row} erreurs du banc d'affilée"
                             logger.error(
                                 "Modèle %s écarté pour cette session : %d erreurs du banc "
                                 "d'affilée (dernière : %s) ; passages restants rejoués à la "
@@ -583,7 +624,7 @@ class CampaignRunner:
     def _check_context(self, model: str) -> None:
         """Contexte réellement chargé par Ollama (``/api/ps``) : un écart à ``num_ctx`` veut dire
         qu'Ollama n'a pas été lancé avec ``OLLAMA_CONTEXT_LENGTH`` (contrat § 8) ; la campagne
-        s'arrête (le passage est déjà écrit)."""
+        s'arrête sans écrire le passage qui vient d'être joué."""
         try:
             loaded = self.client.ps()
         except OllamaError as exc:
@@ -636,8 +677,11 @@ class CampaignRunner:
         wall_s = round(max(self.clock() - started, 0.0), 1)
         ended_at = utc_now()
         unanswered = self.requests.unanswered.pop(key, 0)
+        server_errors = self.requests.server_errors.pop(key, 0)
         if outcome.bench_error is None and unanswered:
             outcome.bench_error = f"Ollama injoignable : {unanswered} requête(s) sans réponse"
+        if outcome.bench_error is None and server_errors:
+            outcome.bench_error = f"Ollama en erreur : {server_errors} requête(s) en 5xx"
         verdict, near, reason, detail, bench_error = decide(outcome, lambda: task.verify(workdir))
         task_path_seen = mentions_task_paths(output, [task.directory, *self.task_roots])
         if task_path_seen:
@@ -685,6 +729,7 @@ class CampaignRunner:
         self, relay: Relay, planned: Planned, adapter: HarnessAdapter, folder: Path
     ) -> tuple[Outcome, RunTally | None, bytes]:
         task = planned.task
+        timeout_s = self.timeouts.get(task.id, task.timeout_s)
         workdir, config_dir, log_file = folder / WORK_DIR, folder / CONFIG_DIR, folder / HARNESS_LOG
         outcome = Outcome()
         guard = EgressGuard(snapshot=self.egress_snapshot).start()
@@ -700,7 +745,7 @@ class CampaignRunner:
                 model=planned.model,
                 instruction=task.instruction,
                 num_ctx=self.num_ctx,
-                timeout_s=task.timeout_s,
+                timeout_s=timeout_s,
             )
             for relative, text in adapter.config_files(ctx).items():
                 target = config_dir / relative
@@ -725,7 +770,7 @@ class CampaignRunner:
                     try:
                         job = _windows_job(process)
                         guard.watch(process.pid)
-                        outcome.exit_code = process.wait(timeout=task.timeout_s)
+                        outcome.exit_code = process.wait(timeout=timeout_s)
                     except subprocess.TimeoutExpired:
                         outcome.timed_out = True
                     finally:
@@ -792,6 +837,7 @@ def run_campaign(
     tasks_root = TASKS_ROOT if tasks_root is None else Path(tasks_root)
     private_root = schema.private_tasks_root() if private_root is None else Path(private_root)
     tasks = select_tasks(cfg, discover_tasks(tasks_root, private_root, kind=cfg.task_kind))
+    timeouts = task_timeouts(cfg, tasks)
     runs_dir = campaign_runs_dir(campaign, runs_root)
     planned = plan(cfg, tasks)
     expected = Counter(p.model for p in planned)
@@ -812,6 +858,9 @@ def run_campaign(
                         "runs_expected": dict(expected),
                         "tasks": [task.id for task in tasks],
                         "order": "model > pass > task > harness",
+                        "bench_error_limit": cfg.bench_error_limit,
+                        "sync": cfg.sync,
+                        "watch": [str(path) for path in cfg.watch],
                     }
                 )
                 manifest = schema.build_manifest(
@@ -826,13 +875,24 @@ def run_campaign(
                     model_cap_h=cfg.model_cap_h,
                     informative=informative,
                 )
+                if cfg.watch:
+                    # Les racines relevées changent le verdict outside_write : bloquantes, et
+                    # émises seulement hors du cas par défaut (champ facultatif, choix 11).
+                    manifest["blocking"]["watch"] = sorted(str(path) for path in cfg.watch)
                 existing = schema.ensure_manifest(schema.agent_manifest_path(campaign), manifest)
                 runs_dir.mkdir(parents=True, exist_ok=True)
-                versions = {
-                    h: read_version(adapters[h], runs_dir / f"_version-{h}") for h in cfg.harnesses
-                }
-                for h in cfg.harnesses:
-                    _remove_tree(runs_dir / f"_version-{h}")
+
+                def read_versions() -> dict[str, str]:
+                    try:
+                        return {
+                            h: read_version(adapters[h], runs_dir / f"_version-{h}")
+                            for h in cfg.harnesses
+                        }
+                    finally:
+                        for h in cfg.harnesses:
+                            _remove_tree(runs_dir / f"_version-{h}")
+
+                versions = read_versions()
                 schema.check_harness_versions(existing, versions)
                 previous = schema.read_runs(schema.agent_runs_path(campaign))
                 logger.info(
@@ -865,12 +925,21 @@ def run_campaign(
                         egress_snapshot=egress_snapshot,
                         keep_workdirs=keep_workdirs,
                         clock=clock,
+                        timeouts=timeouts,
+                        version_reader=read_versions,
                     )
                     runner.load_progress(previous)
                     completed = runner.run()
         finally:
             client.close()
-    if completed:
+    if completed and runner.set_aside:
+        logger.warning(
+            "Campagne %s incomplète : modèle(s) écarté(s) par le seuil d'erreurs du banc (%s) ; "
+            "passages manquants rejoués par la même commande",
+            campaign,
+            ", ".join(f"{m} : {why}" for m, why in runner.set_aside.items()),
+        )
+    elif completed:
         logger.info("Campagne %s terminée (passages écrits ou écartés par plafond)", campaign)
     else:
         logger.info("Campagne %s arrêtée proprement ; reprise par la même commande", campaign)

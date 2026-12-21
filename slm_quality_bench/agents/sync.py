@@ -8,8 +8,9 @@ dépôt **privé** de résultats, puis commit et push sur ``main``, sans PR. Jam
 travail (hors de ce dossier), ni les journaux (``*.log``), ni les verrous.
 
 - Dépôt : ``$QUALITY_BENCH_RESULTS_REPO``, défaut ``slm-quality-bench-resultats`` à côté du
-  dépôt du banc. Refusé s'il n'est pas un clone git, s'il est le dépôt du banc lui-même, ou si la
-  branche courante n'est pas ``main``.
+  dépôt du banc. Refusé s'il n'est pas un clone git, s'il est le dépôt du banc lui-même, si
+  l'adresse de push de ``origin`` ne nomme pas ``slm-quality-bench-resultats`` (un clone ou un
+  worktree du dépôt public), ou si la branche courante n'est pas ``main``.
 - Un JSONL en cours d'écriture est copié jusqu'à sa dernière ligne complète.
 - Code de sortie : 0 (synchronisé, ou **push en échec : avertissement journalisé**, le commit
   local part au push suivant) ; 1 (commit impossible, synchro déjà en cours) ; 2 (campagne ou
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,7 +38,8 @@ logger = logging.getLogger(__name__)
 
 COMMAND = "agents-sync"
 RESULTS_REPO_ENV = "QUALITY_BENCH_RESULTS_REPO"
-DEFAULT_RESULTS_REPO = paths.REPO_ROOT.parent / "slm-quality-bench-resultats"
+RESULTS_REPO_NAME = "slm-quality-bench-resultats"  # dépôt privé Aliquanto3/<nom>
+DEFAULT_RESULTS_REPO = paths.REPO_ROOT.parent / RESULTS_REPO_NAME
 BRANCH = "main"
 REMOTE = "origin"
 SYNC_SUFFIXES = (".json", ".jsonl", ".md")
@@ -80,6 +83,13 @@ def _git(repo: Path, *args: str, timeout: float = GIT_TIMEOUT_S) -> subprocess.C
     )
 
 
+def remote_repo_name(url: str) -> str:
+    """Nom du dépôt d'une adresse git (HTTPS, SSH ``git@hôte:compte/nom.git`` ou chemin local),
+    sans ``.git`` final, en minuscules."""
+    name = re.split(r"[/\\:]", url.strip().rstrip("/\\"))[-1].lower()
+    return name.removesuffix(".git")
+
+
 def _complete_bytes(path: Path) -> bytes:
     data = path.read_bytes()
     if path.suffix == ".jsonl":
@@ -96,6 +106,14 @@ def _check_repo(repo: Path) -> Path:
     root = Path(top.stdout.strip()).resolve()
     if root == paths.REPO_ROOT.resolve():
         raise SyncError("dépôt de résultats = dépôt public du banc : refusé")
+    # Un autre clone ou un worktree du dépôt public passerait le contrôle ci-dessus : c'est
+    # l'adresse de push de ``origin`` qui doit nommer le dépôt privé de résultats.
+    url = _git(repo, "remote", "get-url", "--push", REMOTE).stdout.strip()
+    if remote_repo_name(url) != RESULTS_REPO_NAME:
+        raise SyncError(
+            f"{root} : {REMOTE} pousse vers {url or '(aucune adresse)'}, dépôt "
+            f"{RESULTS_REPO_NAME} attendu (jamais le dépôt public du banc)"
+        )
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if branch != BRANCH:
         raise SyncError(f"{root} est sur la branche {branch!r}, {BRANCH!r} attendue")
