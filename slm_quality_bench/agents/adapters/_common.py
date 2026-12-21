@@ -105,13 +105,22 @@ def harness_environment(
 ) -> dict[str, str]:
     """Environnement d'un passage avant le proxy piège (``egress``, ajouté ensuite par le
     runner, qui l'emporte) : liste blanche du parent, profil redirigé (dossiers créés), puis
-    réglages de l'adaptateur (qui l'emportent sur les deux premiers)."""
+    réglages de l'adaptateur (qui l'emportent sur les deux premiers). Un adaptateur peut exposer
+    ``extra_path()`` (facultatif, hors du protocole) : dossiers placés en tête du ``PATH`` hérité,
+    pour un outil auxiliaire épinglé sous la racine des harnais (ripgrep d'OpenCode)."""
     env = system_environment(parent)
     profile = profile_environment(ctx)
     for path in sorted(set(profile.values())):
         Path(path).mkdir(parents=True, exist_ok=True)
     env.update(profile)
     env.update(adapter.environment(ctx))
+    extra = getattr(adapter, "extra_path", None)
+    if extra is not None:
+        key = next((name for name in env if name.upper() == "PATH"), "PATH")
+        parts = [str(folder) for folder in extra()]
+        if env.get(key):
+            parts.append(env[key])
+        env[key] = os.pathsep.join(parts)
     return env
 
 

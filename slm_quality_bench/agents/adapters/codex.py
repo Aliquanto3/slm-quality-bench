@@ -13,6 +13,10 @@ from ...common.canonical import plain_json
 from . import RunContext
 from ._common import npm_modules, relay_v1, semver
 
+# ``[features] plugins = false`` : sans lui, la synchro des greffons « curated » joint
+# github.com, api.github.com puis chatgpt.com à chaque démarrage (``core-plugins/src/manager.rs``
+# l. 1033-1048, ``features/src/lib.rs`` l. 2138-2143 en rust-v0.179.0) ; un CODEX_HOME neuf n'a
+# aucun greffon installé, la consigne et les outils envoyés au modèle ne changent pas.
 _CONFIG = """model = {model}
 model_provider = "ollama"
 check_for_update_on_startup = false
@@ -22,6 +26,9 @@ enabled = false
 
 [feedback]
 enabled = false
+
+[features]
+plugins = false
 """
 
 

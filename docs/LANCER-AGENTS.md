@@ -6,6 +6,7 @@ Commande `agents-run` du banc harnais × SLM (story 11.7, AD-21, `docs/spec/cont
 
 - YAML de campagne versionné : `slm_quality_bench/campaigns/<c>.yaml`, `kind: agents` (forme dans la docstring de `slm_quality_bench/agents/runner.py` ; exemple : `agents-bureau-20261222.yaml`).
 - Harnais installés aux versions épinglées par les adaptateurs (`$QUALITY_BENCH_HARNESS_ROOT`, défaut `C:\tools\harnais`) : la version lue avant le premier passage, puis avant chaque modèle, est comparée au manifeste ; un écart refuse le lancement ou arrête la campagne (code 1). Couper la mise à jour automatique des harnais pendant une campagne.
+- **ripgrep 15.1.0 pour OpenCode** : `rg.exe` de la release officielle (`ripgrep-15.1.0-x86_64-pc-windows-msvc.zip`, SHA-256 `124510b94b6baa3380d051fdf4650eaa80a302c876d611e9dba0b2e18d87493a`) sous `<racine>\ripgrep\rg.exe`. Absent, OpenCode le télécharge depuis GitHub au démarrage et chaque passage finit `invalide/egress` (contrat § 6).
 - **Ollama lancé avec `OLLAMA_CONTEXT_LENGTH=16384`** (contrat § 8) : sur les API compatibles OpenAI et Anthropic, Ollama ignore `num_ctx` et prend le contexte du serveur. Le runner refuse une autre valeur dans son propre environnement (code 2) et lit `/api/ps` après chaque passage : un contexte chargé différent arrête la campagne (code 1) sans écrire le passage joué, rejoué à la reprise.
 
   ```powershell

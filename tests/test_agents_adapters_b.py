@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import tomllib
 from pathlib import Path
 
@@ -119,7 +120,8 @@ def test_command_carries_instruction_and_names_only_the_relay(name: str, ctx: Ru
 
 
 @pytest.mark.parametrize("name", IDS)
-def test_assembled_environment_has_no_inherited_secret(name: str, ctx: RunContext):
+def test_assembled_environment_has_no_inherited_secret(name: str, ctx: RunContext, monkeypatch):
+    monkeypatch.delenv(HARNESS_ROOT_ENV, raising=False)
     env = harness_environment(adapter(name), ctx, PARENT)
     assert not SECRET_VALUES & set(env.values())
     for key in ("OPENAI_API_KEY", "MISTRAL_API_KEY", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY"):
@@ -131,7 +133,11 @@ def test_assembled_environment_has_no_inherited_secret(name: str, ctx: RunContex
     assert env.get("GOOSE_PROVIDER") in (None, "ollama")  # réglage du poste jamais hérité
     assert env.get("CODEX_HOME") in (None, str(ctx.config_dir))
     assert env.get("OPENCODE_CONFIG") in (None, str(ctx.config_dir / "opencode.json"))
-    assert env["PATH"] == "/usr/bin"
+    if name == "opencode":  # ripgrep épinglé en tête, PATH du parent ensuite
+        ripgrep = Path(r"C:\tools\harnais") / "ripgrep"
+        assert env["PATH"] == f"{ripgrep}{os.pathsep}/usr/bin"
+    else:
+        assert env["PATH"] == "/usr/bin"
 
 
 @pytest.mark.parametrize("name", IDS)
@@ -201,6 +207,8 @@ def test_codex(ctx: RunContext):
     assert config["analytics"] == {"enabled": False}
     assert config["feedback"] == {"enabled": False}
     assert config["check_for_update_on_startup"] is False
+    # synchro des greffons « curated » (github.com, api.github.com, chatgpt.com) coupée
+    assert config["features"] == {"plugins": False}
 
 
 def test_codex_adds_latest_to_a_bare_model(ctx: RunContext):
@@ -230,13 +238,54 @@ def test_opencode(ctx: RunContext):
     assert not any(key.startswith("XDG_") for key in env)  # pris au profil redirigé
 
 
+def test_opencode_marks_its_plugin_package_installed(ctx: RunContext):
+    files = adapter("opencode").config_files(ctx)
+    assert sorted(files) == [
+        "home/.config/opencode/node_modules/.vide",
+        "home/.config/opencode/package-lock.json",
+        "home/.config/opencode/package.json",
+        "node_modules/.vide",
+        "opencode.json",
+        "package-lock.json",
+        "package.json",
+    ]
+    for prefix in ("", "home/.config/opencode/"):
+        assert json.loads(files[f"{prefix}package.json"]) == {
+            "dependencies": {"@opencode-ai/plugin": "1.19.6"}
+        }
+        assert json.loads(files[f"{prefix}package-lock.json"]) == {
+            "lockfileVersion": 3,
+            "requires": True,
+            "packages": {"": {"dependencies": {"@opencode-ai/plugin": "1.19.6"}}},
+        }
+        assert files[f"{prefix}node_modules/.vide"] == ""
+    # même dossier que XDG_CONFIG_HOME/opencode du profil redirigé
+    env = harness_environment(adapter("opencode"), ctx, PARENT)
+    assert Path(env["XDG_CONFIG_HOME"]) / "opencode" == ctx.config_dir / "home/.config/opencode"
+
+
+def test_opencode_puts_pinned_ripgrep_first_on_path(monkeypatch, tmp_path, ctx: RunContext):
+    monkeypatch.setenv(HARNESS_ROOT_ENV, str(tmp_path / "h"))
+    assert adapter("opencode").extra_path() == [tmp_path / "h" / "ripgrep"]
+    env = harness_environment(adapter("opencode"), ctx, {"Path": "C:/Windows"})
+    assert env["Path"] == f"{tmp_path / 'h' / 'ripgrep'}{os.pathsep}C:/Windows"
+    assert "PATH" not in env  # casse du parent gardée, pas de doublon
+    env = harness_environment(adapter("opencode"), ctx, {})
+    assert env["PATH"] == str(tmp_path / "h" / "ripgrep")
+
+
 def test_vibe(ctx: RunContext):
     a = adapter("vibe")
     argv = a.command(ctx)
     assert argv[argv.index("--workdir") + 1] == str(ctx.workdir)
     assert argv[argv.index("--max-turns") + 1] == "15"
     assert "--auto-approve" in argv
-    assert a.environment(ctx) == {"VIBE_HOME": str(ctx.config_dir)}
+    # trousseau du système coupé : sinon la clé Mistral du poste déclenche la lecture de la
+    # configuration d'organisation sur chat.mistral.ai
+    assert a.environment(ctx) == {
+        "VIBE_HOME": str(ctx.config_dir),
+        "VIBE_TEST_DISABLE_KEYRING": "1",
+    }
     config = tomllib.loads(a.config_files(ctx)["config.toml"])
     assert config["providers"][0]["api_base"] == "http://127.0.0.1:45123/v1"
     assert config["models"][0]["name"] == "qwen3.5:4b"
