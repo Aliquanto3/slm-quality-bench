@@ -89,6 +89,7 @@ STATS_MODULES = {
                 "llamacpp/judge_server.py",
                 "judge/systemone.py",
                 "decision/hosted.py",
+                "agents/relay.py",  # relais local du banc harnais (AD-21) : amont Ollama
             },
         ),
         # SDK des juges cloud (AD-15) : judge/ seulement.

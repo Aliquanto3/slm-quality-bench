@@ -160,6 +160,12 @@ Un module par harnais dans `agents/adapters/`, nommé d'après l'identifiant (`p
 - Dossiers de travail : `$QUALITY_BENCH_AGENT_RUNS`, par défaut `C:\tools\harnais\runs\`, hors de tout dépôt ; jamais synchronisés.
 - Constantes de `agents/schema.py` : `HARNESSES`, `KINDS`, `FAMILIES`, `LEVELS`, `DEFAULT_TIMEOUT_S`, `VERDICTS`, `NEAR_MISS_REASONS`, `INVALID_REASONS`, `NUM_CTX` (16 384), `PASSES` (3), `MODEL_CAP_H` (24), `OUTPUT_TAIL_BYTES` (4 096).
 
+## 8. Relais et trafic sortant (11.2)
+
+`agents/relay.py` : `Relay(model=, upstream=, requests=<JsonlAppender de requests.jsonl>)`, port libre (`port=0`), utilisable en contexte (`with Relay(...) as relay`). Le runner fixe le passage par `with relay.run(run_key) as passage` (ou `begin_run` / `end_run`) et lit le bilan `RunTally(requests, tokens_in, tokens_out, max_request_tokens)` pour remplir `qb.agent_run/1` (`tokens_*` et `max_request_tokens` valent `None` si aucune requête n'a rendu de compte). Une requête hors passage est relayée sans être comptée ni écrite ; la ligne `qb.agent_request/1` est écrite avant la fin de la réponse au harnais. L'écrivain et son verrou appartiennent au runner. Pour une requête de génération (`/api/chat`, `/api/generate`, `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, `/v1/responses`) : `model` devient le modèle de la campagne, `options.num_ctx` vaut 16 384, la réflexion est coupée (`think: false`, `reasoning_effort: none`, etc.) et l'usage des flux OpenAI est demandé ; les réécritures faites sont listées dans `rewrites` (`model`, `num_ctx`, `no_think`, `include_usage`). Amont injoignable : le harnais reçoit 502, la ligne porte `http_status: null`. Le relais n'écrit que les champs du contrat : aucun contenu.
+
+`agents/egress.py` : `EgressGuard` = proxy piège (`TrapProxy`, 403 sur tout, `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` donnés par `guard.env(base)`, localhost exempté) et relevé des connexions directes du processus et de ses enfants (`guard.watch(pid)`, `psutil` s'il est installé, sinon PowerShell sous Windows, sinon rien). `guard.stop()` rend la liste `hôte:port` du champ `egress` (proxy d'abord, 50 au plus). Les connexions directes sont des adresses IP, non des noms. Localhost et le relais ne comptent pas.
+
 ## Choix
 
 Faits par la story 11.1 là où la fiche laissait du jeu, sans arbitrage demandé :
