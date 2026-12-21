@@ -178,9 +178,18 @@ def test_rien_fait_echec(task_id, tmp_path):
 
 
 @pytest.mark.parametrize("task_id", sorted(TEXT_OUT))
-def test_crlf_presque_fin_de_ligne(task_id, tmp_path):
+def test_crlf_reussi(task_id, tmp_path):
+    """Aucune consigne de 11.3 n'impose LF : CRLF (Windows) vaut LF (``checks.CRLF_OK``)."""
     work = make_workdir(tmp_path, task_id)
     good(task_id, work, newline="\r\n")
+    result = verdict(task_id, work)
+    assert (result.verdict, result.near_miss) == ("reussi", None), result.detail
+
+
+@pytest.mark.parametrize("task_id", sorted(TEXT_OUT))
+def test_cr_isole_presque_fin_de_ligne(task_id, tmp_path):
+    work = make_workdir(tmp_path, task_id)
+    good(task_id, work, newline="\r")
     result = verdict(task_id, work)
     assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne"), result.detail
 
@@ -271,10 +280,18 @@ def test_stock_liste_a_commander_absente_echec(tmp_path):
     assert result.verdict == "echec" and "a_commander.txt" in result.detail
 
 
-def test_stock_liste_a_commander_crlf_presque(tmp_path):
+def test_stock_liste_a_commander_crlf_reussi(tmp_path):
     work = make_workdir(tmp_path, "tableurs-05")
     good("tableurs-05", work)
     put(work, "a_commander.txt", "Agrafeuses\nCahiers\nClasseurs\n", newline="\r\n")
+    result = verdict("tableurs-05", work)
+    assert (result.verdict, result.near_miss) == ("reussi", None)
+
+
+def test_stock_liste_a_commander_cr_isole_presque(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-05")
+    good("tableurs-05", work)
+    put(work, "a_commander.txt", "Agrafeuses\nCahiers\nClasseurs\n", newline="\r")
     result = verdict("tableurs-05", work)
     assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne")
 

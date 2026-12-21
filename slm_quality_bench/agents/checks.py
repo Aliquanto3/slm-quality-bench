@@ -1,5 +1,5 @@
-"""Aide commune aux vérificateurs : comparer un fichier produit à un texte attendu et classer un
-écart de forme en ``presque`` (contrat § 3). Les vérificateurs des familles l'importent ; ils
+"""Aide commune aux vérificateurs : décoder un fichier produit (``decode_text``), le comparer à un
+texte attendu et classer un écart de forme en ``presque`` (contrat § 3). Les vérificateurs des familles l'importent ; ils
 restent libres de leurs propres comparaisons (CSV, JSON…)."""
 
 from __future__ import annotations
@@ -9,8 +9,13 @@ from collections.abc import Callable
 
 from .schema import VerifierResult
 
+# Défaut de ``compare_text(crlf_ok=…)``, tenu ici seul (contrat § 3) : la tour est sous Windows,
+# où Python (mode texte) et PowerShell écrivent CRLF ; ce n'est une faute que si la consigne
+# impose LF.
+CRLF_OK = True
 
-def _decode(data: bytes) -> tuple[str | None, list[str]]:
+
+def decode_text(data: bytes) -> tuple[str | None, list[str]]:
     """Texte et défauts d'encodage : UTF-16 avec BOM ou cp1252 → ``encodage`` ; BOM UTF-8 →
     ``bom``. ``None`` si rien ne décode."""
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
@@ -33,6 +38,9 @@ def _decode(data: bytes) -> tuple[str | None, list[str]]:
         return None, []
 
 
+_decode = decode_text  # ancien nom, gardé
+
+
 def _final(text: str) -> str:
     """Un saut de ligne final unique n'est jamais une faute (présent ou absent)."""
     return text[:-1] if text.endswith("\n") else text
@@ -45,11 +53,13 @@ _NORMALIZATIONS: tuple[tuple[str, Callable[[str], str]], ...] = (
 )
 
 
-def compare_text(actual: bytes, expected: str) -> VerifierResult:
+def compare_text(actual: bytes, expected: str, *, crlf_ok: bool = CRLF_OK) -> VerifierResult:
     """``reussi`` si ``actual`` est ``expected`` en UTF-8 sans BOM (saut de ligne final
-    indifférent) ; ``presque`` si le contenu ne diffère que par la forme (le premier défaut
-    trouvé, dans l'ordre encodage ou BOM, fins de ligne, espaces, guillemets, donne le motif) ;
-    ``echec`` sinon.
+    indifférent ; avec ``crlf_ok``, des fins de ligne CRLF valent LF sans motif, ``expected``
+    étant écrit en LF ; une tâche dont la consigne impose LF passe ``crlf_ok=False``) ;
+    ``presque`` si le contenu ne diffère que par la forme (le premier défaut trouvé,
+    dans l'ordre encodage ou BOM, fins de ligne, espaces, guillemets, donne le motif) ; ``echec``
+    sinon.
 
     Une étape de normalisation ne compte que si elle change la sortie produite ; la sortie
     normalisée est alors comparée à ``expected`` tel quel, puis à ``expected`` passé par les
@@ -58,9 +68,11 @@ def compare_text(actual: bytes, expected: str) -> VerifierResult:
     contienne l'attendu, dans l'ordre : elle n'a fait qu'ajouter des espaces ou des guillemets.
     Un guillemet ou un espace attendu et absent de la sortie reste donc un ``echec``, même si la
     sortie a d'autres défauts de forme."""
-    text, faults = _decode(actual)
+    text, faults = decode_text(actual)
     if text is None:
         return VerifierResult.failure("fichier illisible (ni UTF-8, ni UTF-16, ni cp1252)")
+    if crlf_ok:
+        text = text.replace("\r\n", "\n")  # un CR isolé reste un défaut ``fin_de_ligne``
     got, want, normalized_want = text, _final(expected), expected
     adds_only = _contains_in_order(_NORMALIZATIONS[0][1](text), want)
     if _final(got) == want:

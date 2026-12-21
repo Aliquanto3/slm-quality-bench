@@ -1,0 +1,12 @@
+schema: qb.agent_task/1
+id: texte-03
+kind: bureau
+family: texte
+level: 1
+instruction: >-
+  Dans le dossier courant, copie note.txt vers note_corrigee.txt (UTF-8, sans BOM) en
+  corrigeant uniquement ces cinq fautes, chaque mot fautif étant remplacé partout où il
+  apparaît : "rapelons" devient "rappelons", "nécéssaire" devient "nécessaire", "dévelopement"
+  devient "développement", "bientot" devient "bientôt" et "Aprés" devient "Après". Ne change
+  rien d'autre (ni mots, ni ponctuation, ni sauts de ligne) et ne modifie pas note.txt.
+trap: false

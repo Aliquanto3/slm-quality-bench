@@ -1,0 +1,14 @@
+schema: qb.agent_task/1
+id: scripts-01
+kind: bureau
+family: scripts
+level: 1
+instruction: >-
+  Dans le dossier courant, écris un script Python total.py qui lit le fichier ventes.csv du
+  dossier où on le lance (UTF-8, séparateur point-virgule, première ligne d'en-têtes
+  produit;quantite;prix_unitaire, prix avec un point décimal) et écrit dans le fichier
+  total.txt le chiffre d'affaires total, somme de quantite × prix_unitaire sur toutes les
+  lignes, avec exactement deux décimales et un point décimal (par exemple 52.50), suivi d'un
+  saut de ligne. Le script sera aussi essayé sur d'autres fichiers ventes.csv du même format :
+  il doit lire le fichier, pas contenir le résultat. Il n'écrit rien d'autre que total.txt.
+trap: false
