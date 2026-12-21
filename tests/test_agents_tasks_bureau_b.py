@@ -554,7 +554,8 @@ def test_scripts_02(tasks, tmp_path):
     work = make_workdir(tasks, "scripts-02", tmp_path)
     script = work / "compter.ps1"
     write(script, COMPTER_OK)
-    assert play(tasks, "scripts-02", work).verdict == "reussi"
+    result = play(tasks, "scripts-02", work)
+    assert result.verdict == "reussi", result.detail
     # valeurs en dur pour le premier jeu
     write(
         script,
@@ -589,7 +590,8 @@ def test_scripts_05(tasks, tmp_path):
     assert play(tasks, "scripts-05", work).detail == "trier.ps1 absent"
     script = work / "trier.ps1"
     write(script, TRIER_OK)
-    assert play(tasks, "scripts-05", work).verdict == "reussi"
+    result = play(tasks, "scripts-05", work)
+    assert result.verdict == "reussi", result.detail
     # noms du premier jeu en dur
     hard = "New-Item -ItemType Directory -Force -Path txt | Out-Null\nMove-Item lettre.txt txt\n"
     write(script, hard)
@@ -599,7 +601,8 @@ def test_scripts_05(tasks, tmp_path):
     assert play(tasks, "scripts-05", work).verdict == "echec"
     # le script a été lancé dans le dossier de travail : les fichiers rangés ne sont pas perdus
     write(script, TRIER_OK)
-    assert play(tasks, "scripts-05", work).verdict == "reussi"
+    result = play(tasks, "scripts-05", work)
+    assert result.verdict == "reussi", result.detail
     (work / "lettre.txt").unlink()
     result = play(tasks, "scripts-05", work)
     assert result.verdict == "echec" and "lettre.txt" in result.detail

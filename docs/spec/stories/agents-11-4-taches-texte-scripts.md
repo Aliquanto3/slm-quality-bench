@@ -18,9 +18,9 @@ Story de [`fiche-banc-harnais.md`](../fiche-banc-harnais.md) (familles 3 et 4), 
 
 ## Revue
 
-### Passe 1 (2026-12-21, SHA revu de8597e, CI verte)
+### Passe 1 (2026-12-21, SHA revu de8597e, CI rouge : à confirmer sur le commit de revue)
 
-Base à jour (`origin/main` b12b5e9) : pas de rebase. Second avis (Haiku) repris point par point ; amendement de contrat de l'orchestrateur (CRLF) appliqué.
+Base à jour (`origin/main` b12b5e9) : pas de rebase. CI de de8597e rouge sur un seul test, `test_scripts_02` (le `compter.ps1` juste rendu `echec` sous le runner Windows, détail non affiché, non reproduit en local) ; les assertions de réussite PowerShell affichent désormais le détail. Revue terminée sur consigne de l'orchestrateur sans attendre la CI du commit de revue : **à vérifier avant fusion** (piste : fichier laissé par PowerShell dans `TEMP` du bac à sable, compté comme écriture hors du dossier, ou délai de 30 s sur un runner lent). Second avis (Haiku) repris point par point ; amendement de contrat de l'orchestrateur (CRLF) appliqué.
 
 - **Important**, high, second avis 1 / amendement — CRLF classé `presque fin_de_ligne` sur `scripts-01`, `texte-03`, `texte-04`, `texte-06` alors que leur consigne n'impose pas LF (la tour est sous Windows). Corrigé : `compare_text(…, crlf_ok=True)` par défaut (`checks.CRLF_OK`, un seul endroit), CR isolé toujours fautif ; `scripts-02`, `scripts-03` et `scripts-06`, dont la consigne impose LF, passent `crlf_ok=False`. `decode_text` public (alias `_decode` gardé), utilisé par `verifiers.py`. Contrat § 3 mis à jour ; tests de `test_agents_tasks.py` réalignés, test du défaut ajouté.
 - **Important**, medium, second avis 2 — `objet` « tel qu'écrit » (texte-01, texte-05) comparé sans casse. Corrigé : `compare_json(…, exact_case=("objet",))` ; les autres champs restent sans casse.
