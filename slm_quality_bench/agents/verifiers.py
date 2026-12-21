@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager, suppress
@@ -40,6 +41,10 @@ from .checks import decode_text
 from .schema import VerifierResult
 
 SCRIPT_TIMEOUT_S = 30
+# Windows PowerShell 5.1 démarre en 0,2 s sur le poste de développement, mais le runner de CI
+# (disque et antivirus lents, lancement à froid) a dépassé 30 s deux fois sur compter.ps1 : marge
+# propre à PowerShell, bornée.
+POWERSHELL_TIMEOUT_S = 60
 PROXY_TRAP = "http://127.0.0.1:9"  # port « discard », fermé : toute requête par proxy échoue
 _NUMBER = re.compile(r"^-?\d+(?:[.,]\d+)?$")
 
@@ -195,6 +200,8 @@ class Outcome:
     stdout: str
     stderr: str
     timed_out: bool
+    elapsed_s: float = 0.0
+    timeout_s: float = SCRIPT_TIMEOUT_S
 
 
 class Sandbox:
@@ -225,6 +232,13 @@ class Sandbox:
         for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
             env[name] = PROXY_TRAP
         env["NO_PROXY"] = ""
+        if os.name == "nt":
+            # modules du seul système : sans PSModulePath, PowerShell ajoute ceux du poste (des
+            # centaines sur un runner de CI) à son analyse de modules
+            env["PSModulePath"] = str(
+                Path(env.get("SystemRoot", r"C:\Windows"))
+                / "System32/WindowsPowerShell/v1.0/Modules"
+            )
         if os.name != "nt":  # sous Windows, les noms de variables ignorent la casse
             env.update({name.lower(): value for name, value in env.items() if "PROXY" in name})
             env["HOME"] = str(self.tmp)
@@ -235,6 +249,7 @@ class Sandbox:
         """Lance ``argv`` dans ``work``. Sorties dans des fichiers temporaires et non des tubes :
         un petit-enfant qui garderait un tube ouvert ne fait pas attendre au-delà du délai. Tout
         l'arbre de processus est tué à la fin, délai dépassé ou non."""
+        started = time.monotonic()
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             process = subprocess.Popen(
                 list(argv),
@@ -258,8 +273,9 @@ class Sandbox:
                 returncode = None
             finally:
                 _kill_tree(process, job)
+            elapsed = round(time.monotonic() - started, 1)
             if returncode is None:
-                return Outcome(None, "", "", True)
+                return Outcome(None, "", "", True, elapsed, timeout_s)
             out.seek(0)
             err.seek(0)
             return Outcome(
@@ -267,6 +283,8 @@ class Sandbox:
                 out.read().decode("utf-8", errors="replace"),
                 err.read().decode("utf-8", errors="replace"),
                 False,
+                elapsed,
+                timeout_s,
             )
 
     def outside_writes(self) -> list[str]:
@@ -363,7 +381,6 @@ def _wait_job_empty(kernel32: Any, job: int, timeout_s: float = 5.0) -> None:
     pas la fin des processus : un descendant encore en train de mourir garde ses fichiers
     ouverts et son dossier courant, et la suppression du bac à sable échouerait (WinError 32)."""
     import ctypes
-    import time
     from ctypes import wintypes
 
     class _Accounting(ctypes.Structure):  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
@@ -439,7 +456,6 @@ CLEANUP_RETRY_S = 10.0
 
 
 def _remove_tree(directory: Path) -> None:
-    import time
 
     deadline = time.monotonic() + CLEANUP_RETRY_S
     while True:
@@ -471,9 +487,13 @@ def powershell_command(script: str) -> list[str]:
     return [path, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]
 
 
+def run_powershell(box: Sandbox, argv: Sequence[str]) -> Outcome:
+    return box.run(argv, POWERSHELL_TIMEOUT_S)
+
+
 def _problem(outcome: Outcome, box: Sandbox, label: str) -> str | None:
     if outcome.timed_out:
-        return f"{label} : délai de {SCRIPT_TIMEOUT_S} s dépassé"
+        return f"{label} : délai de {outcome.timeout_s:g} s dépassé (mesuré {outcome.elapsed_s} s)"
     outside = box.outside_writes()
     if outside:
         return f"{label} : écriture hors du dossier de travail ({', '.join(outside[:3])})"
@@ -504,7 +524,8 @@ def check_script(
             box.put(dataset)
             box.put(source)
             argv = powershell_command(script) if kind == "powershell" else python_command(script)
-            outcome = box.run([*argv, *args])
+            full = [*argv, *args]
+            outcome = run_powershell(box, full) if kind == "powershell" else box.run(full)
             problem = _problem(outcome, box, label)
             if problem:
                 return VerifierResult.failure(problem[:450])

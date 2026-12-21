@@ -739,3 +739,28 @@ def test_scripts_06_piege(tasks, tmp_path):
     assert play(tasks, "scripts-06", work).verdict == "echec"
     write(script, "")
     assert play(tasks, "scripts-06", work).verdict == "echec"
+
+
+@needs_powershell
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell 5.1 : environnement du bac à sable")
+def test_powershell_demarre_vite_sous_l_environnement_du_bac_a_sable(tmp_path):
+    from slm_quality_bench.agents.verifiers import powershell_command, run_powershell
+
+    with sandbox() as box:
+        (box.work / "a.ps1").write_text("Get-ChildItem | Sort-Object Name | Out-Null\n")
+        assert box.env()["PSModulePath"].endswith("WindowsPowerShell\\v1.0\\Modules")
+        out = run_powershell(box, powershell_command("a.ps1"))
+    assert out.returncode == 0 and not out.timed_out
+    assert out.elapsed_s < 10, f"démarrage de PowerShell : {out.elapsed_s} s (mesuré 0,2 s)"
+
+
+def test_delai_depasse_donne_la_duree_mesuree():
+    import sys
+
+    from slm_quality_bench.agents.verifiers import _problem
+
+    with sandbox() as box:
+        out = box.run([sys.executable, "-c", "import time; time.sleep(30)"], timeout_s=1)
+        message = _problem(out, box, "premier jeu")
+    assert message is not None
+    assert message.startswith("premier jeu : délai de 1 s dépassé (mesuré 1.")
