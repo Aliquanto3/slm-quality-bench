@@ -286,6 +286,22 @@ def test_compare_text_expected_taken_as_is(actual, expected):
     )
 
 
+def test_compare_text_apostrophe_in_expected():
+    """Une apostrophe attendue n'empêche pas le motif ``guillemets`` : sortie entourée de
+    guillemets → ``presque`` (taux publié à côté du score, décision A 3), pas ``echec``."""
+    expected = "L'eau bout à 100 °C.\n"
+    assert compare_text("« L'eau »".encode(), expected).verdict == "echec"
+    assert compare_text(b'"' + expected.encode() + b'"', expected) == VerifierResult.near(
+        "guillemets", "forme fautive : guillemets"
+    )
+    quoted_crlf = b"'" + expected.rstrip("\n").encode() + b"'\r\n"
+    assert compare_text(quoted_crlf, expected) == VerifierResult.near(
+        "fin_de_ligne", "forme fautive : fin_de_ligne, guillemets"
+    )
+    # apostrophe attendue et absente, sans autre défaut de forme : jamais un presque
+    assert compare_text(b"Leau bout \xc3\xa0 100 \xc2\xb0C.\n", expected).verdict == "echec"
+
+
 def test_compare_text_quotes_kept_when_expected():
     assert compare_text(b'"abc"\n', '"abc"') == VerifierResult.success()
     assert compare_text(b'"abc"  \r\n', '"abc"') == VerifierResult.near(

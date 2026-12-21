@@ -51,22 +51,24 @@ def compare_text(actual: bytes, expected: str) -> VerifierResult:
     trouvé, dans l'ordre encodage ou BOM, fins de ligne, espaces, guillemets, donne le motif) ;
     ``echec`` sinon.
 
-    Seule la sortie produite est normalisée ; ``expected`` est pris tel quel (en ``\\n``, sans
-    espace en bord de ligne ni guillemet superflu) : un guillemet ou un espace attendu et absent
-    de la sortie est un ``echec``, jamais une réussite. Un attendu indenté ou avec guillemets se
-    compare donc par le vérificateur lui-même s'il veut un ``presque`` plus fin."""
+    Une étape de normalisation ne compte que si elle change la sortie produite ; la sortie
+    normalisée est alors comparée à ``expected`` tel quel, puis à ``expected`` passé par les
+    mêmes étapes (une apostrophe attendue, « l'eau », n'empêche pas de classer en ``presque``
+    une sortie entourée de guillemets). Un guillemet ou un espace attendu et absent de la sortie
+    reste un ``echec`` quand la sortie n'a pas d'autre défaut, jamais une réussite."""
     text, faults = _decode(actual)
     if text is None:
         return VerifierResult.failure("fichier illisible (ni UTF-8, ni UTF-16, ni cp1252)")
-    got, want = text, _final(expected)
+    got, want, normalized_want = text, _final(expected), expected
     if _final(got) == want:
         return _verdict(faults)
     for reason, normalize in _NORMALIZATIONS:
-        new_got = normalize(got)
-        if new_got != got:
-            faults.append(reason)
+        new_got, normalized_want = normalize(got), normalize(normalized_want)
+        if new_got == got:
+            continue  # l'étape ne touche pas la sortie : aucun défaut, rien de nouveau à comparer
+        faults.append(reason)
         got = new_got
-        if _final(got) == want:
+        if _final(got) in (want, _final(normalized_want)):
             return _verdict(faults)
     return VerifierResult.failure("contenu différent de l'attendu")
 

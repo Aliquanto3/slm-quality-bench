@@ -47,3 +47,13 @@ Base déjà à jour (`origin/main` 5beb9c7) : pas de rebase. CI d'ef4ee09 rouge 
 - **Nit**, low, second avis 8 — nom de module d'adaptateur non contrôlé contre l'`id`. Rejeté : le critère d'acceptation 4 nomme `adapters/faux.py` ; la règle de nommage du contrat § 6 reste une convention, vérifiée en revue de 11.5 et 11.6.
 - **Nit**, low, second avis 9 — `models` non triés dans le manifeste. Corrigé : tri par `id`.
 - **Nit**, low, relecteur (complexité) — `output_tail` retirait un caractère à la fois en réencodant la queue (quadratique sur une sortie d'octets invalides). Corrigé : une seule coupe en octets.
+
+### Passe 2 (2026-12-21, SHA revu a39bd7c, CI verte)
+
+Base à jour (`origin/main` 5beb9c7) : pas de rebase. Relu `git diff ef4ee09 a39bd7c` et ses appelants (aucun appelant d'`ensure_manifest` d'`agents/` hors tests à ce stade).
+
+- **Important**, medium, relecteur — régression du correctif de `compare_text` : l'attendu n'étant plus normalisé, une apostrophe attendue (« L'eau… », courante en français) rendait le motif `guillemets` inatteignable ; une sortie entourée de guillemets tombait en `echec` au lieu de `presque`, ce qui fausse le taux « presque » publié (décision A 3). Corrigé : une étape ne compte que si elle change la sortie, qui est alors comparée à l'attendu tel quel puis à l'attendu passé par les mêmes étapes ; un guillemet ou un espace attendu et absent reste un `echec` (tests de la passe 1 inchangés, `test_compare_text_apostrophe_in_expected`).
+- **Nit**, low, relecteur — schémas ouverts à toute profondeur : un champ facultatif mal orthographié (`rewrite` pour `rewrites`) ou un champ de contenu (`prompt`) passe la validation. Rejeté : choix 11 consigné (REVIEW §1) ; les valeurs fermées (`enum`, motifs) restent contrôlées dans les sous-objets et tout champ de `blocking` entre dans la comparaison de reprise. Le garde « jamais de contenu » est à revoir dans la revue du relais (11.2).
+- **Nit**, low, relecteur — recoupement famille/niveau/id dans `validate_run` : vérifié correct pour le code (`code-n2-01`, `N2`) ; le contrat ne définit pas de tâche piège à part. Aucun écart.
+- **Nit**, low, relecteur — `OrphanLinesError` : dossier neuf ou dossier sans lignes accepté ; refus aussi sur un `runs.jsonl` vide (0 octet), sans conséquence tant que le runner écrit le manifeste avant toute ligne (à tenir en 11.4).
+- **Nit**, low, relecteur — `package-data` : motifs limités à `agents/tasks/bureau|code` du paquet ; les tâches privées vivent sous `$QUALITY_BENCH_DATA`, hors paquet. Un `__pycache__` local y serait embarqué (sans contenu privé). Aucun correctif.
