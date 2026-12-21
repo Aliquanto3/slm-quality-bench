@@ -75,3 +75,7 @@ Fichiers partagés :
 - 2026-12-21 11:56 · 11.1 · review · passe 1 (Opus) : high et 3 medium corrigés, low 5-7 et 9 corrigés, low 8 écarté ; CI d'ef4ee09 rouge (__pycache__ recopié) corrigée ; CI verte ; passe 2 lancée sur le correctif · a39bd7c
 - 2026-12-21 12:09 · 11.1 · review · passe 2 (Opus) : 1 medium corrigé (compare_text : motif guillemets perdu si l'attendu contient une apostrophe), nits consignés ; passe 3 lancée sur ce correctif · c2a981e
 - 2026-12-21 12:11 · 11.1 · review · passe 3 (Opus, dernière) : 1 medium corrigé (compare_text non monotone), cas limites revérifiés par l'orchestrateur · 9a2e188
+- 2026-12-21 12:27 · 11.1 · fusion · PR #120 fusionnée (CI verte sur 9a2e188), MERGED vérifié · b12b5e9
+- 2026-12-21 12:27 · 11.2 · dev · lancé (Sonnet, ..\slm-qb-h2) · —
+- 2026-12-21 12:27 · 11.3 · dev · lancé (Sonnet, ..\slm-qb-h3) · —
+- 2026-12-21 12:27 · 11.4 · dev · lancé (Sonnet, ..\slm-qb-h4) · —
