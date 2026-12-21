@@ -113,3 +113,4 @@ Fichiers partagés :
 - 2026-12-21 14:04 · 11.6 · attente humaine · Anaël : (1) Claude Code en bypassPermissions pendant les passages (comme les autres harnais) ou acceptEdits (essai) ; (2) Goose avec ses extensions par défaut (essai, 17 outils) ou developer seul · —
 - 2026-12-21 14:10 · 11.6 · review · passe 2 (Opus) : 2 choix isolés en constantes (claude_code.PERMISSION_MODE, goose.LOAD_DEFAULT_EXTENSIONS), binaires, chemins de config et --disallowedTools vérifiés sans modèle ; pas de passe 3 (correctif mécanique) · 311ac80
 - 2026-12-21 14:10 · 11.6 · décision · Anaël : « 1. A 2. A » — Claude Code en bypassPermissions (comme les autres harnais), Goose avec ses extensions par défaut ; valeurs déjà en place, rien à changer · 311ac80
+- 2026-12-21 14:21 · 11.4 · CI · rouge sur 80f4cee : test_scripts_02, script PowerShell juste hors délai de 30 s en CI (2e fois) ; correctif lancé (Sonnet, mesure du démarrage de PowerShell sous le bac à sable) · 80f4cee
