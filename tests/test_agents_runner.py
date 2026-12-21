@@ -829,6 +829,27 @@ def test_sync_refuses_a_clone_that_pushes_elsewhere_than_the_results_repo(result
     assert git(results["remote"], "log", "-1", "--format=%s", "main") == "init"
 
 
+def test_sync_refuses_a_second_push_url_towards_the_public_repo(results):
+    fill_campaign()
+    good = str(results["remote"])
+    git(results["clone"], "remote", "set-url", "--add", "--push", "origin", good)
+    # ``git push origin`` pousse vers chaque pushurl : la seconde ne doit pas passer.
+    public = "https://github.com/Aliquanto3/slm-quality-bench.git"
+    git(results["clone"], "remote", "set-url", "--add", "--push", "origin", public)
+    assert cli.main(["agents-sync", "--campaign", CAMPAIGN]) == 2
+    assert not (results["clone"] / "agent-campaigns").exists()
+    git(
+        results["clone"],
+        "remote",
+        "set-url",
+        "--delete",
+        "--push",
+        "origin",
+        r"slm-quality-bench\.git$",
+    )
+    assert sync.sync_campaign(CAMPAIGN).pushed is True
+
+
 def test_remote_repo_name_reads_every_url_form():
     assert sync.remote_repo_name(
         "https://github.com/Aliquanto3/slm-quality-bench-resultats.git"

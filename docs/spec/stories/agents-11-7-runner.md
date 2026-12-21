@@ -60,3 +60,12 @@ CI de 73b516f : job « Qualité du code » rouge, jugé après correctif sur b82
 - Second avis 11 (tests manquants) : 5xx, `timeout_s` du YAML, contexte, egress prioritaire sur le relevé en échec ajoutés ; absence de `OLLAMA_CONTEXT_LENGTH` sans objet (point 3 rejeté).
 - Nit, low, revue : le runner importe des noms privés de `agents/verifiers.py` (`_CREATE_SUSPENDED`, `_kill_tree`, `_remove_tree`, `_windows_job`) ; la story 11.10 modifie ce fichier en parallèle : à garder à la fusion (non touché ici).
 - Complexité : 0 constat (lignes et clés en ensembles, relevé `tree_state` borné au passage courant ; avec `--keep-workdirs`, les dossiers gardés sont reparcourus à chaque passage, mode de diagnostic seulement).
+
+### Passe 2 (2026-12-21, SHA revu 89c5563, CI verte)
+
+Relecture des correctifs de la passe 1 (`git diff 73b516f..89c5563`) ; branche à jour d'`origin/main`.
+
+- Important, medium, revue : `agents-sync` ne lisait que la première adresse de push (`git remote get-url --push`) alors que `git push origin` pousse vers chaque `pushurl` : un second `pushurl` vers le dépôt public passait le contrôle (vérifié avec git). Corrigé : `get-url --push --all`, toutes les adresses doivent nommer `slm-quality-bench-resultats` (lignes, pas de découpe aux espaces : chemins locaux). Test.
+- Vérifié sans constat : 5xx suivi de requêtes réussies → `bench_error` (compteur par passage, voulu : panne du processus du modèle) ; 5xx dans un passage `hors_delai` → `bench_error` (priorité § 3, idem avant `egress`/`outside_write`) ; `task_timeouts` appliqué à `RunContext` et `process.wait`, `timeout_s` de campagne au bloc bloquant ; `/api/ps` avant l'écriture, `RunnerError` qui sort de la session (pas de boucle, chaque reprise rejoue le passage puis s'arrête tant que le contexte reste faux) ; versions relues avant chaque modèle (`ManifestMismatchError`, code 1, premier modèle à jouer exempté car lu au lancement) ; `read_version` sous `TrapProxy` ; `blocking.watch` seulement si non vide ; `set_aside` distinct de `capped`. `remote_repo_name` : ssh/https, `.git`, casse, `-public`/`-copie` et `slm-quality-bench` refusés.
+- Nit, low, revue : un 500 d'Ollama dû à la sortie du modèle (gabarit, appel d'outil illisible selon la version d'Ollama) compte en `bench_error`, exclu du score ; limite déjà écrite (critère 8). À surveiller au premier passage réel : part des `bench_error` « Ollama en erreur » par modèle.
+- Complexité : 0 constat (`server_errors` vidé par passage).

@@ -107,11 +107,15 @@ def _check_repo(repo: Path) -> Path:
     if root == paths.REPO_ROOT.resolve():
         raise SyncError("dépôt de résultats = dépôt public du banc : refusé")
     # Un autre clone ou un worktree du dépôt public passerait le contrôle ci-dessus : c'est
-    # l'adresse de push de ``origin`` qui doit nommer le dépôt privé de résultats.
-    url = _git(repo, "remote", "get-url", "--push", REMOTE).stdout.strip()
-    if remote_repo_name(url) != RESULTS_REPO_NAME:
+    # l'adresse de push de ``origin`` qui doit nommer le dépôt privé de résultats. Toutes les
+    # adresses : ``git push`` pousse vers chaque ``pushurl``, ``get-url --push`` seul ne rend
+    # que la première.
+    urls = _git(repo, "remote", "get-url", "--push", "--all", REMOTE).stdout
+    urls = [url.strip() for url in urls.splitlines() if url.strip()]
+    others = [url for url in urls if remote_repo_name(url) != RESULTS_REPO_NAME]
+    if not urls or others:
         raise SyncError(
-            f"{root} : {REMOTE} pousse vers {url or '(aucune adresse)'}, dépôt "
+            f"{root} : {REMOTE} pousse vers {', '.join(others) or '(aucune adresse)'}, dépôt "
             f"{RESULTS_REPO_NAME} attendu (jamais le dépôt public du banc)"
         )
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
