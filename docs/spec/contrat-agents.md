@@ -111,7 +111,7 @@ Une ligne par requête vue au relais. Métadonnées seulement : jamais de consig
  "run_key": "pi|qwen3.5:4b|fichiers-01|2", "rank": 1, "at": "2026-12-22T08:00:05Z",
  "tokens_in": 5100, "tokens_out": 80, "duration_s": 3.4, "http_status": 200,
  "model_asked": "pi-model", "model_served": "qwen3.5:4b",
- "endpoint": "/v1/chat/completions", "rewrites": ["model", "num_ctx", "no_think"]}
+ "endpoint": "/v1/chat/completions", "rewrites": ["model", "no_think"]}
 ```
 
 - `key` = `<run_key>|<rank>` ; `rank` : rang de la requête dans le passage, à partir de 1.
@@ -159,6 +159,23 @@ Un module par harnais dans `agents/adapters/`, nommé d'après l'identifiant (`p
 - `agent-campaigns/<c>/` sous `$QUALITY_BENCH_DATA` : `manifest.json`, `runs.jsonl`, `requests.jsonl`, journaux.
 - Dossiers de travail : `$QUALITY_BENCH_AGENT_RUNS`, par défaut `C:\tools\harnais\runs\`, hors de tout dépôt ; jamais synchronisés.
 - Constantes de `agents/schema.py` : `HARNESSES`, `KINDS`, `FAMILIES`, `LEVELS`, `DEFAULT_TIMEOUT_S`, `VERDICTS`, `NEAR_MISS_REASONS`, `INVALID_REASONS`, `NUM_CTX` (16 384), `PASSES` (3), `MODEL_CAP_H` (24), `OUTPUT_TAIL_BYTES` (4 096).
+
+## 8. Relais et trafic sortant (11.2)
+
+`agents/relay.py` : `Relay(model=, upstream=, requests=<JsonlAppender de requests.jsonl>)`, amont sur `localhost` seulement (`ValueError` sinon), port libre (`port=0`), utilisable en contexte (`with Relay(...) as relay`). Le runner fixe le passage par `with relay.run(run_key) as passage` (ou `begin_run` / `end_run`) et lit le bilan `RunTally(requests, tokens_in, tokens_out, max_request_tokens, in_flight)` pour remplir `qb.agent_run/1` (`tokens_*` et `max_request_tokens` valent `None` si aucune requête n'a rendu de compte). L'écrivain et son verrou appartiennent au runner.
+
+- Rattachement : une requête appartient au passage courant à son arrivée ; hors passage, elle est relayée sans être comptée ni écrite. Sa ligne `qb.agent_request/1` est écrite avant la fin de la réponse au harnais, sous la clé de ce passage, même s'il s'est terminé entre-temps.
+- Fin de passage, hors délai compris : le runner arrête d'abord le harnais (un flux coupé par le client se termine aussitôt), puis appelle `end_run` (`run` à la sortie du contexte). Les requêtes encore en vol ont `DRAIN_S` (10 s) pour finir et entrer au bilan ; au-delà, `in_flight` les compte, leur ligne arrive plus tard dans `requests.jsonl`, et `requests`/`tokens_*` du passage ne les incluent pas. Le runner écrit `runs.jsonl` avec ce bilan tel quel.
+- Génération : chemin reconnu par suffixe comme dans l'essai (`/api/chat`, `/api/generate`, `/chat/completions`, `/completions`, `/messages`, `/responses`). `model` devient le modèle de la campagne ; sur l'API native, `options.num_ctx` vaut 16 384 et `think: false` ; sur `/chat/completions`, `reasoning_effort: none` (et `enable_thinking: false` pour llama-server), avec l'usage des flux demandé (`include_usage`) ; sur `/messages`, `thinking: disabled` ; sur `/responses`, `reasoning.effort: none` ; `/v1/completions` n'a pas d'interrupteur de réflexion. `rewrites` ne liste que les réécritures effectives (`model`, `num_ctx`, `no_think`, `include_usage`).
+- Contexte hors API native : sur les API compatibles OpenAI et Anthropic, Ollama ignore `options` ; le contexte vient du serveur. Exigences : le runner (11.7) lance ou exige Ollama avec `OLLAMA_CONTEXT_LENGTH=16384` ; le precheck (11.9) vérifie par `ollama ps` que le contexte chargé vaut 16 384 (fiche, § Modèles) et refuse la campagne sinon.
+- Description de modèle : `POST /api/show` et `GET /v1/models/<nom>` sont réécrits vers le modèle de la campagne (un alias de harnais rendrait 404), sans ligne ni compte.
+- Corps de requête lus par `Content-Length` ou `Transfer-Encoding: chunked` ; corps mal formé : 400. Forme proxy (URL absolue) : 400, rien n'est relayé. Amont injoignable : le harnais reçoit 502, la ligne porte `http_status: null`. Le relais n'écrit que les champs du contrat : aucun contenu.
+- Limite connue : `tokens_in` est le `prompt_eval_count` d'Ollama ; avec le cache de préfixe, il peut ne compter que les tokens réévalués. À vérifier sur un vrai Ollama avant 11.8 (palier 8 192 tiré de `max_request_tokens`).
+
+`agents/egress.py` : `EgressGuard` = proxy piège (`TrapProxy`, 403 sur tout, `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` donnés par `guard.env(base)`, localhost exempté) et relevé des connexions directes du processus et de ses enfants (`guard.watch(pid)`, `psutil` s'il est installé, sinon PowerShell sous Windows). `guard.stop()` rend la liste `hôte:port` du champ `egress` (proxy d'abord, 50 au plus). Les connexions directes sont des adresses IP, non des noms. Localhost et le relais ne comptent pas.
+
+- Relevé en échec (`EgressProbeError` : psutil refusé sans repli PowerShell, PowerShell absent, en erreur ou sans marque de fin, ni l'un ni l'autre disponible) : jamais pris pour « aucune connexion ». `guard.probe_failures` le compte ; non nul, le runner (11.7) marque le passage `invalide`, `invalid_reason: bench_error`, `bench_error: "relevé du trafic sortant en échec"` (sauf trafic déjà vu, qui l'emporte : motif `egress`).
+- Sondage : toutes les 0,2 s avec psutil, toutes les 2 s avec PowerShell (un processus d'environ 0,8 s par relevé, sur la machine qui sert le modèle) ; `stop()` n'attend le fil que 5 s puis fait un dernier relevé.
 
 ## Choix
 
