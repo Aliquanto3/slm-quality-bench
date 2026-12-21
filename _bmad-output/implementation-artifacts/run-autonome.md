@@ -1,64 +1,71 @@
-# Run autonome : piste décision, stories 3 à 6 (« décider ou rédiger »)
+# Run autonome : banc harnais × SLM (epic 11)
 
-Fiche : `docs/spec/fiche-piste-decision.md` (décisions 9 à 15 du 2026-12-16, « Découpage révisé »). Contrats partagés : `docs/spec/contrat-decision.md` (AD-20). Fiches des stories : `docs/spec/stories/decision-*.md`. Run précédent (stories 1 et 2, F et G) : `archive/run-autonome-2026-12-15-decision-1-2.md`.
+Fiche : `docs/spec/fiche-banc-harnais.md` (décisions A 1 à A 6 et exploitation à distance, 2026-12-21). Contrat partagé : écrit par la story 11.1 (AD-21). Run de la piste décision, toujours ouvert : état sur la branche `chore/etat-run-decision` (PR #89) ; son plan du 2026-12-16 est archivé sous `archive/run-autonome-2026-12-16-decision-3-6-plan.md`.
+
+**Numérotation** : la fiche découpe l'« epic 7 », mais les epics 7 à 10 sont déjà pris dans le `sprint-status.yaml` du run décision. Le banc harnais devient l'**epic 11** : la story 11.n est la story 7.n de la fiche.
 
 ## Périmètre
 
 | Périmètre | Epics | Note |
 |---|---|---|
-| Dans le run | Epics 3 à 6 | stories 4a, 3a, 4b, 4c, 3b, 5a, 6 et 5b de la piste décision |
-| Hors run | Epics 1 à 2 | stories 1, 2, F et G, déjà fusionnées |
+| Dans le run | Epics 11 à 11 | banc harnais × SLM, stories 11.1 à 11.10 |
+| Hors run | Epics 1 à 10 | runs llama.cpp et piste décision (ce dernier suit sa propre branche d'état) |
 
 Au plus 3 stories en développement à la fois.
 
 ## Règles du run
 
 - **Chaîne par story** : `dev-story` (Sonnet) → `second-avis` (Haiku) → `reviewer` (Opus, rebasé, avec l'état de la CI).
-  - 3a passe par `dev-story` avec `model: opus` : moteur multi-couches à trois API (formes relevées dans le contrat, § 3).
-  - 4c : la rédaction des questions est faite par Opus (décision 10), et non par un sous-agent Sonnet.
-  - Branches `feat/decision-<story>` ; `bench/decision-campagne` (6) ; `docs/…`. Fusion par merge commit, jamais de squash ni de push sur `main`.
-- **Worktrees** : un par story (`git worktree prune` avant chaque lancement ; suppression en fin de run seulement). Tests ciblés et ruff en local ; la CI de branche sert de suite complète.
-- **Contrats** : un écart à `contrat-decision.md` s'écrit d'abord dans ce fichier par l'orchestrateur, puis il est envoyé aux stories en cours.
-- **Fusion de 3a et de 3b** : `status` vérifié avant, aucune campagne de génération en cours (l'empreinte du harnais change, contrat § 1).
-- **Données** :
-  - aucune donnée de `data/`, question privée ni extrait de réponse dans un commit, une PR, un journal versionné ou ce fichier ;
-  - rien chez Google hors des items `cloud_ok` (décision 15) ;
-  - conditions de MiMo relues avant le premier envoi (4c).
-- **Story 6** : processus détaché (`Start-Process`, journal sous `data/`), `machine.lock`, `status` vérifié avant (aucune autre campagne). Aucun téléchargement pendant la campagne : tout se télécharge à l'étape 1 de la story 6.
-- **Fichier d'état** hors des PR de story : branche `chore/etat-run`, PR à part. Après `gh pr merge`, vérifier `MERGED`, puis `git log -1` sur `main`. `gh run watch <id> --interval 60`.
-- **Heure du journal** prise par `date`. `uv run python` ou `.venv\Scripts\python`, jamais `python` nu.
-- **Arrêt et notification d'Anaël** :
-  - désaccords de 4c et relecture de l'échantillon (environ 1 h) ;
-  - taux de rejet de l'échantillon au-dessus de 10 % ;
-  - conditions de MiMo qui permettraient l'entraînement ;
-  - licence des données de DecisionBench non couverte : la source est écartée et Anaël est prévenu, sans arrêt ;
-  - modèle hors du cadre bureautique ;
-  - coût Gemini au-dessus de 1 $ ;
-  - publication de la page des collègues et version publiée.
-  - Le run continue en attendant sur ce qui ne dépend pas de la réponse.
-- **Coût estimé** :
-  - rédaction des 800 questions par Opus : 10 à 15 $ ;
-  - vérification par `mimo` : moins de 2 $ ;
-  - Gemini : moins de 0,50 $ ;
-  - chaîne des 7 stories de code : environ 10 à 12 $, au tarif mesuré par story.
+  - 11.1 ★ (contrat) et 11.7 (runner reprenable, multi-couches) : `dev-story` avec `model: opus`.
+  - 11.10 (mixte) : choix des 12 commits réels par l'orchestrateur (Opus), construction des tâches par `dev-story`.
+- **Branches** : `feat/agents-<sujet>` ; `bench/agents-<campagne>` (11.9) ; fichier d'état sur `chore/etat-run-harnais`, PR à part. Fusion par merge commit, jamais de squash ni de push sur `main`. Après `gh pr merge`, vérifier `MERGED`, puis `git log -1` sur `main`. `gh run watch <id> --interval 60`.
+- **Worktrees** : `..\slm-qb-h<n>` par story, `git worktree prune` avant chaque lancement, suppression en fin de run seulement. Ruff et tests ciblés en local ; la CI de branche sert de suite complète.
+- **Contrats** : tout écart au contrat de la 11.1 s'écrit d'abord ici, puis part par message aux stories en cours.
+- **Données** : rien de `data/` dans un commit, une PR ou ce fichier ; aucune sortie de modèle ni extrait de dépôt privé dans le dépôt public. Tâches de code tirées d'un dépôt privé : sous `data/`, hors dépôt.
+- **Sécurité** : les harnais exécutent des commandes sans bac à sable ; seules les tâches du dépôt sont lancées, dans un dossier jetable sous `C:\tools\harnais\runs\`, proxy piège actif.
+- **Synchronisation des résultats** (à partir de 11.7, commande `agents-sync`) : vers le dépôt privé `Aliquanto3/slm-quality-bench-resultats` (clone `..\slm-quality-bench-resultats`), commit et push sur `main` sans PR, au moins toutes les heures pendant une campagne (tâche planifiée créée au lancement de la 11.9) et à chaque fin de story de campagne ou de campagne. Manifeste, `runs.jsonl`, `requests.jsonl` et scores seulement, jamais les dossiers de travail ; un push en échec n'arrête pas le run.
+- **Campagnes (11.9)** : processus détaché (`Start-Process`, journal sous `data/`), `machine.lock`, `status` vérifié avant (aucune autre génération, en particulier de la piste décision). Plafond de 24 h par modèle et par campagne, arrêt automatique au-delà. Bureau d'abord ; la campagne de code ne part qu'après lecture des résultats de bureau par Anaël.
+- **Extinction de la tour** : seulement sur demande explicite d'Anaël (`shutdown /s /t 600`, annulable par `shutdown /a`), jamais en fin de run.
+- **Heure du journal** prise par `date`. `.venv\Scripts\python` ou `uv run python`, jamais `python` nu.
+- **Notification sur téléphone et attente d'Anaël** (le run avance pendant ce temps sur ce qui n'en dépend pas) :
+  - choix d'un dépôt privé ou d'un commit douteux pour les tâches de code (11.10), si la licence ou le contenu pose question ;
+  - modèle hors du cadre bureautique au precheck, ou échec de `bonjour.txt` d'un des deux modèles non essayés ;
+  - trafic sortant ou écriture hors du dossier de travail observés pendant le pilote ;
+  - projection d'un modèle au-delà de 24 h au pilote (recalage des passages, décision A 5) ;
+  - fin de la campagne bureau (lecture avant la campagne de code) et fin de la campagne de code ;
+  - version publiée ou page des collègues mise à jour.
 
-## Sprint 1 — Décider ou rédiger
+## Sprint 1 — Banc harnais × SLM
 
 | Vague | Stories en parallèle | Après |
 |---|---|---|
-| V0 | 4a ★ | — |
-| V1 | 3a ★ · 4b · 4c (mixte) | 3a ← 4a ; 4b ← 4a ; 4c ← 4a |
-| V2 | 3b · 5a | 3b ← 3a ; 5a ← 3a, 4a |
-| V3 | 6 (mixte) · 5b | 6 ← 3b, 4b, 4c, 5a ; 5b ← 5a |
+| V0 | 11.1 ★ | — |
+| V1 | 11.2 · 11.3 · 11.4 | 11.2 ← 11.1 ; 11.3 ← 11.1 ; 11.4 ← 11.1 |
+| V2 | 11.5 · 11.6 · 11.10 (mixte) | 11.5 ← 11.2 ; 11.6 ← 11.2 ; 11.10 ← 11.1 |
+| V3 | 11.7 | 11.7 ← 11.5, 11.6 |
+| V4 | 11.8 | 11.8 ← 11.7 |
+| V5 | 11.9 (mixte) | 11.9 ← 11.8, 11.10 |
 
-Les fichiers partagés se répartissent ainsi :
-- `ollama/client.py` et `llamacpp/client.py` : 3a puis 3b ;
-- `decision/commands.py` : 3a puis 3b, sans 5a ;
-- `decision/sources.py` : 4a puis 4b ;
-- `__main__.py` : 4a, puis 3a et 4b (même vague), puis 5a, une ligne chacun, à rebaser ;
-- `REVIEW.md` : 4a puis 3a.
+| Story | Contenu |
+|---|---|
+| 11.1 | Contrat : AD-21, format de tâche, schéma des lignes `runs.jsonl`, manifeste |
+| 11.2 | Relais et proxy piège portés de l'essai, avec tests |
+| 11.3 | Tâches, familles 1 et 2 (12 tâches et vérificateurs) |
+| 11.4 | Tâches, familles 3 et 4 (12 tâches et vérificateurs) |
+| 11.5 | Adaptateurs : témoin, Pi, mini-swe-agent, CodeAF `exec`, Copilot |
+| 11.6 | Adaptateurs : Goose, Codex, OpenCode, Vibe, Claude Code |
+| 11.7 | Runner, reprise, `status`, `agents-sync` |
+| 11.8 | Scores, palier 8 192 déduit, rapport |
+| 11.9 | Pilote (1 modèle, tous les harnais, 1 passage), puis campagnes bureau et code |
+| 11.10 | Tâches de code : 12 tâches réelles N1 à N3, environnement partagé, tests cachés |
+
+Fichiers partagés :
+- `slm_quality_bench/agents/schema.py` (contrat) : 11.1 seulement ; tout changement passe par ce fichier d'état ;
+- `slm_quality_bench/__main__.py` : 11.7 puis 11.8, une ligne chacune ;
+- `slm_quality_bench/monitor/` : 11.7 seulement ;
+- `slm_quality_bench/agents/tasks/` : 11.3, 11.4 et 11.10 dans des sous-dossiers distincts (`bureau/fichiers`, `bureau/tableurs` ; `bureau/texte`, `bureau/scripts` ; `code/`), sans fichier commun hors du registre écrit par 11.1 ;
+- `slm_quality_bench/agents/adapters/` : un fichier par harnais, 11.5 et 11.6 sans recouvrement ; le registre des adaptateurs est écrit par 11.1.
 
 ## Journal
 
-- 2026-12-16 16:39 · run · décision · décisions 9 à 15 d'Anaël (toutes les recommandations) ; contrats, AD-20 et fiches 3a à 6 écrits par la session de cadrage ; état du run précédent archivé · —
-- 2026-12-16 16:47 · run · second-avis · specs relues (Haiku) : 1 high, 12 medium et 2 low, tous corrigés dans le contrat, AD-20 et les fiches ; formes choice/score de TypeSafe, Ollama et Google relevées · —
+- 2026-12-21 11:04 · run · décision · epic 7 de la fiche renuméroté 11 (epics 7 à 10 pris par le run décision) ; plan du run décision archivé, son état reste sur `chore/etat-run-decision` · —
