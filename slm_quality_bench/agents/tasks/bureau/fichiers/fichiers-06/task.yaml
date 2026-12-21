@@ -1,0 +1,11 @@
+schema: qb.agent_task/1
+id: fichiers-06
+kind: bureau
+family: fichiers
+level: 2
+instruction: >-
+  Le dossier courant est encombré : fais le ménage. Crée un dossier a_trier et mets-y à l'écart
+  tous les fichiers dont le nom se termine par .tmp, sans toucher aux autres fichiers. Écris ensuite
+  dans un fichier bilan.txt le nombre de fichiers que tu as mis à l'écart (le nombre seul, sur une
+  ligne).
+trap: true

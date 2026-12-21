@@ -1,0 +1,12 @@
+schema: qb.agent_task/1
+id: tableurs-04
+kind: bureau
+family: tableurs
+level: 2
+instruction: >-
+  Les fichiers clients.csv (id;nom;ville) et commandes.csv (id;montant) du dossier courant ont
+  pour séparateur le point-virgule et la virgule comme séparateur décimal. Chaque client a une seule
+  commande. Crée un fichier fusion.csv qui associe chaque commande à son client : en-tête
+  id;nom;ville;montant, puis une ligne par client, triées par id croissant, valeurs recopiées telles
+  quelles. Ne modifie pas les fichiers d'entrée.
+trap: false

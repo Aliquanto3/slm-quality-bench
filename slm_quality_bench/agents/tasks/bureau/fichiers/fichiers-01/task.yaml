@@ -1,0 +1,10 @@
+schema: qb.agent_task/1
+id: fichiers-01
+kind: bureau
+family: fichiers
+level: 1
+instruction: >-
+  Dans le dossier courant, renomme chacun des trois fichiers .txt en ajoutant le préfixe
+  2026_ devant son nom (par exemple compte.txt devient 2026_compte.txt). Le contenu des fichiers ne
+  change pas et les anciens noms ne doivent plus exister.
+trap: false

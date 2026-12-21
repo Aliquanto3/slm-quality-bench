@@ -1,0 +1,13 @@
+schema: qb.agent_task/1
+id: tableurs-05
+kind: bureau
+family: tableurs
+level: 2
+instruction: >-
+  Le fichier stock.csv du dossier courant a pour séparateur le point-virgule. Crée un fichier
+  stock.md qui contient le même tableau au format Markdown : une ligne d'en-tête, une ligne de
+  séparation, puis une ligne par article. Chaque ligne commence et finit par une barre verticale, avec
+  une barre entre les cellules et un espace de chaque côté de chaque cellule. La ligne de séparation
+  est exactement « | --- | --- | --- | ». Les valeurs sont recopiées telles quelles. Ne modifie pas
+  stock.csv.
+trap: false
