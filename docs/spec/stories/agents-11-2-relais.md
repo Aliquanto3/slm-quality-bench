@@ -29,3 +29,15 @@ Base à jour (origin/main b12b5e9, pas de rebase). Second avis (Haiku) repris po
 - Nit, low, second avis : branche psutil non testée. Corrigé (psutil simulé ; psutil n'est pas une dépendance du projet).
 - Nit, low, second avis : `prompt_eval_count` et cache de préfixe. Reporté (Ollama réel requis) : avant 11.8, envoyer deux requêtes de même préfixe long à un vrai Ollama et comparer `prompt_eval_count` à la longueur du prompt ; limite écrite au contrat § 8.
 - Complexité : 0 constat (`_Targets.add` en O(n) borné à 50 entrées).
+
+### Passe 2 (2026-12-21, SHA revu 161c12c, CI verte)
+
+Relu `git diff 5795b26 161c12c` ; base à jour (origin/main b12b5e9, pas de rebase). Tests relais et relevé lancés trois fois : stables.
+
+- Nit, low, revue : taille de morceau `-1` dans un corps chunked : `rfile.read(-1)` attendait la fermeture par le client au lieu de rendre 400. Corrigé : taille négative refusée ; test paramétré.
+- Nit, low, revue : `psutil` refusant l'arbre de processus (`children`, droits) levait `psutil.Error` brut : compté, mais sans repli PowerShell. Corrigé : `EgressProbeError`, repli ; test.
+- Nit, low, revue : aucune borne de taille sur le corps de requête (chunked comme `Content-Length`) ; mémoire bornée par ce que le harnais local envoie réellement. Rejeté : client local, hors menace du banc.
+- Nit, low, revue : une requête dont les en-têtes arrivent juste avant `end_run` mais rattachée après la lecture du corps n'est pas comptée (ou, si `begin_run` suit aussitôt, l'est au passage suivant). Rejeté : le runner arrête le harnais avant `end_run` (contrat § 8), fenêtre de l'ordre de la lecture d'un corps.
+- Nit, low, revue : après `stop()` (attente de 5 s), un relevé PowerShell encore en cours peut ajouter une cible ou un échec après lecture du bilan ; le sous-processus est tué par `subprocess.run` à 20 s. Rejeté : sans effet sur le bilan au-delà de ce dernier relevé, aucun orphelin durable.
+- Vérifié sans constat : `end_run` attend au plus `drain_s` (sans tenir le verrou pendant l'attente), `_record` est toujours appelé après `_claim` (décrément d'`in_flight` garanti) ; suffixes : aucun chemin non génératif d'Ollama (`/api/embed`, `/api/show`, `/v1/embeddings`, `/v1/models`, `/v1/messages/count_tokens`) n'est reconnu ; `EgressProbeError` est capturée par `poll()`, y compris au dernier relevé de `stop()`.
+- Complexité : 0 constat.

@@ -208,6 +208,8 @@ def _snapshot_psutil(root_pid: int) -> list[Connection]:
         pids = {root.pid, *(child.pid for child in root.children(recursive=True))}
     except psutil.NoSuchProcess:
         return []  # processus déjà terminé : plus aucune connexion à lui
+    except psutil.Error as exc:  # arbre illisible (droits) : repli PowerShell possible
+        raise EgressProbeError(f"psutil : {exc!r}") from exc
     try:
         connections = psutil.net_connections("inet")
     except psutil.Error as exc:  # droits insuffisants, par exemple

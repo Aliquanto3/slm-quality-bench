@@ -223,7 +223,9 @@ def test_without_psutil_or_windows_the_snapshot_raises(monkeypatch) -> None:
         egress.snapshot_connections(1)
 
 
-def _fake_psutil(*, net_error: bool = False, gone: bool = False) -> object:
+def _fake_psutil(
+    *, net_error: bool = False, gone: bool = False, tree_denied: bool = False
+) -> object:
     import types
 
     module = types.ModuleType("psutil")
@@ -245,6 +247,8 @@ def _fake_psutil(*, net_error: bool = False, gone: bool = False) -> object:
             self.pid = pid
 
         def children(self, recursive: bool = False) -> list[Child]:
+            if tree_denied:
+                raise Error("accès refusé à l'arbre")
             return [Child(11)]
 
     def net_connections(kind: str) -> list[object]:
@@ -276,6 +280,13 @@ def test_psutil_on_a_finished_process_sees_no_connection(monkeypatch) -> None:
 def test_psutil_failure_falls_back_to_powershell_on_windows(monkeypatch) -> None:
     calls = _fake_powershell(monkeypatch, 0, "203.0.113.7 443\r\nqb-ok\r\n")
     monkeypatch.setitem(sys.modules, "psutil", _fake_psutil(net_error=True))
+    assert egress.snapshot_connections(10) == [("203.0.113.7", 443)]
+    assert len(calls) == 1
+
+
+def test_psutil_unreadable_tree_falls_back_to_powershell_on_windows(monkeypatch) -> None:
+    calls = _fake_powershell(monkeypatch, 0, "203.0.113.7 443\r\nqb-ok\r\n")
+    monkeypatch.setitem(sys.modules, "psutil", _fake_psutil(tree_denied=True))
     assert egress.snapshot_connections(10) == [("203.0.113.7", 443)]
     assert len(calls) == 1
 

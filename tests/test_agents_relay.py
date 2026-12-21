@@ -369,14 +369,17 @@ def test_chunked_request_body_is_read_rewritten_and_keep_alive_survives(
     assert lines(requests_path)[0]["rewrites"] == ["model", "num_ctx", "no_think"]
 
 
+@pytest.mark.parametrize("size_line", [b"zz", b"-1"])
 def test_malformed_chunked_body_gets_400_and_nothing_is_forwarded(
-    relay: Relay, upstream: FakeUpstream
+    relay: Relay, upstream: FakeUpstream, size_line: bytes
 ) -> None:
     import socket
 
     with socket.create_connection(("127.0.0.1", relay.port), timeout=10) as sock:
         sock.sendall(
-            b"POST /api/chat HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n"
+            b"POST /api/chat HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n"
+            + size_line
+            + b"\r\n"
         )
         assert sock.recv(64).startswith(b"HTTP/1.1 400")
     assert upstream.seen == []

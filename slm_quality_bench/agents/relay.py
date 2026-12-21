@@ -432,6 +432,8 @@ class _Handler(BaseHTTPRequestHandler):
             while True:
                 line = self.rfile.readline(_CHUNK_LINE_MAX)
                 size = int(line.split(b";", 1)[0].strip(), 16)  # ValueError si illisible
+                if size < 0:  # read(-1) attendrait la fermeture par le client
+                    raise ValueError("taille de morceau négative")
                 if size == 0:
                     while self.rfile.readline(_CHUNK_LINE_MAX) not in (b"\r\n", b"\n", b""):
                         pass  # en-têtes de fin ignorés
