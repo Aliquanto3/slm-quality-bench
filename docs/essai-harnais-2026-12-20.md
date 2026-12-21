@@ -102,7 +102,7 @@ Trois passages de plus, tous avec le **proxy piège** : `HTTPS_PROXY`, `HTTP_PRO
 
 ## Copilot CLI, hors liste v1 (2026-12-21)
 
-Candidat ajouté hors de la liste v1 (`docs/recherche-harnais-2026-12-20.md` § 4), parce que les clients d'Anaël utilisent Copilot. Seul le modèle local sert : aucune requête ne part vers le modèle hébergé de Copilot, donc le quota de Copilot Free n'est pas entamé.
+Candidat essayé hors de la liste v1, parce que les clients d'Anaël utilisent Copilot. **Décision d'Anaël du 2026-12-21 : Copilot CLI entre au banc dans sa version à 4 outils (`powershell`, `view`, `create`, `edit`), avec `COPILOT_OFFLINE=true`** ; configuration exacte dans `docs/recherche-harnais-2026-12-20.md` § 4. Seul le modèle local sert : aucune requête ne part vers le modèle hébergé de Copilot, donc le quota de Copilot Free n'est pas entamé.
 
 ### Montage
 
@@ -138,6 +138,7 @@ Les consignes fixes pèsent 22,5 k caractères dans la version complète et 14,8
   - la version complète tient **de justesse**. Sa première requête fait 14 502 tokens, et il reste environ 1 700 tokens pour la conversation. Elle dépasse déjà le seuil par défaut de compaction en arrière-plan (80 % du budget, soit 13 107 tokens, d'après `copilot help environment`). Le relais n'a vu aucune requête de compaction sur cette tâche courte, mais une tâche plus longue risque d'en déclencher. Sur deux passages, la tâche a réussi une fois et échoué une fois, avec le fichier écrit dans le dossier de session. Deux passages ne suffisent pas pour dire si cet échec vient de la place restante ou du hasard du modèle.
   - la version réduite à 4 outils est **admise**, avec beaucoup de marge.
 - **Recommandation** : au banc, entrer Copilot sous sa forme réduite à 4 outils, aux deux paliers. Cette forme reste fidèle à l'usage réel : ce sont les outils de base de la version complète, avec leurs propres descriptions. La version complète peut servir de point de repère au palier 16 384 seulement, comme Claude Code.
+- **Décision (Anaël, 2026-12-21)** : la version à 4 outils entre au banc, avec `COPILOT_OFFLINE=true`. La version complète n'y entre pas ; elle reste une option de point de repère au palier 16 384, non retenue à ce jour.
 
 ### Trafic sortant
 
@@ -150,3 +151,8 @@ Les consignes fixes pèsent 22,5 k caractères dans la version complète et 14,8
 - **Dossier de session** : Copilot tient un dossier d'état par session dans `COPILOT_HOME`, et le modèle peut y écrire au lieu du dossier courant. Le contrôle du banc doit chercher le fichier attendu dans le dossier de travail seulement, ce que fait déjà l'orchestrateur.
 - **Lanceur** : sous Windows, appeler `node` sur `npm-loader.js`. Le `copilot` du PATH peut être celui de VS Code.
 - La version complète expose des outils propres à Copilot (`run_dynamic_workflow`, `sql`, `task` et les agents) qu'aucun autre harnais du banc ne propose. Leur effet sur un petit modèle reste à mesurer, si la version complète entre au banc comme repère.
+
+### Reste à faire pour Copilot
+
+1. Détection d'Ollama par `OLLAMA_HOST` (pointé sur le relais), au lieu des variables `COPILOT_PROVIDER_*`.
+2. Branchement sur llama-server, par `providers.json` (type `openai`) ou par les variables `COPILOT_PROVIDER_*`, avec la version à 4 outils.
