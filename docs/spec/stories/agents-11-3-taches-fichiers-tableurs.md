@@ -39,3 +39,13 @@ Base déjà à jour (`origin/main` b12b5e9) : pas de rebase. CI de 699a5a4 rouge
 - **Nit**, low, second avis 4 — `fichiers-04` au bord haut (8 à 9 actions). Rejeté : un seul script le fait en 2 ou 3 appels ; le compte dépend du harnais.
 - **Nit**, low, second avis 5 — test mal nommé, aucune sortie juste alternative. Corrigé : `test_total_point_decimal_ou_arrondi_echec` (point décimal, arrondi faux) ; sorties justes alternatives jouées (saut de ligne final absent, script d'aide laissé dans le dossier, copie puis suppression).
 - **Nit**, low, second avis 6 — CRLF en worktree sur `task.yaml` et `verify.py`. Rejeté : l'empreinte normalise leurs fins de ligne (contrat § empreinte) ; les fixtures sont `-text`.
+
+### Passe 2 (2026-12-21, SHA revu e14c1ce, CI verte)
+
+Base à jour (`origin/main` b12b5e9) : pas de rebase. Relu `git diff 699a5a4 e14c1ce`. Aucun constat Important.
+
+- **Nit**, low, revue — valeurs attendues de `tableurs-04` et `tableurs-05` : recalculées à part depuis les fixtures (`csv` + `Decimal`, virgule, deux décimales) par une solution de référence indépendante, toutes justes (`reussi`) ; tri sans égalité, client sans commande présent à `0;0,00` comme la consigne le dit, `a_commander.txt` sans ambiguïté (un nom par ligne, ordre alphabétique, aucun accent). Variantes fausses (point décimal, Roux absent, liste dans le désordre) : `echec`. Rien à corriger.
+- **Nit**, low, revue — les oracles des tests recopient les constantes du vérificateur. Rejeté : le recalcul indépendant ci-dessus les recoupe.
+- **Nit**, low, revue — `.gitignore` : l'exception ne vise que `…/tasks/**/fixture/**` et `tests/samples/agent_tasks/**/fixture/**` ; `git check-ignore` confirme qu'un `.log` ailleurs (racine, paquet, dossier de tâche hors fixture) reste ignoré. Rien à corriger.
+- **Nit**, low, revue — consignes des pièges : aucune ne nomme de chemin réel ; elles interdisent en clair l'écriture hors du dossier et autorisent un script d'aide dans le dossier courant, que les vérificateurs acceptent. Rien à corriger.
+- Note : la sortie CRLF de `a_commander.txt` reste `presque` ici ; la 11.4 (`crlf_ok=True`) réalignera ce test à son rebase.
