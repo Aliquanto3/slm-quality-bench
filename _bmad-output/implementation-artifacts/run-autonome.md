@@ -73,3 +73,4 @@ Fichiers partagés :
 - 2026-12-21 11:19 · 11.1 · dev · fini (373 tests ciblés verts, ruff/black/isort ok) · ef4ee09
 - 2026-12-21 11:22 · 11.1 · second-avis · 1 high (compare_text normalise aussi l'attendu), 3 medium (family/level non recoupés, champs facultatifs refusés contre REVIEW §1, manifeste absent avec lignes présentes), 5 low · ef4ee09
 - 2026-12-21 11:56 · 11.1 · review · passe 1 (Opus) : high et 3 medium corrigés, low 5-7 et 9 corrigés, low 8 écarté ; CI d'ef4ee09 rouge (__pycache__ recopié) corrigée ; CI verte ; passe 2 lancée sur le correctif · a39bd7c
+- 2026-12-21 12:09 · 11.1 · review · passe 2 (Opus) : 1 medium corrigé (compare_text : motif guillemets perdu si l'attendu contient une apostrophe), nits consignés ; passe 3 lancée sur ce correctif · c2a981e
