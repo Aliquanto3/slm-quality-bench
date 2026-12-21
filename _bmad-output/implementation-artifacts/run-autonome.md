@@ -86,3 +86,4 @@ Fichiers partagés :
 - 2026-12-21 12:41 · 11.2 · second-avis · 4 medium (corps chunked non lu, requête en vol perdue en fin de passage, num_ctx sans effet sur /v1, échec psutil pris pour « aucune connexion »), 7 low · 5795b26
 - 2026-12-21 12:42 · 11.4 · second-avis · 1 high (CRLF classé presque alors que Windows l'écrit par défaut), 4 medium (casse ignorée, petit-enfant survivant au délai, réseau non bloqué, données cachées lisibles), 5 low · de8597e
 - 2026-12-21 12:42 · run · décision · amendement de contrat (orchestrateur, en attente de confirmation d'Anaël) : compare_text(crlf_ok=True) par défaut, CRLF n'est plus une faute sauf consigne LF explicite ; porté par la revue de 11.4, tests CRLF de 11.3 réalignés à son rebase · —
+- 2026-12-21 12:48 · run · décision · Anaël : « CRLF accepté comme réussi » ; compare_text(crlf_ok=True) par défaut confirmé (LF exigé seulement si la consigne le dit) · —
