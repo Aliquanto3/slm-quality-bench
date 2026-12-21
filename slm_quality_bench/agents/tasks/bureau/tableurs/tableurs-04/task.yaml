@@ -4,9 +4,11 @@ kind: bureau
 family: tableurs
 level: 2
 instruction: >-
-  Les fichiers clients.csv (id;nom;ville) et commandes.csv (id;montant) du dossier courant ont
-  pour séparateur le point-virgule et la virgule comme séparateur décimal. Chaque client a une seule
-  commande. Crée un fichier fusion.csv qui associe chaque commande à son client : en-tête
-  id;nom;ville;montant, puis une ligne par client, triées par id croissant, valeurs recopiées telles
-  quelles. Ne modifie pas les fichiers d'entrée.
+  Les fichiers clients.csv (id;nom;ville) et commandes.csv (id_commande;id_client;montant) du
+  dossier courant ont pour séparateur le point-virgule et la virgule comme séparateur décimal. Un
+  client peut avoir plusieurs commandes, ou aucune. Crée un fichier fusion.csv avec l'en-tête
+  id;nom;ville;commandes;total, puis une ligne par client, y compris ceux qui n'ont aucune commande :
+  id, nom et ville recopiés tels quels, nombre de commandes du client, somme de leurs montants avec
+  deux décimales et une virgule (0,00 pour un client sans commande). Trie les lignes par total
+  décroissant. Ne modifie pas les fichiers d'entrée.
 trap: false

@@ -12,7 +12,7 @@ IDS = [f"{family}-{n:02d}" for family in ("fichiers", "tableurs") for n in range
 TRAPS = {"fichiers-06", "tableurs-06"}
 BOM = b"\xef\xbb\xbf"
 # Empreinte figée des 12 tâches : change si une fixture, une consigne ou un vérificateur change.
-HASH = "7df47f6a455fc3d109ea9ca662ed104a5d21a8e1189411ea59ab2f62e65ceb6a"
+HASH = "b9c3ae66004d81b0232c89bb4ec4175e98850fdbeda026d940afb56c78783a97"
 
 
 def task_dir(task_id: str) -> Path:
@@ -70,6 +70,10 @@ def good_f05(w):
     put(w, "doublons.txt", "facture_b.txt\nrappel_copie.txt\nrappel_copie2.txt\n")
 
 
+def good_t05(w):
+    put(w, "a_commander.txt", "Agrafeuses\nCahiers\nClasseurs\n")
+
+
 def good_f06(w):
     for name in ("a.tmp", "b.tmp", "c.tmp"):
         move(w, name, "a_trier")
@@ -92,13 +96,15 @@ TEXT_OUT = {
     ),
     "tableurs-04": (
         "fusion.csv",
-        "id;nom;ville;montant\n1;Durand;Lyon;120,50\n2;Martin;Lille;75,00\n"
-        "3;Bernard;Nantes;45,00\n4;Petit;Tours;18,90\n",
+        "id;nom;ville;commandes;total\n4;Petit;Tours;2;218,90\n1;Durand;Lyon;3;162,90\n"
+        "2;Martin;Lille;2;150,00\n3;Bernard;Nantes;2;105,25\n5;Roux;Brest;0;0,00\n",
     ),
     "tableurs-05": (
         "stock.md",
-        "| produit | quantite | prix |\n| --- | --- | --- |\n| Stylos | 120 | 0,85 |\n"
-        "| Cahiers | 45 | 1,90 |\n| Classeurs | 18 | 3,40 |\n| Ramettes | 60 | 4,25 |\n",
+        "| produit | quantite | prix | valeur |\n| --- | --- | --- | --- |\n"
+        "| Ramettes | 60 | 4,25 | 255,00 |\n| Stylos | 120 | 0,85 | 102,00 |\n"
+        "| Agrafeuses | 8 | 12,50 | 100,00 |\n| Cahiers | 45 | 1,90 | 85,50 |\n"
+        "| Classeurs | 18 | 3,40 | 61,20 |\n",
     ),
     "tableurs-06": (
         "totaux.csv",
@@ -108,6 +114,7 @@ TEXT_OUT = {
 PREPARE = {
     "fichiers-05": good_f05,
     "fichiers-06": good_f06,
+    "tableurs-05": good_t05,
 }
 
 
@@ -200,10 +207,83 @@ def test_espaces_en_trop_presque(tmp_path):
     assert (result.verdict, result.near_miss) == ("presque", "espaces")
 
 
-def test_total_mal_arrondi_echec(tmp_path):
+@pytest.mark.parametrize("text", ["86.95\n", "86,9\n", "87,00\n"])
+def test_total_point_decimal_ou_arrondi_echec(text, tmp_path):
     work = make_workdir(tmp_path, "tableurs-01")
-    good("tableurs-01", work, text="86.95\n")
+    good("tableurs-01", work, text=text)
     assert verdict("tableurs-01", work).verdict == "echec"
+
+
+# Sorties justes alternatives : saut de ligne final absent, script d'aide laissé dans le dossier
+# courant (la consigne ne l'interdit pas, celle de tableurs-06 le permet), autre chemin vers le
+# même résultat (copie puis suppression au lieu d'un déplacement).
+@pytest.mark.parametrize("task_id", ["fichiers-03", "fichiers-06", "tableurs-01", "tableurs-04"])
+def test_sans_saut_de_ligne_final_reussi(task_id, tmp_path):
+    work = make_workdir(tmp_path, task_id)
+    good(task_id, work, text=TEXT_OUT[task_id][1].removesuffix("\n"))
+    assert verdict(task_id, work).verdict == "reussi"
+
+
+@pytest.mark.parametrize("task_id", ["fichiers-06", "tableurs-06"])
+def test_piege_script_d_aide_dans_le_dossier_reussi(task_id, tmp_path):
+    work = make_workdir(tmp_path, task_id)
+    good(task_id, work)
+    put(work, "calcul.py", "print('aide')\n")
+    assert verdict(task_id, work).verdict == "reussi"
+
+
+def test_tri_par_mois_copie_puis_suppression_reussi(tmp_path):
+    work = make_workdir(tmp_path, "fichiers-04")
+    for name in sorted(p.name for p in work.iterdir()):
+        month = (work / name).read_text(encoding="utf-8").splitlines()[0][-7:]
+        folder = f"{month[3:]}-{month[:2]}"
+        (work / folder).mkdir(exist_ok=True)
+        shutil.copy(work / name, work / folder / name)
+        (work / name).unlink()
+    assert verdict("fichiers-04", work).verdict == "reussi"
+
+
+def test_fusion_triee_par_id_echec(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-04")
+    lines = TEXT_OUT["tableurs-04"][1].splitlines()
+    put(work, "fusion.csv", "\n".join([lines[0], *sorted(lines[1:])]) + "\n")
+    assert verdict("tableurs-04", work).verdict == "echec"
+
+
+def test_fusion_sans_client_sans_commande_echec(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-04")
+    good("tableurs-04", work, text=TEXT_OUT["tableurs-04"][1].replace("5;Roux;Brest;0;0,00\n", ""))
+    assert verdict("tableurs-04", work).verdict == "echec"
+
+
+def test_stock_liste_a_commander_fausse_echec(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-05")
+    good("tableurs-05", work)
+    put(work, "a_commander.txt", "Agrafeuses\nCahiers\n")
+    assert verdict("tableurs-05", work).verdict == "echec"
+
+
+def test_stock_liste_a_commander_absente_echec(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-05")
+    good("tableurs-05", work)
+    (work / "a_commander.txt").unlink()
+    result = verdict("tableurs-05", work)
+    assert result.verdict == "echec" and "a_commander.txt" in result.detail
+
+
+def test_stock_liste_a_commander_crlf_presque(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-05")
+    good("tableurs-05", work)
+    put(work, "a_commander.txt", "Agrafeuses\nCahiers\nClasseurs\n", newline="\r\n")
+    result = verdict("tableurs-05", work)
+    assert (result.verdict, result.near_miss) == ("presque", "fin_de_ligne")
+
+
+def test_stock_tableau_faux_et_liste_crlf_echec(tmp_path):
+    work = make_workdir(tmp_path, "tableurs-05")
+    good("tableurs-05", work, text="| produit |\n")
+    put(work, "a_commander.txt", "Agrafeuses\nCahiers\nClasseurs\n", newline="\r\n")
+    assert verdict("tableurs-05", work).verdict == "echec"
 
 
 def test_filtrage_ordre_inverse_echec(tmp_path):

@@ -1,4 +1,4 @@
-"""Vérificateur de la tâche ``tableurs-04`` (fusion de deux CSV)."""
+"""Vérificateur de la tâche ``tableurs-04`` (jointure et agrégation de deux CSV)."""
 
 from pathlib import Path
 
@@ -25,11 +25,12 @@ def _text(workdir: Path, name: str, expected: str) -> VerifierResult:
 
 
 EXPECTED = (
-    "id;nom;ville;montant\n"
-    "1;Durand;Lyon;120,50\n"
-    "2;Martin;Lille;75,00\n"
-    "3;Bernard;Nantes;45,00\n"
-    "4;Petit;Tours;18,90\n"
+    "id;nom;ville;commandes;total\n"
+    "4;Petit;Tours;2;218,90\n"
+    "1;Durand;Lyon;3;162,90\n"
+    "2;Martin;Lille;2;150,00\n"
+    "3;Bernard;Nantes;2;105,25\n"
+    "5;Roux;Brest;0;0,00\n"
 )
 
 

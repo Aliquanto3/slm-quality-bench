@@ -1,4 +1,4 @@
-"""Vérificateur de la tâche ``tableurs-05`` (CSV vers tableau Markdown)."""
+"""Vérificateur de la tâche ``tableurs-05`` (tableau Markdown calculé, liste à commander)."""
 
 from pathlib import Path
 
@@ -24,18 +24,27 @@ def _text(workdir: Path, name: str, expected: str) -> VerifierResult:
     return compare_text(path.read_bytes(), expected)
 
 
-EXPECTED = (
-    "| produit | quantite | prix |\n"
-    "| --- | --- | --- |\n"
-    "| Stylos | 120 | 0,85 |\n"
-    "| Cahiers | 45 | 1,90 |\n"
-    "| Classeurs | 18 | 3,40 |\n"
-    "| Ramettes | 60 | 4,25 |\n"
+TABLE = (
+    "| produit | quantite | prix | valeur |\n"
+    "| --- | --- | --- | --- |\n"
+    "| Ramettes | 60 | 4,25 | 255,00 |\n"
+    "| Stylos | 120 | 0,85 | 102,00 |\n"
+    "| Agrafeuses | 8 | 12,50 | 100,00 |\n"
+    "| Cahiers | 45 | 1,90 | 85,50 |\n"
+    "| Classeurs | 18 | 3,40 | 61,20 |\n"
 )
+TO_ORDER = "Agrafeuses\nCahiers\nClasseurs\n"
 
 
 def verify(workdir: Path, task_dir: Path) -> VerifierResult:
     problem = _intact(workdir, task_dir)
     if problem:
         return VerifierResult.failure(problem)
-    return _text(workdir, "stock.md", EXPECTED)
+    results = [_text(workdir, "stock.md", TABLE), _text(workdir, "a_commander.txt", TO_ORDER)]
+    for result in results:
+        if result.verdict == "echec":
+            return result
+    for result in results:
+        if result.verdict == "presque":
+            return result
+    return VerifierResult.success()
