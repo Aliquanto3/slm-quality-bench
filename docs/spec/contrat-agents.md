@@ -145,6 +145,7 @@ Une ligne par requête vue au relais. Métadonnées seulement : jamais de consig
 - `timeout_s` : délai par défaut du type de campagne ; un délai propre à une tâche entre dans `task_hash`.
 - `model_cap_h` : plafond par modèle et par campagne (A 6) ; au-delà de la projection, `STOP` du modèle (11.7).
 - `code_hash` : `agents_code_hash()`, contenu de `common/` et `agents/` (fins de ligne normalisées), sans les dossiers `agents/tasks/bureau/` et `agents/tasks/code/`, couverts par `tasks_hash`.
+- `code_env` (facultatif, campagne de code seulement, choix 11 : sans changement de version) : `{requirements_hash, python}`, empreinte de `requirements-code-env.txt` et version de Python de l'environnement partagé (`$QUALITY_BENCH_CODE_PYTHON`), bloquants ; un manifeste de bureau ne le porte pas.
 
 ## 6. Adaptateurs
 

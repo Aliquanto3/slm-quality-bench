@@ -36,9 +36,11 @@ de bureau).
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ElementTree
@@ -94,10 +96,87 @@ class CodeEnvironmentError(RuntimeError):
     """Environnement partagé absent ou incomplet : erreur du banc, jamais un échec du modèle."""
 
 
+REQUIREMENTS = Path(__file__).resolve().parents[2] / "requirements-code-env.txt"
+# Modules importés par les tâches de code (un par paquet de requirements-code-env.txt ; ruff, qui
+# n'est qu'indicatif dans le détail, est exclu). Lien avec le fichier vérifié par
+# ``test_imports_exiges_alignes_sur_requirements``.
+REQUIRED_IMPORTS = ("pytest", "yaml", "numpy", "scipy", "pydantic", "cvss", "httpx")
+ENV_CHECK_TIMEOUT_S = 120
+_BOM = b"\xef\xbb\xbf"
+# Importe chaque module (un paquet présent mais cassé échoue ici, pas dans les tâches), puis écrit
+# la version et les modules en échec sur les deux dernières lignes (un import qui écrit sur la
+# sortie ne les décale pas).
+_ENV_CHECK = """\
+import importlib, sys
+bad = []
+for name in {names!r}:
+    try:
+        importlib.import_module(name)
+    except Exception:
+        bad.append(name)
+print(".".join(map(str, sys.version_info[:3])))
+print(" ".join(bad))
+"""
+
+
+def requirements_hash(path: Path | None = None) -> str:
+    """Empreinte SHA-256 de ``requirements-code-env.txt`` (BOM UTF-8 retiré, fins de ligne
+    normalisées)."""
+    text = (REQUIREMENTS if path is None else Path(path)).read_bytes()
+    text = text.removeprefix(_BOM)
+    return hashlib.sha256(text.replace(b"\r\n", b"\n")).hexdigest()
+
+
 def code_python() -> Path:
     """Interpréteur de l'environnement partagé : ``$QUALITY_BENCH_CODE_PYTHON`` ou le défaut."""
     override = os.environ.get(CODE_PYTHON_ENV, "").strip()
     return Path(override) if override else DEFAULT_CODE_PYTHON
+
+
+def check_code_environment(python: Path | None = None) -> dict[str, str]:
+    """Contrôle avant campagne : l'interpréteur existe et importe réellement les paquets de
+    ``requirements-code-env.txt`` (``-I``). Rend ``{"python": version, "requirements":
+    empreinte}`` (champs du manifeste) ; ``CodeEnvironmentError`` sinon."""
+    try:
+        digest = requirements_hash()
+    except OSError as exc:  # installation non éditable : fichier hors du paquet
+        raise CodeEnvironmentError(
+            f"requirements-code-env.txt illisible ({REQUIREMENTS}) : {exc.strerror or exc} ; "
+            "lancer une campagne de code depuis le dépôt (installation éditable)"
+        ) from None
+    python = code_python() if python is None else Path(python)
+    if not python.is_file():
+        raise CodeEnvironmentError(
+            f"interpréteur de l'environnement des tâches de code introuvable : {python} "
+            f"(variable {CODE_PYTHON_ENV}, docs/LANCER-TACHES-CODE.md)"
+        )
+    code = _ENV_CHECK.format(names=list(REQUIRED_IMPORTS))
+    try:
+        done = subprocess.run(
+            [str(python), "-I", "-c", code],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=ENV_CHECK_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise CodeEnvironmentError(
+            f"interpréteur de l'environnement des tâches de code inutilisable : {python} ({exc})"
+        ) from None
+    lines = done.stdout.splitlines()
+    if done.returncode != 0 or len(lines) < 2:
+        raise CodeEnvironmentError(
+            f"interpréteur de l'environnement des tâches de code cassé : {python} "
+            f"(code {done.returncode} ; variable {CODE_PYTHON_ENV}, docs/LANCER-TACHES-CODE.md)"
+        )
+    version, missing = lines[-2].strip(), lines[-1].split()
+    if missing:
+        raise CodeEnvironmentError(
+            f"paquet(s) absent(s) ou non importable(s) de l'environnement des tâches de code "
+            f"({python}) : {', '.join(missing)} (requirements-code-env.txt)"
+        )
+    return {"python": version, "requirements": digest}
 
 
 def is_protected(relative: str) -> bool:

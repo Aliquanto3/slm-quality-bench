@@ -81,6 +81,7 @@ from ..ollama.client import DEFAULT_BASE_URL, OllamaClient, OllamaError, check_l
 from . import schema
 from .adapters import HarnessAdapter, RunContext, discover_adapters
 from .adapters._common import harness_environment
+from .code_verifier import CodeEnvironmentError, check_code_environment, code_python
 from .egress import EgressGuard, Snapshot, TrapProxy, snapshot_connections
 from .relay import Relay, RunTally
 from .tasks import TASK_FILE, TASKS_ROOT, Task, discover_tasks, tasks_hash
@@ -490,6 +491,7 @@ class CampaignRunner:
         clock: Callable[[], float] = time.monotonic,
         timeouts: Mapping[str, int] | None = None,
         version_reader: Callable[[], Mapping[str, str]] | None = None,
+        code_python: Path | None = None,
     ) -> None:
         self.cfg = cfg
         self.manifest = manifest
@@ -510,6 +512,7 @@ class CampaignRunner:
         self.clock = clock
         self.timeouts = dict(timeouts or {})
         self.version_reader = version_reader
+        self.code_python = code_python  # campagne de code : interpréteur de l'environnement partagé
         self.set_aside: dict[str, str] = {}  # modèles écartés par le seuil d'erreurs du banc
         self.digests = {m["id"]: m["digest"] for m in manifest["blocking"]["models"]}
         self.num_ctx = int(manifest["blocking"]["num_ctx"])
@@ -751,7 +754,10 @@ class CampaignRunner:
                 target = config_dir / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(text, encoding="utf-8", newline="")
-            env = guard.env(harness_environment(adapter, ctx))
+            base = harness_environment(adapter, ctx)
+            if self.code_python is not None:
+                base = prepend_to_path(base, self.code_python.parent)
+            env = guard.env(base)
             before = tree_state(roots, exclude)
             relay.begin_run(planned.key)
             try:
@@ -788,6 +794,17 @@ class CampaignRunner:
 
 
 # --- Lancement -------------------------------------------------------------------------------
+
+
+def prepend_to_path(env: Mapping[str, str], directory: Path) -> dict[str, str]:
+    """Copie de ``env`` avec ``directory`` en tête du ``PATH`` (nom retrouvé sans tenir compte
+    de la casse : ``Path`` sous Windows), pour que ``python -m pytest`` vise l'environnement
+    partagé des tâches de code."""
+    out = dict(env)
+    name = next((key for key in out if key.upper() == "PATH"), "PATH")
+    current = out.get(name, "")
+    out[name] = f"{directory}{os.pathsep}{current}" if current else str(directory)
+    return out
 
 
 def _models_with_digest(client: OllamaClient, models: Sequence[str]) -> list[dict[str, str]]:
@@ -839,6 +856,12 @@ def run_campaign(
     tasks = select_tasks(cfg, discover_tasks(tasks_root, private_root, kind=cfg.task_kind))
     timeouts = task_timeouts(cfg, tasks)
     runs_dir = campaign_runs_dir(campaign, runs_root)
+    code_env: dict[str, str] | None = None
+    if cfg.task_kind == "code":
+        try:  # avant Ollama et tout passage : un environnement absent ou cassé refuse le lancement
+            code_env = check_code_environment()
+        except CodeEnvironmentError as exc:
+            raise RunnerError(str(exc)) from None
     planned = plan(cfg, tasks)
     expected = Counter(p.model for p in planned)
 
@@ -879,6 +902,13 @@ def run_campaign(
                     # Les racines relevées changent le verdict outside_write : bloquantes, et
                     # émises seulement hors du cas par défaut (champ facultatif, choix 11).
                     manifest["blocking"]["watch"] = sorted(str(path) for path in cfg.watch)
+                if code_env is not None:
+                    # Besoins et Python de l'environnement partagé : bloquants, émis seulement
+                    # pour une campagne de code (champ facultatif, choix 11 du contrat).
+                    manifest["blocking"]["code_env"] = {
+                        "requirements_hash": code_env["requirements"],
+                        "python": code_env["python"],
+                    }
                 existing = schema.ensure_manifest(schema.agent_manifest_path(campaign), manifest)
                 runs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -927,6 +957,8 @@ def run_campaign(
                         clock=clock,
                         timeouts=timeouts,
                         version_reader=read_versions,
+                        # Absolu : le harnais tourne depuis son dossier de travail.
+                        code_python=code_python().absolute() if code_env is not None else None,
                     )
                     runner.load_progress(previous)
                     completed = runner.run()

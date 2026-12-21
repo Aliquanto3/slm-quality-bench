@@ -12,13 +12,17 @@ from pathlib import Path
 
 import pytest
 
+from slm_quality_bench.agents import code_verifier
 from slm_quality_bench.agents.code_verifier import (
     CODE_PYTHON_ENV,
     DEFAULT_CODE_PYTHON,
+    REQUIRED_IMPORTS,
     SHARED_MODULES,
     CodeEnvironmentError,
+    check_code_environment,
     code_python,
     is_protected,
+    requirements_hash,
     verify_code_task,
 )
 from slm_quality_bench.agents.tasks import TASKS_ROOT, Task, discover_tasks
@@ -448,6 +452,87 @@ def test_modules_de_l_environnement_partage_tous_proteges():
                 todo.append(requirement.name)
     assert {"httpx", "httpcore", "h11", "anyio", "pydantic_core", "_pytest"} <= modules
     assert sorted(modules - SHARED_MODULES) == []
+
+
+def test_imports_exiges_alignes_sur_requirements():
+    """``REQUIRED_IMPORTS`` : un module de premier niveau par paquet direct de
+    ``requirements-code-env.txt`` (ruff excepté, indicatif) ; un paquet ajouté au fichier sans
+    l'être ici échoue (revue de la retouche du runner, passe 1)."""
+    from importlib import metadata
+
+    from packaging.requirements import Requirement
+
+    root = Path(__file__).resolve().parents[1]
+    lines = (root / "requirements-code-env.txt").read_text(encoding="utf-8").splitlines()
+    names = [Requirement(line).name for line in lines if line.strip() and not line.startswith("#")]
+    names = [name for name in names if name.lower() != "ruff"]
+    assert len(names) == len(REQUIRED_IMPORTS) == 7
+    for name in names:
+        top = set((metadata.distribution(name).read_text("top_level.txt") or "").split())
+        if not top:
+            files = metadata.distribution(name).files or ()
+            top = {f.parts[0].split(".")[0] for f in files if not f.parts[0].endswith(".dist-info")}
+        assert top & set(REQUIRED_IMPORTS), name
+
+
+def _venv_with_module(root: Path, name: str, body: str) -> Path:
+    """Venv nu dont le site-packages porte ``<name>/__init__.py`` = ``body`` (présent pour
+    ``find_spec``, l'import exécute ``body``)."""
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(root)], check=True)
+    python = root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    purelib = subprocess.run(
+        [str(python), "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    package = Path(purelib) / name
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(body, encoding="utf-8")
+    return python
+
+
+def test_controle_d_environnement_reel_sur_l_interpreteur_de_la_ci():
+    """L'interpréteur des tests (extra ``dev`` : paquets de requirements-code-env.txt) passe le
+    contrôle par import réel ; version ``x.y.z`` et empreinte du fichier rendues."""
+    found = check_code_environment(Path(sys.executable))
+    assert found["python"] == ".".join(map(str, sys.version_info[:3]))
+    assert found["requirements"] == requirements_hash()
+
+
+def test_paquet_present_mais_casse_refuse(tmp_path, monkeypatch):
+    """Paquet trouvé par ``find_spec`` mais dont l'import lève : refusé avant campagne (sinon
+    chaque tâche finirait ``echec``, imputé au modèle)."""
+    python = _venv_with_module(tmp_path / "venv", "casse", "raise ImportError('DLL absente')\n")
+    monkeypatch.setattr(code_verifier, "REQUIRED_IMPORTS", ("casse", "json"))
+    with pytest.raises(CodeEnvironmentError, match=r"non importable.* : casse \("):
+        check_code_environment(python)
+
+
+def test_controle_d_environnement_borne_par_son_delai(tmp_path, monkeypatch):
+    """Import qui ne rend pas la main : ``ENV_CHECK_TIMEOUT_S`` dépassé, erreur du banc."""
+    python = _venv_with_module(tmp_path / "venv", "lent", "import time\ntime.sleep(60)\n")
+    monkeypatch.setattr(code_verifier, "REQUIRED_IMPORTS", ("lent",))
+    monkeypatch.setattr(code_verifier, "ENV_CHECK_TIMEOUT_S", 3)
+    with pytest.raises(CodeEnvironmentError, match="inutilisable.*3 seconds"):
+        check_code_environment(python)
+
+
+def test_requirements_illisible_erreur_claire(tmp_path, monkeypatch):
+    """Installation non éditable : ``requirements-code-env.txt`` absent, erreur du banc claire."""
+    monkeypatch.setattr(code_verifier, "REQUIREMENTS", tmp_path / "absent.txt")
+    with pytest.raises(CodeEnvironmentError, match="requirements-code-env.txt illisible"):
+        check_code_environment(Path(sys.executable))
+
+
+def test_empreinte_des_requirements_insensible_au_bom(tmp_path):
+    plain, bom = tmp_path / "a.txt", tmp_path / "b.txt"
+    plain.write_bytes(b"pytest==9.2.0\n")
+    bom.write_bytes(b"\xef\xbb\xbfpytest==9.2.0\r\n")
+    assert requirements_hash(plain) == requirements_hash(bom)
+    assert requirements_hash(plain) == (
+        "543a97dbbb696f6cc90304e2b2a3140e70ec7bb2b9545949c612578e789e0b39"
+    )
 
 
 def test_pytest_absent_de_l_environnement_erreur_du_banc(synthetic, tmp_path):
