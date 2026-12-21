@@ -117,3 +117,4 @@ Fichiers partagés :
 - 2026-12-21 14:24 · 11.4 · dev · correctif de CI : démarrage de PowerShell mesuré à 0,24 s sur la tour (cause non reproduite) ; PSModulePath réduit aux modules système, délai PowerShell 60 s, durée mesurée dans le détail · 5ad5f97
 - 2026-12-21 14:27 · 11.6 · fusion · PR #125 fusionnée (CI verte sur 311ac80 ; 1dda7e3 ne change qu'une ligne de la spec), MERGED vérifié · c7a8098
 - 2026-12-21 14:46 · 11.4 · CI · rouge sur 5ad5f97 : test_scripts_02 passe (délai 60 s), mais PowerShell démarre en 19,3 s sur le runner de CI (0,24 s sur la tour) ; test de démarrage limité au poste (orchestrateur) · 1d5fa6c
+- 2026-12-21 15:11 · 11.4 · fusion · PR #122 fusionnée (CI verte sur 1d5fa6c), MERGED vérifié ; V1 terminée, 11.5 et 11.6 de V2 aussi ; pause pour le redémarrage de Claude Code demandé par Anaël · 2d20961
