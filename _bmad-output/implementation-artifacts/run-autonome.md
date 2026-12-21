@@ -115,3 +115,4 @@ Fichiers partagés :
 - 2026-12-21 14:10 · 11.6 · décision · Anaël : « 1. A 2. A » — Claude Code en bypassPermissions (comme les autres harnais), Goose avec ses extensions par défaut ; valeurs déjà en place, rien à changer · 311ac80
 - 2026-12-21 14:21 · 11.4 · CI · rouge sur 80f4cee : test_scripts_02, script PowerShell juste hors délai de 30 s en CI (2e fois) ; correctif lancé (Sonnet, mesure du démarrage de PowerShell sous le bac à sable) · 80f4cee
 - 2026-12-21 14:24 · 11.4 · dev · correctif de CI : démarrage de PowerShell mesuré à 0,24 s sur la tour (cause non reproduite) ; PSModulePath réduit aux modules système, délai PowerShell 60 s, durée mesurée dans le détail · 5ad5f97
+- 2026-12-21 14:27 · 11.6 · fusion · PR #125 fusionnée (CI verte sur 311ac80 ; 1dda7e3 ne change qu'une ligne de la spec), MERGED vérifié · c7a8098
