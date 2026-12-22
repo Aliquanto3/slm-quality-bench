@@ -105,6 +105,7 @@ Une ligne par passage (harnais, modèle, tâche, passage), écrite par le runner
 - `bench_error` : texte de l'erreur du banc (relais arrêté, Ollama en panne, vérificateur qui lève…), renseigné si et seulement si `invalid_reason = bench_error`.
 - `output_tail` : fin de la sortie standard et d'erreur du harnais, 4 096 octets UTF-8 au plus (`output_tail()`). Elle peut contenir une sortie de modèle : ces lignes ne sortent que vers le dépôt privé de résultats.
 - Facultatifs, ajoutés par le runner (11.7, choix 11 : la version ne change pas) : `task_path_seen` (booléen : le journal du harnais cite un chemin du paquet de tâches, signalé sans invalider, voir la limite connue du § 3) et `requests_in_flight` (`in_flight` du bilan du relais, `null` sans bilan).
+- Facultatifs, correctif 11.9 (taille du prompt, § 7) : `prompt_chars` (somme des `prompt_chars` des requêtes du passage) et `max_prompt_chars` (la plus grande), entiers ou `null` (aucune requête mesurée), typés dans `RUN_V1`.
 
 ### Requête `qb.agent_request/1` (`requests.jsonl`)
 
@@ -115,14 +116,15 @@ Une ligne par requête vue au relais. Métadonnées seulement : jamais de consig
  "run_key": "pi|qwen3.5:4b|fichiers-01|2", "rank": 1, "at": "2026-12-22T08:00:05Z",
  "tokens_in": 5100, "tokens_out": 80, "duration_s": 3.4, "http_status": 200,
  "model_asked": "pi-model", "model_served": "qwen3.5:4b",
- "endpoint": "/v1/chat/completions", "rewrites": ["model", "no_think"]}
+ "endpoint": "/v1/chat/completions", "rewrites": ["model", "no_think"],
+ "prompt_chars": 20480}
 ```
 
 - `key` = `<run_key>|<rank>` ; `rank` : rang de la requête dans le passage, à partir de 1.
 - `tokens_in`, `tokens_out` : comptes annoncés par Ollama (`prompt_eval_count`, `eval_count` ou `usage`), `null` s'ils manquent.
 - `http_status` : statut rendu au harnais, `null` si l'amont n'a pas répondu.
 - `model_asked` : modèle demandé par le harnais ; `model_served` : modèle réellement servi (après réécriture).
-- `endpoint`, `rewrites` : facultatifs.
+- `endpoint`, `rewrites`, `prompt_chars` : facultatifs. `prompt_chars` : taille du prompt en caractères, lue par le relais dans le corps de la requête (§ 7), `null` si elle n'a pu être mesurée.
 
 ## 5. Manifeste `qb.agent_manifest/1`
 
@@ -206,7 +208,8 @@ Limites connues (11.6) :
 - Contexte hors API native : sur les API compatibles OpenAI et Anthropic, Ollama ignore `options` ; le contexte vient du serveur. Exigences : le runner (11.7) lance ou exige Ollama avec `OLLAMA_CONTEXT_LENGTH=16384` ; le precheck (11.9) vérifie par `ollama ps` que le contexte chargé vaut 16 384 (fiche, § Modèles) et refuse la campagne sinon.
 - Description de modèle : `POST /api/show` et `GET /v1/models/<nom>` sont réécrits vers le modèle de la campagne (un alias de harnais rendrait 404), sans ligne ni compte.
 - Corps de requête lus par `Content-Length` ou `Transfer-Encoding: chunked` ; corps mal formé : 400. Forme proxy (URL absolue) : 400, rien n'est relayé. Amont injoignable : le harnais reçoit 502, la ligne porte `http_status: null`. Le relais n'écrit que les champs du contrat : aucun contenu.
-- Limite connue : `tokens_in` est le `prompt_eval_count` d'Ollama ; avec le cache de préfixe, il peut ne compter que les tokens réévalués. À vérifier sur un vrai Ollama avant 11.8 (palier 8 192 tiré de `max_request_tokens`).
+- Limite mesurée (pilote `agents-pilote-20261221`, 2026-12-22) : `tokens_in` est le `prompt_eval_count` d'Ollama ; avec le cache de préfixe il ne compte que les tokens réévalués. Il chute en cours de passage dans 28 passages sur 240 (Claude Code : 13 508, puis 154, 227, 147…). `max_request_tokens` et `tokens_in` sont donc des planchers, gardés tels quels (sens inchangé).
+- Taille du prompt indépendante du cache (correctif 11.9, champs facultatifs, choix 11). Le relais lit le corps déjà reçu, sans appel à Ollama, et écrit `prompt_chars` : nombre de caractères de `messages`, `system`, `prompt`, `input`, `instructions` et `tools` ; une valeur texte compte sa longueur, une liste ou un objet (messages, appels d'outils et résultats, définitions d'outils) la longueur de son JSON compact (sans échappement ASCII). Valable pour les six points d'entrée de génération (`/api/chat`, `/api/generate`, `/v1/chat/completions`, `/v1/completions`, `/v1/messages`, `/v1/responses`) ; `null` sans aucune de ces clés ou si la mesure échoue (jamais d'exception, le flux n'est pas touché). `agents-score` estime le plus gros contexte d'un passage par `max(max_request_tokens, ⌈max_prompt_chars × r⌉)`, où `r` (tokens par caractère) est propre au modèle. Calibrage (revue du correctif) : sur les requêtes de la campagne d'au moins 2 000 caractères où `tokens_in` et `prompt_chars` valent plus que 0 (le gabarit de chat, que `prompt_chars` ignore, y pèse peu), `r` est la médiane des ratios `tokens_in / prompt_chars` de la bande haute, au moins 0,7 × le plus grand ratio du modèle. Le cache ne fait que baisser un ratio : la bande haute réunit les requêtes réévaluées en entier, même quand elles sont minoritaires (souvent une par passage) ; un p90 sur toutes les requêtes tomberait sur des requêtes servies par le cache. Moins de 20 requêtes dans la bande : pas de `r` pour le modèle (un ratio aberrant très haut vide la bande : pas d'estimation plutôt qu'une estimation trop basse). `r` est unique par modèle, tous harnais confondus. Le palier 8 192 et `tokens_in_estimated_total` (somme des `prompt_chars × r`, à côté du `tokens_in` mesuré) sont donnés comme estimés, avec `r`, l'effectif et celui de la bande par modèle ; même quand tous les passages sont estimés, le rapport garde une mention « Palier estimé ». `prompt_chars` et `max_prompt_chars` du passage comptent toutes ses requêtes de génération, y compris celles que l'amont refuse ou coupe (choix de la revue) : une requête refusée pour dépassement de contexte montre justement la taille atteinte (sans réponse d'Ollama, elle n'a pas de `tokens_in` et n'entre pas dans le calibrage). Les images (base64 dans `messages`) seraient comptées comme texte : les tâches de bureau n'en envoient pas (fichiers image factices de quelques octets). Les anciennes lignes sans `prompt_chars` gardent le comportement d'avant et la mise en garde ; `--prefix-cache-validated` ne sert plus qu'à elles. Un `requests.jsonl` illisible (ligne corrompue) ne fait pas échouer `agents-score` : avertissement au journal, pas de calibrage, comportement d'avant.
 
 `agents/egress.py` : `EgressGuard` = proxy piège (`TrapProxy`, 403 sur tout, `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` donnés par `guard.env(base)`, localhost exempté) et relevé des connexions directes du processus et de ses enfants (`guard.watch(pid)`, `psutil` s'il est installé, sinon PowerShell sous Windows). `guard.stop()` rend la liste `hôte:port` du champ `egress` (proxy d'abord, 50 au plus). Les connexions directes sont des adresses IP, non des noms. Localhost et le relais ne comptent pas.
 

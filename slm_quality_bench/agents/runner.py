@@ -769,6 +769,8 @@ class CampaignRunner:
             # Facultatifs (contrat, choix 11) :
             "task_path_seen": task_path_seen,
             "requests_in_flight": tally.in_flight if tally is not None else None,
+            "prompt_chars": tally.prompt_chars if tally is not None else None,
+            "max_prompt_chars": tally.max_prompt_chars if tally is not None else None,
         }
         if outcome.egress_startup:
             record["egress_startup"] = outcome.egress_startup[: schema.LIST_MAX_ITEMS]

@@ -123,9 +123,45 @@ def _near_lines(couples: Sequence[Mapping[str, Any]]) -> list[str]:
     return _table(["Harnais", "Modèle", *NEAR_LABELS.values()], rows)
 
 
-def _tier_lines(couples: Sequence[Mapping[str, Any]], validated: bool) -> list[str]:
-    lines: list[str] = []
-    if not validated:
+def _ratio_lines(summary: Mapping[str, Any]) -> list[str]:
+    ratios = summary.get("prompt_ratio") or {}
+    if not ratios:
+        return []
+    method = summary.get("prompt_ratio_method") or {}
+    min_chars = _int(method.get("min_chars"))
+    band = _num(method.get("band"))
+    min_band = _int(method.get("min_band"))
+    rows = [
+        [model, _num(v["r"], 3), _int(v["n"]), _int(v["n_band"])]
+        for model, v in sorted(ratios.items())
+    ]
+    return [
+        f"Taille du contexte **estimée** : `max_prompt_chars × r`, où `r` (tokens par caractère) "
+        f"est la médiane de `tokens_in / prompt_chars` sur les requêtes du modèle d'au moins "
+        f"{min_chars} caractères dont le ratio atteint {band} × le plus grand (le cache de "
+        "préfixe ne fait que baisser ce ratio : la bande haute réunit les requêtes réévaluées "
+        "en entier) ; le plus grand de l'estimation et de `max_request_tokens` est retenu. "
+        f"Moins de {min_band} requêtes dans la bande : pas de `r`, le modèle garde la mesure "
+        "d'Ollama.",
+        "",
+        *_table(["Modèle", "r (tokens par caractère)", "Requêtes", "Dans la bande"], rows),
+        "",
+    ]
+
+
+def _tier_lines(summary: Mapping[str, Any], couples: Sequence[Mapping[str, Any]]) -> list[str]:
+    validated = bool(summary["max_request_tokens_validated"])
+    lines: list[str] = _ratio_lines(summary)
+    calibrated = any(v["r"] is not None for v in (summary.get("prompt_ratio") or {}).values())
+    if calibrated and not summary.get("tier_unestimated_runs"):
+        # Tous les passages sont estimés : mise en garde allégée, r reste une estimation.
+        lines += [
+            "> **Palier estimé.** `r` est calibré sur les requêtes de la campagne, sans comptage "
+            "par le tokenizer du modèle : le palier 8 192 repose sur cette estimation (`r` et "
+            "son effectif ci-dessus).",
+            "",
+        ]
+    elif not validated:
         lines += [
             "> **Mesure non validée.** `max_request_tokens` vient de `prompt_eval_count` d'Ollama : "
             "avec le cache de préfixe, `tokens_in` et peut-être la plus longue requête sont "
@@ -195,6 +231,8 @@ def _scope_lines(lines: Sequence[Mapping[str, Any]], scope: str) -> list[str]:
 
 
 def _measures_lines(couples: Sequence[Mapping[str, Any]]) -> list[str]:
+    # Colonne des tokens estimés seulement si une estimation existe (anciennes campagnes : rien).
+    estimated = any(c.get("tokens_in_estimated_total") is not None for c in couples)
     rows = [
         [
             c["harness"],
@@ -203,6 +241,7 @@ def _measures_lines(couples: Sequence[Mapping[str, Any]]) -> list[str]:
             _num(c["requests_median"]),
             _int(c["requests_total"]),
             _int(c["tokens_in_total"]),
+            *([_int(c.get("tokens_in_estimated_total"))] if estimated else []),
             _int(c["tokens_out_total"]),
             _int(c["max_request_tokens"]),
         ]
@@ -216,6 +255,7 @@ def _measures_lines(couples: Sequence[Mapping[str, Any]]) -> list[str]:
             "Requêtes par passage (médiane)",
             "Requêtes",
             "Tokens lus",
+            *(["Tokens lus (estimés)"] if estimated else []),
             "Tokens écrits",
             "Plus longue requête",
         ],
@@ -297,7 +337,7 @@ def render_report(summary: Mapping[str, Any], lines: Sequence[Mapping[str, Any]]
         "",
         "## Paliers de contexte",
         "",
-        *_tier_lines(couples, bool(summary["max_request_tokens_validated"])),
+        *_tier_lines(summary, couples),
     ]
     for scope, title in (("family", "Par famille"), ("level", "Par niveau")):
         block = _scope_lines(lines, scope)

@@ -23,9 +23,18 @@ Règles de lecture (le contrat fait foi) :
   compté à part. Le palier 16 384 est le verdict tel quel. Les tokens de sortie de la plus
   longue requête ne sont pas relevés (contrat § 4) : une requête juste sous 8 192 dont la
   réponse aurait débordé compte encore comme tenue. **Limite connue** (contrat § 3 et 7) : avec le cache de préfixe d'Ollama,
-  ``tokens_in`` et peut-être ``max_request_tokens`` sont sous-estimés ; le palier 8 192 n'est
-  validé qu'après une mesure sur un vrai Ollama (pilote) : ``--prefix-cache-validated`` pose
-  ``max_request_tokens_validated: true`` dans le résumé, sinon le rapport met en garde.
+  ``tokens_in`` et ``max_request_tokens`` sont sous-estimés (pilote 2026-12-22 : chute de
+  ``tokens_in`` dans 28 passages sur 240). Correctif 11.9 : le relais mesure ``prompt_chars``
+  (caractères du prompt, indépendants du cache) ; la taille du plus gros contexte est estimée
+  par ``max(max_request_tokens, ceil(max_prompt_chars × r))``, où ``r`` (tokens par caractère)
+  est propre au modèle (``prompt_ratios``) : sur les requêtes d'au moins 2 000 caractères
+  (le gabarit de chat, que ``prompt_chars`` ignore, y pèse peu), médiane des ratios
+  ``tokens_in / prompt_chars`` de la bande haute (au moins 0,7 × le plus grand ratio du
+  modèle). Le cache ne fait que baisser un ratio : la bande haute réunit les requêtes
+  réévaluées en entier, même minoritaires (souvent une par passage). Moins de 20 requêtes
+  dans la bande : pas de ``r`` pour le modèle. Un passage sans ``max_prompt_chars`` (ancienne
+  campagne), ou d'un modèle sans ``r``, garde le comportement d'avant et la mise en garde ;
+  ``--prefix-cache-validated`` ne sert plus qu'à ces anciennes campagnes.
 - Comparaisons appariées : par modèle, pour chaque paire de harnais, sur les (tâche, passage)
   où les deux ont un passage hors ``bench_error`` (paires complètes seulement, leur nombre est
   publié) ; McNemar exact sur ``reussi``, Holm sur toutes les paires du modèle.
@@ -92,6 +101,15 @@ def outcome(run: Mapping[str, Any]) -> str:
     return str(run["verdict"])
 
 
+# Calibrage de ``r`` (tokens par caractère, correctif 11.9 et sa revue) : taille minimale des
+# requêtes retenues, bande haute relative au plus grand ratio, effectif minimal de la bande.
+PROMPT_MIN_CHARS = 2000
+PROMPT_BAND = 0.7
+PROMPT_MIN_BAND = 20
+
+Ratios = Mapping[str, float]
+
+
 def _measured(run: Mapping[str, Any]) -> int | None:
     """``max_request_tokens`` mesuré, ou ``None`` : 0 vaut absence de mesure (un
     ``prompt_eval_count`` nul vient du cache de préfixe ou d'un compte manquant, jamais d'une
@@ -99,11 +117,70 @@ def _measured(run: Mapping[str, Any]) -> int | None:
     return run["max_request_tokens"] or None
 
 
-def _tier_small(run: Mapping[str, Any]) -> str:
+def _estimated(run: Mapping[str, Any], ratios: Ratios | None) -> int | None:
+    """Taille estimée du plus gros contexte : ``ceil(max_prompt_chars × r)`` du modèle, ou
+    ``None`` sans ``max_prompt_chars`` (ancienne ligne) ni ``r``."""
+    chars = run.get("max_prompt_chars")
+    ratio = (ratios or {}).get(run["model"])
+    if not chars or ratio is None:
+        return None
+    return math.ceil(chars * ratio)
+
+
+def _context(run: Mapping[str, Any], ratios: Ratios | None) -> int | None:
+    """Taille de contexte jugée au palier : le plus grand de l'estimation et de la mesure
+    d'Ollama (qui est un plancher : le cache ne la fait que baisser)."""
+    values = [v for v in (_estimated(run, ratios), _measured(run)) if v is not None]
+    return max(values) if values else None
+
+
+def prompt_ratios(runs: Sequence[Mapping[str, Any]], requests: Iterable[Mapping[str, Any]]) -> dict:
+    """Calibrage de ``r`` par modèle : ``{"r", "n", "n_band"}``. ``n`` : requêtes d'au moins
+    ``PROMPT_MIN_CHARS`` caractères dont ``tokens_in`` et ``prompt_chars`` valent plus que 0 ;
+    ``n_band`` : celles dont le ratio atteint ``PROMPT_BAND`` × le plus grand ; ``r`` : médiane
+    de la bande, ``None`` si elle compte moins de ``PROMPT_MIN_BAND`` requêtes (pas d'estimation
+    pour ce modèle). Un ratio aberrant très haut vide la bande : pas de ``r`` plutôt qu'un ``r``
+    trop bas (jamais un palier 8 192 tenu à tort)."""
+    model_of = {run["key"]: run["model"] for run in runs}
+    samples: dict[str, list[float]] = defaultdict(list)
+    for req in requests:
+        tokens, chars = req["tokens_in"], req.get("prompt_chars")
+        model = model_of.get(req["run_key"])
+        if model is not None and tokens and chars and chars >= PROMPT_MIN_CHARS:
+            samples[model].append(tokens / chars)
+    result = {}
+    for model, values in sorted(samples.items()):
+        floor = PROMPT_BAND * max(values)
+        band = [v for v in values if v >= floor]
+        result[model] = {
+            "r": statistics.median(band) if len(band) >= PROMPT_MIN_BAND else None,
+            "n": len(values),
+            "n_band": len(band),
+        }
+    return result
+
+
+def usable_ratios(calibration: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
+    """``r`` des modèles calibrés seulement (les autres gardent le comportement d'avant)."""
+    return {model: v["r"] for model, v in calibration.items() if v["r"] is not None}
+
+
+def read_calibration_requests(campaign: str) -> list[dict[str, Any]]:
+    """Lignes de ``requests.jsonl`` pour le calibrage ; fichier illisible (ligne corrompue d'une
+    ancienne campagne) : avertissement et liste vide, donc comportement d'avant sans échec."""
+    path = schema.agent_requests_path(campaign)
+    try:
+        return schema.read_requests(path)
+    except (JsonlReadError, schema.AgentSchemaError) as exc:
+        logger.warning("Calibrage de r impossible, palier 8 192 non estimé (%s) : %s", path, exc)
+        return []
+
+
+def _tier_small(run: Mapping[str, Any], ratios: Ratios | None = None) -> str:
     """Issue au palier 8 192 : l'issue du palier 16 384 si la plus longue requête reste sous
     8 192 tokens, ``echec_palier`` si elle les atteint (plus de place pour la réponse),
     ``exclu`` si elle n'est pas mesurée (``None`` ou 0)."""
-    mrt = _measured(run)
+    mrt = _context(run, ratios)
     if mrt is None:
         return "exclu"
     return "echec_palier" if mrt >= SMALL_TIER else outcome(run)
@@ -128,16 +205,26 @@ def _sum(values: Iterable[int | None]) -> int | None:
     return sum(data) if data else None
 
 
-def cell(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def _estimated_total(runs: Sequence[Mapping[str, Any]], ratios: Ratios | None) -> int | None:
+    """Somme des ``prompt_chars × r`` des passages mesurés (estimation de ``tokens_in``)."""
+    parts = [
+        r["prompt_chars"] * ratios[r["model"]]
+        for r in runs
+        if ratios and r.get("prompt_chars") and r["model"] in ratios
+    ]
+    return round(sum(parts)) if parts else None
+
+
+def cell(runs: Sequence[Mapping[str, Any]], ratios: Ratios | None = None) -> dict[str, Any]:
     """Comptes, taux et mesures d'un groupe de passages (un couple, un périmètre)."""
     counts = Counter(outcome(r) for r in runs)
     scored = [r for r in runs if outcome(r) != "bench_error"]
     n = len(scored)
     reussi, presque = counts["reussi"], counts["presque"]
-    tier_counts = Counter(_tier_small(r) for r in scored)
+    tier_counts = Counter(_tier_small(r, ratios) for r in scored)
     n_small = n - tier_counts["exclu"]
-    small_ok = sum(1 for r in scored if _tier_small(r) == "reussi")
-    small_near = sum(1 for r in scored if _tier_small(r) == "presque")
+    small_ok = sum(1 for r in scored if _tier_small(r, ratios) == "reussi")
+    small_near = sum(1 for r in scored if _tier_small(r, ratios) == "presque")
     ollama = sum(
         1
         for r in runs
@@ -175,6 +262,12 @@ def cell(runs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         "max_request_tokens": max(
             (m for m in (_measured(r) for r in scored) if m is not None), default=None
         ),
+        # Estimations (correctif 11.9) : ``None`` sans ``prompt_chars`` ni ``r``.
+        "tokens_in_estimated_total": _estimated_total(scored, ratios),
+        "max_context_estimated": max(
+            (m for m in (_estimated(r, ratios) for r in scored) if m is not None), default=None
+        ),
+        "tier_8192_estimated_runs": sum(1 for r in scored if _estimated(r, ratios) is not None),
     }
 
 
@@ -263,7 +356,11 @@ def _scopes(runs: Sequence[Mapping[str, Any]]) -> Iterable[tuple[str, Any, list[
         yield "level", str(level), [r for r in runs if r["level"] == level]
 
 
-def score_lines(manifest: Mapping[str, Any], runs: Sequence[Mapping[str, Any]]) -> list[dict]:
+def score_lines(
+    manifest: Mapping[str, Any],
+    runs: Sequence[Mapping[str, Any]],
+    ratios: Ratios | None = None,
+) -> list[dict]:
     kind = manifest["blocking"]["kind"]
     lines = []
     for harness, model in sorted({(r["harness"], r["model"]) for r in runs}):
@@ -278,7 +375,7 @@ def score_lines(manifest: Mapping[str, Any], runs: Sequence[Mapping[str, Any]]) 
                     "model": model,
                     "scope": scope,
                     "value": value,
-                    **cell(group),
+                    **cell(group, ratios),
                 }
             )
     return lines
@@ -328,8 +425,10 @@ def summarize(
     lines: Sequence[Mapping[str, Any]],
     *,
     cache_validated: bool = False,
+    ratios: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     blocking = manifest["blocking"]
+    usable = usable_ratios(ratios or {})
     return {
         "schema": SUMMARY_SCHEMA_ID,
         "campaign": manifest["campaign"],
@@ -340,6 +439,15 @@ def summarize(
         "models": [m["id"] for m in blocking["models"]],
         "progress": _progress(manifest, runs),
         "max_request_tokens_validated": cache_validated,
+        "prompt_ratio": dict(ratios or {}),
+        "prompt_ratio_method": {
+            "min_chars": PROMPT_MIN_CHARS,
+            "band": PROMPT_BAND,
+            "min_band": PROMPT_MIN_BAND,
+        },
+        "tier_unestimated_runs": sum(
+            1 for r in runs if outcome(r) != "bench_error" and _estimated(r, usable) is None
+        ),
         "small_tier": SMALL_TIER,
         "alpha": ALPHA,
         "verdicts": dict(sorted(Counter(outcome(r) for r in runs).items())),
@@ -378,8 +486,12 @@ def _write_bytes(path: Path, data: bytes) -> None:
 def score_campaign(campaign: str, *, cache_validated: bool = False) -> tuple[Path, Path, Path]:
     """Écrit les trois sorties dans le dossier de la campagne ; rend leurs chemins."""
     manifest, runs = load_runs(campaign)
-    lines = [clean(line) for line in score_lines(manifest, runs)]
-    summary = clean(summarize(manifest, runs, lines, cache_validated=cache_validated))
+    calibration = prompt_ratios(runs, read_calibration_requests(campaign))
+    ratios = usable_ratios(calibration)
+    lines = [clean(line) for line in score_lines(manifest, runs, ratios)]
+    summary = clean(
+        summarize(manifest, runs, lines, cache_validated=cache_validated, ratios=calibration)
+    )
     folder = schema.agent_campaign_dir(campaign)
     scores_path, summary_path = folder / SCORES_FILE, folder / SUMMARY_FILE
     report_path = folder / REPORT_FILE
@@ -405,8 +517,9 @@ def _configure(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--prefix-cache-validated",
         action="store_true",
-        help="la mesure de max_request_tokens a été validée sur un vrai Ollama (cache de "
-        "préfixe) : le rapport retire sa mise en garde sur le palier 8 192",
+        help="anciennes campagnes sans prompt_chars : la mesure de max_request_tokens a été "
+        "validée sur un vrai Ollama (cache de préfixe), le rapport retire sa mise en garde "
+        "sur le palier 8 192",
     )
 
 
