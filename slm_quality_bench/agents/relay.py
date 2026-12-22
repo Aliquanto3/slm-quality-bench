@@ -34,7 +34,7 @@ from urllib.parse import urlsplit
 
 import httpx2
 
-from ..common.canonical import plain_json, utc_now
+from ..common.canonical import canonical_bytes, plain_json, utc_now
 from .schema import NUM_CTX, REQUEST_SCHEMA_ID, request_key, validate_request
 
 logger = logging.getLogger(__name__)
@@ -203,7 +203,7 @@ def prompt_chars(body: Any) -> int | None:
             if isinstance(value, str):
                 total += len(value)
             else:
-                total += len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+                total += len(canonical_bytes(value).decode("utf-8"))  # JSON compact, AD-4
         return total if found else None
     except Exception:  # noqa: BLE001 - une erreur de mesure ne coupe jamais le flux
         return None

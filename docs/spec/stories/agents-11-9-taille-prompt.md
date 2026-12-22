@@ -32,9 +32,9 @@ Pilote `agents-pilote-20261221` (mesure du 2026-12-22) : `tokens_in` d'une requ�
 
 ## Revue
 
-### Passe 1 (2026-12-22, SHA revu 00e0002, CI verte)
+### Passe 1 (2026-12-22, SHA revu 00e0002, CI verte après correctif)
 
-Branche à jour de `main` (aucun écart). Pilote `agents-pilote-20261221` rescoré sur une copie : résumé, lignes et rapport identiques à `main` hors clés nouvelles (`prompt_ratio` vide, colonne estimée masquée).
+CI de 00e0002 rouge (`test_json_dumps_only_in_canonical` : `json.dumps` dans `relay.prompt_chars`, hors `common/canonical.py`, AD-4) : corrigé par `canonical_bytes` (même longueur : JSON compact, sans échappement ASCII), puis revue sur le diff, correctif compris. Branche à jour de `main` (aucun écart). Pilote `agents-pilote-20261221` rescoré sur une copie : résumé, lignes et rapport identiques à `main` hors clés nouvelles (`prompt_ratio` vide, colonne estimée masquée).
 
 - Important, high, second avis 1 (`scoring.py`, p90 dominé par les requêtes servies par le cache) : corrigé. `r` = médiane de la bande haute (≥ 0,7 × le plus grand ratio du modèle). Simulation 1 requête réévaluée sur 10, gabarit de 40 tokens, r vrai 0,25 : 0,257 (l'ancien p90 donnait 0,095) ; test `test_ratio_survives_a_prefix_cache_serving_most_requests`.
 - Important, medium, second avis 2 (pas d'effectif minimal) : corrigé. Moins de 20 requêtes dans la bande : `r` à `null`, comportement d'avant et mise en garde ; `n` et `n_band` au résumé et au rapport.
