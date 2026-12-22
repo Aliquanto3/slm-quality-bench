@@ -1,0 +1,20 @@
+# Campagne d'agents agents-bureau-moe-20261223 (story 11.9) : la campagne de bureau
+# agents-bureau-20261222 rejouée à l'identique (10 harnais, 24 tâches, 3 passages, délai et
+# plafond) sur les trois MoE ajoutés le 2026-12-23 par Anaël, donc comparable. Ordre : du plus
+# léger au plus lourd ; qwen3.6:35b-a3b vise l’usage nocturne en autonomie, seule tâche du PC (RAM au-delà de la règle des
+# 2 Gio libres), puis qwen4-ud:35b-a3b-iq1_s (même usage, ajouté par Anaël le 2026-12-23, version
+# à 1 bit, modèle distinct de Qwen4), en dernier. Un modèle qui échoue à l'essai agents-fumee-moe-20261223
+# (chargement, mémoire, projection) est retiré de cette liste avant le lancement. Fin exigée avant
+# le 2027-01-01 (pause des mises à jour de Windows) : plafond de 24 h par modèle.
+kind: agents
+task_kind: bureau
+harnesses: [temoin, pi, mini_swe_agent, codeaf, copilot, goose, codex, opencode, vibe, claude_code]
+models:
+  - hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M
+  - gemma4:26b-a4b-it-qat
+  - qwen3.6:35b-a3b
+  - qwen4-ud:35b-a3b-iq1_s
+passes: 3
+model_cap_h: 24
+bench_error_limit: 5
+sync: true
