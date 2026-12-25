@@ -419,3 +419,21 @@ Arbitrages d'Anaël du 2026-12-20, pris pour EvalDojo (spec `spec-eval-dojo-lot-
   - À relever : `temperature`, `top_p`, `logprobs`, sortie structurée, version servie renvoyée par l'API.
   - La page Azure des modèles de raisonnement (MàJ 2026-12-16) se contredit : son texte réserve `temperature` et `logprobs` à GPT-6 Astra, son tableau les donne aux huit GPT-6.
   - Le résultat, consigné une fois sous `docs/mesures/`, sert aux deux projets.
+
+## Comparaison avec le Local LLM Leaderboard de Hugging Face (2026-12-23)
+
+- **Source** : https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard (`index.json`, `results.json` et page de méthode, indice v0.1 preview du 2026-12-20, données mises à jour le 2026-12-23 à 03:54 UTC). Indice : moitié DeepSWE (113 tâches), moitié Terminal-Bench 2.1 (88 tâches), harnais Pi 1.10.0, un essai par tâche, contexte de 262 144 tokens, GPU H200 et RTX PRO 6000. 64 runs classés, sur 8 modèles de base.
+- **Portée** : il classe des agents de code sur gros GPU, pas des petits modèles pour la bureautique en français. Il ne teste aucun modèle recommandé par ce banc, et sa configuration la plus légère demande 12,6 Go de VRAM (calculée à plein contexte). Il recoupe surtout le banc harnais × SLM. Ses scores ne se comparent pas à ceux d'ici.
+- **Seul modèle commun, Qwen4 35B-A3B** (quantifications Unsloth ; empreintes des fichiers non comparées) :
+
+  | | 2 bits | 1 bit (UD-IQ1_S, 21,3 Go) | Écart |
+  |---|---|---|---|
+  | Hugging Face, indice | 58,3 [51,5 ; 65,1] (UD-Q2_K_XL, 27,7 Go) | 39,1 [32,5 ; 46,0] | −19 points |
+  | `qwen4-ud-20261208`, think_on | 75,5 % (UD-IQ2_XXS, 23,4 Go) | 72,3 % | −3,3 points (distingué) |
+  | `qwen4-ud-20261208`, think_off | 72,0 % | 71,4 % | −0,6 point (non distingué) |
+
+  Le 1 bit coûte peu sur des questions courtes et beaucoup sur de longues tâches d'agent. Réserve : les fichiers 2 bits diffèrent, une partie de l'écart peut venir de là. À retenir : un bon score à l'usage `tools` ne garantit pas un bon agent ; ne pas en déduire les résultats du banc harnais, surtout pour un modèle très quantifié.
+- **Effet du harnais** : d'après leur page de méthode, passer de terminus-2 à Pi fait perdre 1 à 8 points sur DeepSWE à la plupart des Qwen4 et en fait gagner environ 10 à Inkling 2 Mini. L'effet dépend donc du modèle, ce que le banc harnais cherche à mesurer.
+- **Muse Glimmer 1.5 30B (Meta, Apache 2.0), non admis** : 69,0 à l'indice avec un fichier IQ3_XXS de 11,3 Go. Modèle dense : il déborderait des 8 Go de la tour, sans doute trop lentement (non mesuré). **Condition de reprise** : une carte de 16 Go ou plus.
+- **Flint et Inkling 2 Mini** : bas du classement (26,8 à 36,1 pour Flint v1.1 ; 34,5 à 45,6 pour les runs Inkling relevés). Rien qui justifie de relancer Flint ni d'avancer Inkling.
+- **Limites de cette référence** : préversion dont les poids et les tâches peuvent changer, un seul essai par tâche, intervalles d'environ ± 7 points (la plupart des variantes de Qwen4 se chevauchent), traces privées pour l'instant.
