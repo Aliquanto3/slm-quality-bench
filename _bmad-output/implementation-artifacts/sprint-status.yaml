@@ -1,5 +1,5 @@
 # Statuts du run « nouveaux petits modèles et moteur llama.cpp » (run-autonome.md).
-last_updated: 2026-12-21 10:38
+last_updated: 2026-12-21 15:11
 development_status:
   epic-1: done
   1-1-releve-aa-v5: done
@@ -32,3 +32,15 @@ development_status:
   decision-5a-scores-aiguillage: backlog
   decision-6-campagne: backlog
   decision-5b-rapport: backlog
+  # Banc harnais × SLM, epic 11 (= epic 7 de la fiche ; run-autonome.md du 2026-12-21)
+  epic-11: in-progress
+  11-1-contrat-agents: done
+  11-2-relais-proxy: done
+  11-3-taches-fichiers-tableurs: done
+  11-4-taches-texte-scripts: done
+  11-5-adaptateurs-a: done
+  11-6-adaptateurs-b: done
+  11-7-runner-sync: backlog
+  11-8-scores-rapport: backlog
+  11-9-pilote-campagnes: backlog
+  11-10-taches-code: backlog
