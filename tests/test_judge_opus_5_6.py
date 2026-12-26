@@ -145,13 +145,13 @@ def test_refusal_is_an_unjudged_unit_counted_in_the_manifest(fake):
         assert line["verdict"] is None  # jamais un verdict faux
         assert line["error"] == "refus du modèle (refusal)"
         assert line["refusal"] == {"category": "cyber"}
-        assert line["attempts"] == 3  # mêmes essais qu'un échec propre à l'unité
+        assert line["attempts"] == 1  # écrit dès la première réponse, sans renvoi
         assert line["tokens"] == {"input": 1000, "output": 100}  # facturé malgré le refus
     for key, line in lines.items():
         if not key.endswith("|c3"):
             assert "refusal" not in line and line["verdict"] is True and line["error"] is None
-    # Un lot complet, puis deux lots des seules clés refusées.
-    assert [len(requests) for _, requests in fake.batches.created] == [8, 2, 2]
+    # Un seul lot : un refus n'est jamais renvoyé (il serait facturé à nouveau).
+    assert [len(requests) for _, requests in fake.batches.created] == [8]
     assert {r["params"]["model"] for _, reqs in fake.batches.created for r in reqs} == {
         "claude-opus-5-6"
     }
@@ -164,7 +164,7 @@ def test_refusal_is_an_unjudged_unit_counted_in_the_manifest(fake):
     # Reprise : aucune unité refusée renvoyée, manifeste inchangé, aucun avertissement.
     before = _manifest_bytes()
     assert _judge() == 0
-    assert len(fake.batches.created) == 3
+    assert len(fake.batches.created) == 1
     assert _manifest_bytes() == before
     assert "informative.refusals" not in _log()
 
@@ -187,20 +187,63 @@ def test_refusal_category_is_read_tolerantly(fake, details, expected):
     assert line["verdict"] is None
 
 
-def test_refusal_then_verdict_on_retry_is_a_plain_verdict(fake):
+def test_refusal_is_never_resubmitted_while_other_unit_errors_are(fake):
     build_campaign(writing=1)
 
     def outcome(params, number):
-        if number == 1 and "Critère synthétique 3 ?" in params["messages"][0]["content"]:
+        content = params["messages"][0]["content"]
+        if number == 1 and "Critère synthétique 3 ?" in content:
             return _refused(SimpleNamespace(category="cyber"))
+        if number == 1 and "Critère synthétique 2 ?" in content:
+            return SimpleNamespace(type="succeeded", message=message("illisible"))
         return default_outcome(params, number)
 
     fake.batches.outcome = outcome
     assert _judge() == 0
-    (line,) = [line for line in _lines() if line["criterion"] == "c3"]
-    assert line["verdict"] is False and line["error"] is None and line["attempts"] == 2
-    assert "refusal" not in line
-    assert "refusals" not in json.loads(_manifest_bytes())["informative"]
+    lines = {line["criterion"]: line for line in _lines()}
+    assert lines["c3"]["refusal"] == {"category": "cyber"} and lines["c3"]["attempts"] == 1
+    # Un verdict illisible reste renvoyé (échec propre à l'unité, max_attempts lots).
+    assert lines["c2"]["error"] is None and lines["c2"]["attempts"] == 2
+    assert "refusal" not in lines["c2"]
+    assert [len(requests) for _, requests in fake.batches.created] == [4, 1]
+    assert json.loads(_manifest_bytes())["informative"]["refusals"] == 1
+
+
+def test_unreadable_judgment_lines_never_reset_the_refusal_count(fake):
+    build_campaign(writing=1)
+    fake.batches.outcome = _refuse_c3(None)
+    assert _judge() == 0
+    path = paths.judgment_path(CAMPAIGN, JUDGE_ID)
+    raw = path.read_bytes().splitlines(keepends=True)
+    path.write_bytes(raw[0] + b"{pas du json\n" + b"".join(raw[1:]))
+    before = _manifest_bytes()
+    manifest = json.loads(before)
+    assert manifest["informative"]["refusals"] == 1
+    assert _judge() == 1  # la relance refuse le fichier illisible avant tout jugement
+    assert commands.count_refusals(path) is None
+    # Appel direct (fin de lancement sur un fichier devenu illisible) : compteur intact.
+    manifest_path = paths.judgment_manifest_path(CAMPAIGN, JUDGE_ID)
+    commands.record_refusals(manifest_path, manifest, path)
+    assert _manifest_bytes() == before and manifest["informative"]["refusals"] == 1
+
+
+def test_refusal_count_failure_never_hides_the_original_error(fake, monkeypatch):
+    build_campaign(writing=1)
+
+    def outcome(params, number):
+        if "Critère synthétique 3 ?" in params["messages"][0]["content"]:
+            return _refused(None)
+        return _retention_errored(params, number)
+
+    def broken(*args, **kwargs):
+        raise OSError("disque plein")
+
+    fake.batches.outcome = outcome
+    monkeypatch.setattr(commands, "update_informative", broken)
+    assert _judge() == 1  # JudgeLaunchError (conservation), pas l'OSError du manifeste
+    log = _log()
+    assert GUIDE in log
+    assert "Compteur de refus du manifeste non mis à jour (OSError)" in log
 
 
 def test_judge_without_refusal_never_rewrites_its_manifest(fake):

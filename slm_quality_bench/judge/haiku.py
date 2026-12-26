@@ -18,8 +18,9 @@ contiennent. Issue d'une clé :
 - ``transient`` (``expired``, ``canceled``, ``errored`` hors ``invalid_request_error``, résultat
   absent) : aucune ligne, clé resoumise jusqu'à ``max_attempts``, puis sortie code 1 ;
 - ``unit`` (``errored`` ``invalid_request_error``, refus, troncature, verdict illisible) : ligne
-  ``error`` au ``max_attempts``-ième lot. Refus (``stop_reason: "refusal"``, story I) : même
-  traitement, la ligne porte en plus ``refusal`` (``stop_details.category`` s'il est donné) ;
+  ``error`` au ``max_attempts``-ième lot. Refus (``stop_reason: "refusal"``, story I) : ligne
+  écrite dès la première réponse, sans renvoi (refus quasi déterministe des classifieurs, qu'un
+  renvoi facturerait à nouveau), portant ``refusal`` (``stop_details.category`` s'il est donné) ;
   unité non jugée, jamais un verdict faux, comptée à part (manifeste, rapport de calibration).
 
 Conservation des données (Opus 5.6, story I) : une erreur 400 dont le message cite « retention »
@@ -411,7 +412,11 @@ class HaikuJudge(Judge):
                         model_version=model_version,
                     ),
                 )
-            elif outcomes[key] == "unit" and attempts[key] >= self.max_attempts:
+            elif outcomes[key] == "unit" and (
+                attempts[key] >= self.max_attempts or key in refusals
+            ):
+                # Refus : écrit dès la première réponse (quasi déterministe, un renvoi serait
+                # facturé sans rien changer) ; autres échecs propres : au max_attempts-ième lot.
                 session.write(
                     unit,
                     Verdict(

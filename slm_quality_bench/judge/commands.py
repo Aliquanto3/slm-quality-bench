@@ -538,8 +538,10 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                             len(inputs.units) - len(pending),
                             len(pending),
                         )
+                        failed = True  # une exception en cours n'est jamais masquée
                         try:
                             completed = engine.run(pending, session)
+                            failed = False
                         except DecisionMetadataError as exc:
                             if server is None:
                                 raise
@@ -548,7 +550,16 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                             ) from None
                         finally:
                             _log_summary(session, lines.path, budget)
-                            record_refusals(manifest_path, existing, lines.path)
+                            try:
+                                record_refusals(manifest_path, existing, lines.path)
+                            except Exception as exc:
+                                if not failed:
+                                    raise
+                                logger.warning(
+                                    "Compteur de refus du manifeste non mis à jour (%s) ; "
+                                    "relevé au prochain lancement",
+                                    type(exc).__name__,
+                                )
                     finally:
                         if batches is not None:
                             batches.close()
@@ -568,22 +579,23 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
     return completed
 
 
-def count_refusals(path: Path) -> int:
+def count_refusals(path: Path) -> int | None:
     """Lignes refusées par le modèle (champ ``refusal``, story I) de ``judgment.jsonl`` ; 0 si
-    le fichier est absent ou illisible (sa lecture à l'ouverture lèvera l'erreur)."""
+    le fichier est absent, ``None`` s'il est illisible (sa lecture à l'ouverture lèvera l'erreur ;
+    le compteur du manifeste n'est alors pas touché)."""
     if not path.exists():
         return 0
     try:
         return sum(1 for line in read_jsonl(path) if line.get("refusal") is not None)
     except JsonlReadError:
-        return 0
+        return None
 
 
 def record_refusals(manifest_path: Path, manifest: dict[str, Any], lines_path: Path) -> None:
     """Compteur de refus du manifeste de jugement (``informative.refusals``) : réécrit seulement
     s'il change ; un dossier sans refus n'est jamais réécrit (``blocking`` inchangé)."""
     count = count_refusals(lines_path)
-    if count == manifest["informative"].get("refusals", 0):
+    if count is None or count == manifest["informative"].get("refusals", 0):
         return
     manifest.update(update_informative(manifest_path, manifest, {"refusals": count}))
     logger.info("Manifeste du jugement : %d unité(s) refusée(s) par le modèle consignée(s)", count)

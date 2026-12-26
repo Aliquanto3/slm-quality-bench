@@ -7,8 +7,8 @@ par entrée de ``judges.yaml``, et règle des pannes (AD-13 transposé).
   reste à juger.
 - **Échec propre à l'unité**, service vivant (4xx, verdict illisible, refus, troncature) :
   ``UnitError`` ; après ``max_attempts`` essais, ligne ``error`` (``verdict = null``),
-  définitive (AD-12). Un refus (``RefusalError``) porte en plus ``refusal`` (story I) : unité
-  non jugée, comptée à part, jamais un verdict faux.
+  définitive (AD-12). Un refus (``RefusalError``, story I) est écrit dès le premier essai, avec
+  ``refusal`` : unité non jugée, comptée à part, jamais un verdict faux.
 
 Les messages d'erreur ne citent jamais de texte de question ni de réponse : statut HTTP, type
 d'erreur ou raison rédigée par le banc seulement.
@@ -84,7 +84,8 @@ class UnitError(Exception):
 
 class RefusalError(UnitError):
     """Refus du modèle (``stop_reason: "refusal"``, juges Anthropic) : traité comme un échec
-    propre à l'unité (mêmes essais), puis ligne marquée ``refusal`` sans verdict (story I).
+    propre à l'unité, écrit dès le premier essai (sans renvoi) en ligne marquée ``refusal``
+    sans verdict (story I).
 
     ``category`` : ``stop_details.category`` de la réponse, ``None`` s'il est absent."""
 
