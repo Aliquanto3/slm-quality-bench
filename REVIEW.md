@@ -39,6 +39,7 @@ Points vérifiés par le relecteur, humain ou agent, sur chaque diff. Un écart 
 - Reprise (AD-12) : écriture atomique, pas de doublon de clé, manifeste comparé avant toute ligne.
 - Tout processus lancé (`llama-server`) est arrêté dans un `finally` et à l'arrêt propre ; aucun orphelin qui garde la VRAM.
 - `STOP` et SIGINT ne lèvent qu'un drapeau lu entre deux questions.
+- Un appel fait dans un `finally` qui peut lever (écriture de manifeste, compteur) ne masque jamais l'exception en cours : il la journalise si une exception est déjà en cours.
 
 ## 5. Hygiène des tests
 
