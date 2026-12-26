@@ -8,7 +8,8 @@ juge cloud : refus de toute question privée avant tout envoi ; juge local seule
 ``machine.lock`` (AD-12 : le juge cloud ne le prend pas, il peut juger une campagne finie pendant
 la génération d'une autre), puis ``/api/ps`` d'Ollama (un modèle chargé autre que le juge refuse
 le lancement, Ollama injoignable n'est qu'un avertissement) ; ``judgment.lock`` ; manifeste
-``phase = judgment`` écrit ou comparé ;
+``phase = judgment`` écrit ou comparé (seul ``informative.refusals``, compteur des refus du
+modèle, y est mis à jour en fin de lancement s'il change) ;
 ``keep_awake()`` ; ``StopFlag(judgment-<id>/STOP)`` lu entre deux unités ; boucle du juge ;
 à toute sortie d'un juge local, ``keep_alive: 0`` sur Ollama (``unload_after``, au mieux).
 
@@ -22,7 +23,8 @@ Codes de sortie :
 - 0 : jugement complet, ou arrêt propre (Ctrl+C, ``STOP``) ;
 - 1 : entrées incohérentes, génération de la campagne en cours, verrou occupé, modèle de
   génération chargé, manifeste différent à la reprise, question privée pour un juge cloud,
-  service en panne après ``max_attempts`` essais, lot refusé par l'API ;
+  service en panne après ``max_attempts`` essais, lot refusé par l'API (dont l'erreur 400 de
+  conservation des données d'Opus 5.6, sans réessai) ;
 - 2 : configuration invalide (``judges.yaml``, juge inconnu, ``endpoint`` nul, URL locale non
   locale, point d'accès local pour un juge non local, clé d'API absente de l'environnement,
   ``--max-cost-usd`` manquant pour un juge cloud, sha256 du GGUF d'un juge ``llamacpp`` différent
@@ -61,6 +63,7 @@ from ..common.manifest import (
     build_manifest,
     collect_informative,
     ensure_manifest,
+    update_informative,
 )
 from ..common.schemas import LegacyCampaignError
 from ..common.stop import StopFlag
@@ -470,6 +473,14 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                     "aucun (local)" if max_cost_usd is None else f"{max_cost_usd:g} $",
                 )
                 generation = inputs.manifest["blocking"]
+                judgment_path = paths.judgment_path(campaign, judge_id)
+                informative = collect_informative(
+                    checklist=None if gpu_result is None else {"gpu_check": gpu_result},
+                    prices=(None if judge.prices is None else {"judge": judge_id, **judge.prices}),
+                )
+                prior_refusals = count_refusals(judgment_path)
+                if prior_refusals:
+                    informative["refusals"] = prior_refusals  # reprise : déjà consigné
                 manifest = build_manifest(
                     phase="judgment",
                     campaign=campaign,
@@ -482,16 +493,10 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                     # Moteur de génération (AD-19) : recopié s'il est consigné (llama.cpp).
                     backend=generation.get("backend"),
                     backend_version=generation.get("backend_version"),
-                    informative=collect_informative(
-                        checklist=None if gpu_result is None else {"gpu_check": gpu_result},
-                        prices=(
-                            None if judge.prices is None else {"judge": judge_id, **judge.prices}
-                        ),
-                    ),
+                    informative=informative,
                 )
-                existing = ensure_manifest(
-                    paths.judgment_manifest_path(campaign, judge_id), manifest
-                )
+                manifest_path = paths.judgment_manifest_path(campaign, judge_id)
+                existing = ensure_manifest(manifest_path, manifest)
                 manifest_hash = blocking_hash(existing)
                 if engine is None:
                     engine = build_judge(judge, key)
@@ -499,9 +504,7 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                 with (
                     keep_awake(),
                     StopFlag(paths.judgment_stop_path(campaign, judge_id)) as stop,
-                    open_for_append(
-                        paths.judgment_path(campaign, judge_id), judgment_lock
-                    ) as lines,
+                    open_for_append(judgment_path, judgment_lock) as lines,
                 ):
                     batches = (
                         open_for_append(paths.batches_path(campaign, judge_id), judgment_lock)
@@ -545,6 +548,7 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
                             ) from None
                         finally:
                             _log_summary(session, lines.path, budget)
+                            record_refusals(manifest_path, existing, lines.path)
                     finally:
                         if batches is not None:
                             batches.close()
@@ -564,24 +568,49 @@ def judge_campaign(campaign: str, judge_id: str, max_cost_usd: float | None = No
     return completed
 
 
+def count_refusals(path: Path) -> int:
+    """Lignes refusées par le modèle (champ ``refusal``, story I) de ``judgment.jsonl`` ; 0 si
+    le fichier est absent ou illisible (sa lecture à l'ouverture lèvera l'erreur)."""
+    if not path.exists():
+        return 0
+    try:
+        return sum(1 for line in read_jsonl(path) if line.get("refusal") is not None)
+    except JsonlReadError:
+        return 0
+
+
+def record_refusals(manifest_path: Path, manifest: dict[str, Any], lines_path: Path) -> None:
+    """Compteur de refus du manifeste de jugement (``informative.refusals``) : réécrit seulement
+    s'il change ; un dossier sans refus n'est jamais réécrit (``blocking`` inchangé)."""
+    count = count_refusals(lines_path)
+    if count == manifest["informative"].get("refusals", 0):
+        return
+    manifest.update(update_informative(manifest_path, manifest, {"refusals": count}))
+    logger.info("Manifeste du jugement : %d unité(s) refusée(s) par le modèle consignée(s)", count)
+
+
 def _log_summary(session: Session, path: Any, budget: Budget) -> None:
     counts: Counter[str] = Counter()
     try:
         for line in read_jsonl(path):
+            if line.get("refusal") is not None:
+                counts["refusal"] += 1
             counts[
                 "error" if line.get("error") is not None else str(line.get("verdict")).lower()
             ] += 1
     except JsonlReadError:
         return
     logger.info(
-        "Ce lancement : %d ligne(s) écrite(s) dont %d en erreur, %.4f $ dépensés ; "
-        "fichier : %d vrai(s), %d faux, %d erreur(s)",
+        "Ce lancement : %d ligne(s) écrite(s) dont %d en erreur (%d refus du modèle), %.4f $ "
+        "dépensés ; fichier : %d vrai(s), %d faux, %d erreur(s) dont %d refus",
         session.written,
         session.errors,
+        session.refusals,
         budget.spent,
         counts["true"],
         counts["false"],
         counts["error"],
+        counts["refusal"],
     )
 
 

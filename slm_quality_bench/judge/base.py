@@ -7,7 +7,8 @@ par entrée de ``judges.yaml``, et règle des pannes (AD-13 transposé).
   reste à juger.
 - **Échec propre à l'unité**, service vivant (4xx, verdict illisible, refus, troncature) :
   ``UnitError`` ; après ``max_attempts`` essais, ligne ``error`` (``verdict = null``),
-  définitive (AD-12).
+  définitive (AD-12). Un refus (``RefusalError``) porte en plus ``refusal`` (story I) : unité
+  non jugée, comptée à part, jamais un verdict faux.
 
 Les messages d'erreur ne citent jamais de texte de question ni de réponse : statut HTTP, type
 d'erreur ou raison rédigée par le banc seulement.
@@ -81,6 +82,24 @@ class UnitError(Exception):
         super().__init__(reason)
 
 
+class RefusalError(UnitError):
+    """Refus du modèle (``stop_reason: "refusal"``, juges Anthropic) : traité comme un échec
+    propre à l'unité (mêmes essais), puis ligne marquée ``refusal`` sans verdict (story I).
+
+    ``category`` : ``stop_details.category`` de la réponse, ``None`` s'il est absent."""
+
+    def __init__(
+        self,
+        reason: str,
+        tokens: tuple[int, int] = (0, 0),
+        cost_usd: float = 0.0,
+        model_version: str | None = None,
+        category: str | None = None,
+    ):
+        super().__init__(reason, tokens, cost_usd, model_version)
+        self.category = category
+
+
 @dataclass(frozen=True)
 class Verdict:
     """Verdict d'une unité : booléen, ou ``None`` avec une erreur."""
@@ -96,6 +115,9 @@ class Verdict:
     rationale: str | None = None
     prompt: dict[str, str] | None = None
     model_version: str | None = None
+    # Refus du modèle (story I) : ``{"category": str | None}`` ; ``None`` hors refus. Exige
+    # ``verdict = None`` et une ``error``.
+    refusal: dict[str, str | None] | None = None
 
 
 @dataclass
@@ -112,6 +134,7 @@ class Session:
     batches: JsonlAppender | None = None
     written: int = 0
     errors: int = 0
+    refusals: int = 0
     schema_version: int = 1  # 2 pour un juge à justification (``rationale: true``)
 
     def write(self, unit: Unit, verdict: Verdict) -> None:
@@ -137,9 +160,14 @@ class Session:
             record["rationale"] = None if unit.private else verdict.rationale
             record["prompt"] = None if unit.private else verdict.prompt
             record["model_version"] = verdict.model_version
+        if verdict.refusal is not None:
+            # Champ facultatif (absent des anciennes lignes) : unité non jugée, jamais un faux.
+            record["refusal"] = {"category": verdict.refusal.get("category")}
         validate(record)
         self.writer.append(record)
         self.written += 1
+        if verdict.refusal is not None:
+            self.refusals += 1
         if verdict.error is not None:
             self.errors += 1
             logger.warning(

@@ -179,7 +179,7 @@ def _configurations(report: Mapping[str, Any]) -> list[str]:
                 _label_name(entry["id"]),
                 STATUS_LABELS["present"],
                 f"{fr_int(cov['lines'])}/{fr_int(cov['units'])} ({fr_percent(cov['share'])})",
-                fr_int(cov["errors"]),
+                _errors_cell(cov),
                 _usd(cost["total_usd"]),
                 _usd(cost["projected_usd"], 2),
                 _agreement_cell(entry["agreement"], used),
@@ -190,6 +190,66 @@ def _configurations(report: Mapping[str, Any]) -> list[str]:
             ]
         )
     return lines + _table(headers, rows)
+
+
+def _errors_cell(cov: Mapping[str, Any]) -> str:
+    """Erreurs, et refus du modèle à part s'il y en a (story I : jamais un verdict faux)."""
+    if "refusals" not in cov:
+        return fr_int(cov["errors"])
+    return f"{fr_int(cov['errors'])} + {fr_int(cov['refusals'])} refus"
+
+
+def _jury(report: Mapping[str, Any]) -> list[str]:
+    """Section « Jury » (``calibrate --jury``) ; rien sans le bloc ``jury``."""
+    block = report.get("jury")
+    if block is None:
+        return []
+    used = report["labels"]["used"]
+    lines = [
+        "",
+        "## Jury",
+        "",
+        "Juges demandés par `--jury`, dans l'ordre donné : accord avec les étiquettes humaines "
+        "(unités étiquetées à verdict booléen, Wilson à 95 %) et refus du modèle (lignes sans "
+        "verdict, hors de l'accord, jamais comptées comme un verdict faux).",
+        "",
+    ]
+    rows = []
+    for entry in block["judges"]:
+        if entry["status"] != "present":
+            rows.append([_label_name(entry["id"]), STATUS_LABELS[entry["status"]], DASH, DASH])
+            continue
+        rows.append(
+            [
+                _label_name(entry["id"]),
+                STATUS_LABELS["present"],
+                _agreement_cell(entry["agreement"], used),
+                f"{fr_int(entry['refusals'])}/{fr_int(entry['lines'])} "
+                f"({fr_percent(entry['refusal_rate'])})",
+            ]
+        )
+    lines += _table(["Juge", "Statut", "Accord avec les étiquettes", "Refus"], rows)
+    if block["pairs"]:
+        lines += [
+            "",
+            "Accord entre juges (unités où les deux ont un verdict booléen) :",
+            "",
+        ]
+        pair_rows = [
+            [
+                " / ".join(_label_name(j) for j in pair["judges"]),
+                fr_int(pair["n"]),
+                (
+                    DASH
+                    if pair["rate"] is None
+                    else f"{fr_percent(pair['rate'])} "
+                    f"{fr_interval(pair['ci_low'], pair['ci_high'])}"
+                ),
+            ]
+            for pair in block["pairs"]
+        ]
+        lines += _table(["Juges", "Unités", "Accord"], pair_rows)
+    return lines
 
 
 def _detail_rows(entry_id: str, block: Mapping[str, Any]) -> list[list[str]]:
@@ -623,6 +683,7 @@ def render_calibration(report: Mapping[str, Any]) -> str:
         *_header(report),
         *_judges(report),
         *_configurations(report),
+        *_jury(report),
         *_details(report),
         *_classes(report),
         *_qwen_bias(report),
