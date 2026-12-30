@@ -106,3 +106,11 @@ conservation, « si possible » dans la spec), non envoyé aujourd'hui.
 
 Proposé pour REVIEW.md : « Un garde-fou sur le destinataire d'une donnée privée couvre aussi les
 intermédiaires (OpenRouter) : hôte, modèle et hébergeur final. »
+
+### Passe 2 (2026-12-30, SHA revu b0830a6fa23544a6a4a4b0fed00ffa528f725b33, CI absente)
+
+Relecture du seul correctif de la passe 1 ; branche à jour de `origin/main` (0 commit de retard), sans
+PR, donc sans CI. Aucun constat nouveau. Les deux correctifs Important tiennent : la liste publique des
+hébergeurs d'OpenRouter ne compte que `google-ai-studio` et `google-vertex` pour Google, et les
+sorties de `mimo` restent intactes avec un autre juge. 41 tests passés sur les deux fichiers de la
+story. La suite complète reste à jouer par la CI de la PR avant fusion.
