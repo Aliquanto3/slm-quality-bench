@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import random
+import re
 import sys
 import time
 from collections import Counter
@@ -29,6 +30,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import openai
 
@@ -56,6 +58,55 @@ SYSTEM = (
 CHOICE_ASK = "Répondez par la seule clé de l'option choisie ({keys})."
 NOUL_ASK = "Répondez par un seul mot : oui ou non."
 _STRIP = "`'\"*.,;:!()[]{} \t\r\n"
+_SAFE_JUDGE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
+_GOOGLE_DOMAINS = ("googleapis.com", "google.com")
+_OPENROUTER_DOMAIN = "openrouter.ai"
+
+
+def _is_safe_judge_id(judge_id: str) -> bool:
+    return bool(
+        judge_id
+        and judge_id not in (".", "..")
+        and ".." not in judge_id
+        and _SAFE_JUDGE_ID.fullmatch(judge_id)
+    )
+
+
+def _endpoint_host(endpoint: str | None) -> str:
+    if not endpoint:
+        return ""
+    host = urlparse(endpoint).hostname or ""
+    return host.rstrip(".").lower()
+
+
+def _is_google_endpoint(endpoint: str | None) -> bool:
+    host = _endpoint_host(endpoint)
+    return any(host == domain or host.endswith(f".{domain}") for domain in _GOOGLE_DOMAINS)
+
+
+def _is_openrouter_endpoint(endpoint: str | None) -> bool:
+    host = _endpoint_host(endpoint)
+    return host == _OPENROUTER_DOMAIN or host.endswith(f".{_OPENROUTER_DOMAIN}")
+
+
+def classify_completion(
+    completion: Any, question: Mapping[str, Any]
+) -> tuple[str | bool | None, str]:
+    """Lit la réponse et son statut (``ok``, ``unreadable``, ``refusal``, ``truncated``)."""
+    choices = getattr(completion, "choices", None) or []
+    if not choices:
+        return None, "unreadable"
+    choice = choices[0]
+    finish_reason = getattr(choice, "finish_reason", None)
+    message = getattr(choice, "message", None)
+    refusal = getattr(message, "refusal", None)
+    has_refusal = bool(refusal.strip() if isinstance(refusal, str) else refusal)
+    if finish_reason == "content_filter" or has_refusal:
+        return None, "refusal"
+    if finish_reason == "length":
+        return None, "truncated"
+    answer = parse_answer(getattr(message, "content", None) or "", question)
+    return (answer, "ok") if answer is not None else (None, "unreadable")
 
 
 def build_messages(state: str, question: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -114,9 +165,14 @@ def request_once(client: Any, judge: Any, messages: list[dict[str, str]]) -> Any
         "messages": messages,
         "max_completion_tokens": judge.options["max_tokens"],
     }
+    extra_body: dict[str, Any] = {}
     thinking = judge.options.get("thinking")
     if thinking is not None:
-        kwargs["extra_body"] = {"thinking": dict(thinking)}
+        extra_body["thinking"] = dict(thinking)
+    if _is_openrouter_endpoint(judge.endpoint):
+        extra_body["provider"] = {"data_collection": "deny"}
+    if extra_body:
+        kwargs["extra_body"] = extra_body
     return client.chat.completions.create(**kwargs)
 
 
@@ -156,9 +212,11 @@ def draw_sample(
 
 
 def render_disagreements(
-    items: Sequence[Mapping[str, Any]], answers: Mapping[str, Mapping[str, Any]]
+    items: Sequence[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+    judge_id: str = JUDGE_ID,
 ) -> str:
-    blocks = ["# Désaccords entre l'auteur et mimo (fichier privé, hors dépôt)\n"]
+    blocks = [f"# Désaccords entre l'auteur et {judge_id} (fichier privé, hors dépôt)\n"]
     for item in items:
         diffs = []
         for qid, question in item["questions"].items():
@@ -175,7 +233,7 @@ def render_disagreements(
         for qid, question, other in diffs:
             blocks.append(f"- {qid} : {question['instructions']}")
             blocks.append(f"  - Réponse de l'auteur : {show(question, question['answer'])}")
-            blocks.append(f"  - Réponse de mimo : {show(question, other)}")
+            blocks.append(f"  - Réponse de {judge_id} : {show(question, other)}")
         blocks += [
             "",
             "État :",
@@ -261,6 +319,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--file", type=Path, help="YAML privé (défaut : private/decision-fr.yaml)")
     parser.add_argument("--out-dir", type=Path, help="dossier de sortie (défaut : review/…)")
+    parser.add_argument("--judge", default=JUDGE_ID, help="identifiant du juge (défaut : mimo)")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--max-cost-usd", type=float, default=DEFAULT_MAX_COST)
     parser.add_argument("--dry-run", action="store_true", help="aucun envoi : compte et coût")
@@ -274,10 +333,33 @@ def main(
     *,
     client: Any = None,
     sleep: Callable[[float], None] = time.sleep,
+    judges: Mapping[str, Any] | None = None,
+    judges_path: Path | None = None,
 ) -> int:
     args = parse_args(argv)
+    if not _is_safe_judge_id(args.judge):
+        print(
+            f"Identifiant de juge invalide pour un nom de fichier : {args.judge!r}",
+            file=sys.stderr,
+        )
+        return 2
     try:
-        judge = load_judges(paths.judges_config_path())[JUDGE_ID]
+        registry = (
+            judges if judges is not None else load_judges(judges_path or paths.judges_config_path())
+        )
+        if args.judge not in registry:
+            print(f"Juge inconnu dans judges.yaml : {args.judge!r}", file=sys.stderr)
+            return 2
+        judge = registry[args.judge]
+        if judge.kind != "openai_chat":
+            print(
+                f"Juge {args.judge!r} incompatible (kind={judge.kind!r}, attendu 'openai_chat').",
+                file=sys.stderr,
+            )
+            return 2
+        if not judge.endpoint or not str(judge.endpoint).strip():
+            print(f"Juge {args.judge!r} sans point d'accès (endpoint) valide.", file=sys.stderr)
+            return 2
         source = args.file or paths.private_source_path(SOURCE)
         items = load_private_entries(source, SOURCES[SOURCE])
     except (OSError, ValueError, KeyError) as exc:
@@ -287,8 +369,17 @@ def main(
         return 2
     if args.limit is not None:
         items = items[: args.limit]
+    if _is_google_endpoint(judge.endpoint):
+        disallowed = [item["id"] for item in items if item.get("cloud_ok") is not True]
+        if disallowed:
+            print(
+                f"Refus : le juge Google {judge.id!r} ne peut pas recevoir "
+                f"{len(disallowed)} question(s) non éligibles (cloud_ok != true).",
+                file=sys.stderr,
+            )
+            return 2
     out = args.out_dir or paths.data_root() / "review" / SOURCE
-    answers_path = out / "mimo_answers.jsonl"
+    answers_path = out / f"{judge.id}_answers.jsonl"
     done = read_done(answers_path)
     keys = {f"{i['id']}|{q}" for i in items for q in i["questions"]}
     done = {k: v for k, v in done.items() if k in keys}
@@ -337,22 +428,27 @@ def main(
                     )
                     code = 1
                     break
+                t0 = time.monotonic()
                 try:
                     completion = ask(client, judge, messages, sleep)
                 except (openai.APIError, RuntimeError) as exc:
                     print(f"Arrêt sur panne du service ({type(exc).__name__}).", file=sys.stderr)
                     code = 1
                     break
+                duration_s = round(max(0.0, time.monotonic() - t0), 4)
                 usage = getattr(completion, "usage", None)
                 tokens_in = int(getattr(usage, "prompt_tokens", 0) or 0)
                 tokens_out = int(getattr(usage, "completion_tokens", 0) or 0)
                 cost = request_cost(judge.prices, tokens_in, tokens_out)
                 spent += cost
-                choices = getattr(completion, "choices", None) or []
-                answer = None
-                if choices and choices[0].finish_reason not in ("length", "content_filter"):
-                    answer = parse_answer(choices[0].message.content or "", question)
-                row = {"key": f"{item['id']}|{qid}", "answer": answer, "cost_usd": cost}
+                answer, status = classify_completion(completion, question)
+                row = {
+                    "key": f"{item['id']}|{qid}",
+                    "answer": answer,
+                    "cost_usd": cost,
+                    "duration_s": duration_s,
+                    "status": status,
+                }
                 handle.write(json.dumps(row) + "\n")
                 handle.flush()
                 done[row["key"]] = row
@@ -365,7 +461,9 @@ def main(
         if (row := done.get(f"{item['id']}|{qid}")) and row["answer"] not in (None, q["answer"])
     }
     sample = draw_sample(items, disagreeing, args.seed, args.per_type)
-    (out / "desaccords.md").write_text(render_disagreements(items, done), encoding="utf-8")
+    (out / "desaccords.md").write_text(
+        render_disagreements(items, done, judge_id=judge.id), encoding="utf-8"
+    )
     (out / "echantillon.md").write_text(render_sample(sample), encoding="utf-8")
     stats = build_stats(
         items, done, cost=spent, cap=args.max_cost_usd, sample_size=len(sample), complete=complete

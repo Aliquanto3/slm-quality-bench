@@ -217,3 +217,265 @@ def test_cle_absente_refusee(tmp_path, monkeypatch, capsys):
 def test_fichier_absent(tmp_path, capsys):
     assert vm.main(["--file", str(tmp_path / "nope.yaml")]) == 2
     assert "Erreur de configuration" in capsys.readouterr().err
+
+
+def _make_judge(
+    judge_id: str,
+    *,
+    kind: str = "openai_chat",
+    endpoint: str | None = "https://example.invalid/v1",
+    model: str = "modele-test",
+    thinking: dict | None = None,
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=judge_id,
+        kind=kind,
+        endpoint=endpoint,
+        model=model,
+        options={
+            "max_tokens": 256,
+            "thinking": thinking,
+            "retry_wait_s": 0.0,
+            "chars_per_token": 3.0,
+            "api_key_env": "TEST_API_KEY",
+        },
+        prices={
+            "input_per_mtok": 1.0,
+            "output_per_mtok": 2.0,
+            "batch_discount": 0.0,
+            "long_context": None,
+        },
+    )
+
+
+def test_judge_inconnu_refuse_avant_envoi(tmp_path, capsys):
+    client = FakeClient()
+    write_private(tmp_path, make_entries(1))
+    path = str(tmp_path / "private" / "decision-fr.yaml")
+    code = vm.main(
+        ["--file", path, "--out-dir", str(tmp_path / "o"), "--judge", "inexistant"],
+        client=client,
+        judges={"mimo": _make_judge("mimo")},
+    )
+    assert code == 2
+    assert "inexistant" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_judge_non_openai_chat_refuse_avant_envoi(tmp_path, capsys):
+    client = FakeClient()
+    write_private(tmp_path, make_entries(1))
+    path = str(tmp_path / "private" / "decision-fr.yaml")
+    code = vm.main(
+        ["--file", path, "--out-dir", str(tmp_path / "o"), "--judge", "autre"],
+        client=client,
+        judges={"autre": _make_judge("autre", kind="anthropic_batch")},
+    )
+    assert code == 2
+    assert "openai_chat" in capsys.readouterr().err
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("bad_endpoint", [None, "", "   "])
+def test_judge_sans_endpoint_refuse(tmp_path, capsys, bad_endpoint):
+    client = FakeClient()
+    write_private(tmp_path, make_entries(1))
+    path = str(tmp_path / "private" / "decision-fr.yaml")
+    code = vm.main(
+        ["--file", path, "--out-dir", str(tmp_path / "o"), "--judge", "vide"],
+        client=client,
+        judges={"vide": _make_judge("vide", endpoint=bad_endpoint)},
+    )
+    assert code == 2
+    assert "endpoint" in capsys.readouterr().err
+    assert client.calls == []
+
+
+@pytest.mark.parametrize("bad_id", ["../evil", "a/b", "a\\b", ".", "..", "id space"])
+def test_judge_id_non_sur_refuse(tmp_path, capsys, bad_id):
+    client = FakeClient()
+    write_private(tmp_path, make_entries(1))
+    path = str(tmp_path / "private" / "decision-fr.yaml")
+    code = vm.main(
+        ["--file", path, "--out-dir", str(tmp_path / "o"), "--judge", bad_id],
+        client=client,
+        judges={bad_id: _make_judge(bad_id)},
+    )
+    assert code == 2
+    assert "invalide" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_judge_personnalise_sorties_et_statut(tmp_path):
+    client = FakeClient(disagree={1})
+    write_private(tmp_path, make_entries(1))
+    out = tmp_path / "review"
+    code = vm.main(
+        [
+            "--file",
+            str(tmp_path / "private" / "decision-fr.yaml"),
+            "--out-dir",
+            str(out),
+            "--judge",
+            "candidat-1",
+        ],
+        client=client,
+        sleep=lambda _s: None,
+        judges={"candidat-1": _make_judge("candidat-1")},
+    )
+    assert code == 0
+    answers_path = out / "candidat-1_answers.jsonl"
+    assert answers_path.exists()
+    assert not (out / "mimo_answers.jsonl").exists()
+    rows = [json.loads(line) for line in answers_path.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 2
+    for row in rows:
+        assert row["status"] == "ok"
+        assert isinstance(row["duration_s"], float)
+        assert row["duration_s"] >= 0.0
+    disagreements = (out / "desaccords.md").read_text(encoding="utf-8")
+    assert "# Désaccords entre l'auteur et candidat-1" in disagreements
+    assert "Réponse de candidat-1 : A (Libellé élu 0)" in disagreements
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://generativelanguage.googleapis.com/v1beta/openai/",
+        "https://api.google.com/v1",
+    ],
+)
+def test_garde_fou_google_refuse_question_manuelle(tmp_path, capsys, endpoint):
+    questions = {"q1": choice_question()}
+    items = [
+        entry(1, decision_type="tri", generated=True, questions=questions),
+        entry(2, decision_type="tri", generated=False, questions=questions),
+    ]
+    write_private(tmp_path, items)
+    client = FakeClient()
+    code = vm.main(
+        [
+            "--file",
+            str(tmp_path / "private" / "decision-fr.yaml"),
+            "--out-dir",
+            str(tmp_path / "o"),
+            "--judge",
+            "gemini-chat",
+        ],
+        client=client,
+        judges={"gemini-chat": _make_judge("gemini-chat", endpoint=endpoint)},
+    )
+    assert code == 2
+    err = capsys.readouterr().err
+    assert "Google" in err and "1 question" in err
+    assert "Zébulon" not in err
+    assert client.calls == []
+
+
+def test_garde_fou_google_accepte_questions_generees(tmp_path):
+    write_private(tmp_path, make_entries(1))
+    client = FakeClient()
+    out = tmp_path / "o"
+    code = vm.main(
+        [
+            "--file",
+            str(tmp_path / "private" / "decision-fr.yaml"),
+            "--out-dir",
+            str(out),
+            "--judge",
+            "gemini-chat",
+        ],
+        client=client,
+        sleep=lambda _s: None,
+        judges={
+            "gemini-chat": _make_judge(
+                "gemini-chat",
+                endpoint="https://generativelanguage.googleapis.com/v1beta/openai/",
+            )
+        },
+    )
+    assert code == 0
+    assert len(client.calls) == 2
+
+
+def test_openrouter_injecte_provider_data_collection_deny(tmp_path):
+    write_private(tmp_path, make_entries(1))
+    client = FakeClient()
+    code = vm.main(
+        [
+            "--file",
+            str(tmp_path / "private" / "decision-fr.yaml"),
+            "--out-dir",
+            str(tmp_path / "o1"),
+            "--judge",
+            "or-plain",
+        ],
+        client=client,
+        sleep=lambda _s: None,
+        judges={
+            "or-plain": _make_judge("or-plain", endpoint="https://openrouter.ai/api/v1"),
+        },
+    )
+    assert code == 0
+    assert client.calls[0]["extra_body"] == {"provider": {"data_collection": "deny"}}
+
+    client2 = FakeClient()
+    code2 = vm.main(
+        [
+            "--file",
+            str(tmp_path / "private" / "decision-fr.yaml"),
+            "--out-dir",
+            str(tmp_path / "o2"),
+            "--judge",
+            "or-think",
+        ],
+        client=client2,
+        sleep=lambda _s: None,
+        judges={
+            "or-think": _make_judge(
+                "or-think",
+                endpoint="https://api.openrouter.ai/v1",
+                thinking={"type": "disabled"},
+            ),
+        },
+    )
+    assert code2 == 0
+    assert client2.calls[0]["extra_body"] == {
+        "thinking": {"type": "disabled"},
+        "provider": {"data_collection": "deny"},
+    }
+
+
+def test_classify_completion_refusal_truncated_unreadable():
+    q = choice_question()
+    comp_filter = SimpleNamespace(
+        choices=[
+            SimpleNamespace(finish_reason="content_filter", message=SimpleNamespace(content="B"))
+        ]
+    )
+    assert vm.classify_completion(comp_filter, q) == (None, "refusal")
+
+    comp_refusal = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason="stop",
+                message=SimpleNamespace(content="", refusal="Demande refusée."),
+            )
+        ]
+    )
+    assert vm.classify_completion(comp_refusal, q) == (None, "refusal")
+
+    comp_length = SimpleNamespace(
+        choices=[SimpleNamespace(finish_reason="length", message=SimpleNamespace(content="B"))]
+    )
+    assert vm.classify_completion(comp_length, q) == (None, "truncated")
+
+    comp_bad = SimpleNamespace(
+        choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="???"))]
+    )
+    assert vm.classify_completion(comp_bad, q) == (None, "unreadable")
+
+    comp_ok = SimpleNamespace(
+        choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="B"))]
+    )
+    assert vm.classify_completion(comp_ok, q) == ("B", "ok")
