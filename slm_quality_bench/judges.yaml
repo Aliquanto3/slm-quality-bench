@@ -277,6 +277,36 @@ judges:
       batch_discount: 0.5
       source: "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing, Batch processing, Tokenizer)"
       checked: 2026-10-17
+  # Claude Opus 5.6 (sorti le 2026-12-21, story I, demande d'Anaël du 2026-12-26) : juge ajouté
+  # et étalonné contre opus, qui reste le juge des campagnes jusqu'à la décision d'Anaël. Mêmes
+  # réglages qu'opus, seul le modèle diffère (réflexion adaptative et effort restent valables
+  # d'après le guide de migration) ; même prix qu'Opus 5.5, relevé le 2026-12-26. Entrée complète,
+  # sans fusion « << » (voir opus-rationale) ; toute valeur hors model et prices.checked/source
+  # doit rester égale à celle d'opus (test_opus_5_6_shares_opus_settings_except_model). Opus 5.6
+  # exige la conservation des données sur 30 jours (sauf organisation éligible à la conservation
+  # zéro) : une erreur 400 de conservation arrête le lot sans réessai (judge/haiku.py).
+  opus-5-6: &opus_5_6
+    kind: anthropic_batch
+    endpoint: https://api.anthropic.com
+    model: claude-opus-5-6
+    api_key_env: ANTHROPIC_API_KEY
+    max_tokens: 8192
+    effort: medium
+    thinking: {type: adaptive}
+    batch_size: 100
+    poll_s: 60
+    max_attempts: 3
+    retry_wait_s: 30
+    timeout_s: 600
+    chars_per_token: 2.5
+    prices:
+      input_per_mtok: 4.0
+      output_per_mtok: 20.0
+      batch_discount: 0.5
+      source: "https://platform.claude.com/docs/en/about-claude/pricing (Model pricing, Batch processing, Tokenizer) ; https://platform.claude.com/docs/en/models/opus-5-6/migration-guide"
+      checked: 2026-12-26
+  # Rejeu d'Opus 5.6 : mêmes règles que haiku-replay (alias, identifiant distinct).
+  opus-5-6-replay: *opus_5_6
   # MiMo-V2.6-Pro (Xiaomi), API compatible OpenAI ; thinking envoyé seulement s'il est réglé.
   mimo:
     kind: openai_chat

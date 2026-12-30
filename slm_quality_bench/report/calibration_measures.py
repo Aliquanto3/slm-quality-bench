@@ -208,11 +208,14 @@ class Unit:
 
 @dataclass(frozen=True)
 class Verdict:
-    """Ligne de jugement : verdict booléen, ou ``None`` pour une ligne ``error``."""
+    """Ligne de jugement : verdict booléen, ou ``None`` pour une ligne ``error``. ``refused`` :
+    ligne refusée par le modèle (champ ``refusal``, story I), une ligne ``error`` comptée à
+    part, jamais un verdict faux."""
 
     verdict: bool | None
     probability: float | None
     cost_usd: float
+    refused: bool = False
 
 
 @dataclass(frozen=True)
@@ -401,16 +404,22 @@ def judge_cost(data: JudgeData, projected_judgments: int) -> dict[str, Any]:
 
 
 def coverage(units: Sequence[Unit], data: JudgeData) -> dict[str, Any]:
+    """Couverture d'un juge ; ``refusals`` (refus du modèle, hors ``errors``) n'est émis que
+    s'il y en a : le rapport d'un juge sans refus reste celui d'avant la story I."""
     verdicts = data.verdicts or {}
-    errors = sum(1 for v in verdicts.values() if v.verdict is None)
-    return {
+    refusals = sum(1 for v in verdicts.values() if v.refused)
+    errors = sum(1 for v in verdicts.values() if v.verdict is None) - refusals
+    entry: dict[str, Any] = {
         "units": len(units),
         "lines": len(verdicts),
-        "verdicts": len(verdicts) - errors,
+        "verdicts": len(verdicts) - errors - refusals,
         "errors": errors,
         "missing": len(units) - len(verdicts),
         "share": _ratio(len(verdicts), len(units)),
     }
+    if refusals:
+        entry["refusals"] = refusals
+    return entry
 
 
 def decisions_of(data: JudgeData) -> dict[str, bool | None]:
@@ -909,6 +918,55 @@ def configuration_order(judge_ids: Iterable[str]) -> list[str]:
     return [WINNOW, CASCADE, CASCADE_OPUS, MIMO, HAIKU, OPUS, *others]
 
 
+def jury_report(
+    units: Sequence[Unit],
+    labels: Mapping[str, bool],
+    judges: Mapping[str, JudgeData],
+    jury: Sequence[str],
+) -> dict[str, Any]:
+    """Bloc ``jury`` (``calibrate --jury``) : pour chaque juge listé, dans l'ordre donné, statut,
+    accord avec les étiquettes humaines, unités jugées et refus du modèle (taux sur les lignes) ;
+    puis l'accord de chaque paire de juges présents sur les unités où les deux ont un verdict
+    booléen. Un refus n'est jamais un verdict faux : il sort de l'accord comme une erreur."""
+    entries: list[dict[str, Any]] = []
+    present: list[JudgeData] = []
+    for judge_id in jury:
+        data = judges.get(judge_id, JudgeData(judge_id, "absent"))
+        entry: dict[str, Any] = {"id": judge_id, "status": data.status}
+        if data.present:
+            present.append(data)
+            verdicts = data.verdicts or {}
+            refusals = sum(1 for v in verdicts.values() if v.refused)
+            entry["lines"] = len(verdicts)
+            entry["refusals"] = refusals
+            entry["refusal_rate"] = _ratio(refusals, len(verdicts))
+            entry["agreement"] = agreement(units, labels, decisions_of(data))
+        entries.append(entry)
+    pairs: list[dict[str, Any]] = []
+    for index, first in enumerate(present):
+        for second in present[index + 1 :]:
+            a, b = decisions_of(first), decisions_of(second)
+            n = agree = 0
+            for unit in units:
+                left, right = a.get(unit.key), b.get(unit.key)
+                if left is None or right is None:
+                    continue
+                n += 1
+                agree += left == right
+            low, high = _wilson(agree, n)
+            pairs.append(
+                {
+                    "judges": [first.id, second.id],
+                    "n": n,
+                    "agree": agree,
+                    "rate": _ratio(agree, n),
+                    "ci_low": low,
+                    "ci_high": high,
+                }
+            )
+    return {"judges": entries, "pairs": pairs}
+
+
 def _units_summary(units: Sequence[Unit]) -> dict[str, int]:
     return {
         "total": len(units),
@@ -943,9 +1001,11 @@ def build_report(
     margins: Sequence[float],
     projected_judgments: int,
     strata: Strata | None = None,
+    jury: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Rapport de calibration (JSON) : aucune date, aucun texte, ordre fixe. ``strata`` : strates
-    du tirage stratifié (``None`` : aucun manifeste, ``stratified`` vaut ``None``)."""
+    du tirage stratifié (``None`` : aucun manifeste, ``stratified`` vaut ``None``). ``jury``
+    (``calibrate --jury``) : bloc ``jury`` ajouté ; sans lui, rapport inchangé."""
     order = configuration_order(judges)
     configurations: list[dict[str, Any]] = []
     candidates: list[dict[str, Any]] = []
@@ -1025,7 +1085,7 @@ def build_report(
             continue
         stability_entries.append(stability(base, replay))
 
-    return {
+    report = {
         "campaign": campaign,
         "generation_manifest": generation_manifest,
         "units": _units_summary(units),
@@ -1059,6 +1119,9 @@ def build_report(
         "humans": humans_report(labels),
         "proposal": proposal(candidates, min_agreement, max_qwen_bias),
     }
+    if jury is not None:
+        report["jury"] = jury_report(units, labels.values, judges, jury)
+    return report
 
 
 # -- Échantillon à étiqueter ----------------------------------------------------------------

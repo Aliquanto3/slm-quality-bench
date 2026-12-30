@@ -56,6 +56,9 @@ Entrées reprises de Frugal AI Workbench (`_bmad-output/implementation-artifacts
 - source_spec: `docs/spec/stories/8-pilote-sur-4-modeles.md`
   summary: Vérifier si Ollama 0.40.5 peut renvoyer le refus « exceeds the available context size » dans un flux HTTP 200 (`{"error": ...}`) plutôt qu'en 400. Si c'est le cas, le classer aussi en `OllamaContextExceededError` dans `_parse_chunk`. Aujourd'hui, ce refus compterait 3 essais, puis une ligne `error`.
   evidence: Revue du correctif 071bb21 (2026-10-17) ; demande un vrai Ollama et un prompt plus long que num_ctx.
+- source_spec: `docs/spec/stories/i-juge-opus-5-6.md`
+  summary: Bascule du juge des campagnes `opus` → `opus-5-6` (Claude Opus 5.6) : en attente de la mesure de la story I (`judge --judge opus-5-6` sur la campagne de calibration, puis `calibrate --jury opus,opus-5-6`) et de la décision d'Anaël. `opus` reste le juge des campagnes d'ici là.
+  evidence: Story I (2026-12-26) : `opus-5-6` et `opus-5-6-replay` ajoutés à `judges.yaml` (mêmes réglages qu'`opus`, seul le modèle diffère), refus du modèle marqués `refusal` et comptés à part (`informative.refusals` du manifeste de jugement, couverture et section « Jury » de `calibrate`), erreur 400 de conservation des données arrêtée sans réessai. Règle proposée : basculer si l'accord avec les étiquettes est au moins celui d'`opus`, avec au plus 1 % de refus. Aucune mesure réelle faite à ce stade.
 
 ## Pistes futures (2026-10-18)
 

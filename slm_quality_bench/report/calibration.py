@@ -8,7 +8,7 @@ Seul module du banc qui lit ``judgment-<id>/judgment.jsonl``, ``batches.jsonl`` 
 ligne ``usage = writing`` et ``status = ok`` (même règle que ``judge/units.py``).
 
 - ``calibrate --campaign <c> [--min-agreement x] [--max-qwen-bias y] [--cascade-margins …]
-  [--projected-judgments n]`` écrit ``campaigns/<c>/calibration-report.{md,json}`` (temporaires
+  [--projected-judgments n] [--jury id,…]`` écrit ``campaigns/<c>/calibration-report.{md,json}`` (temporaires
   puis ``os.replace``) : accord, biais Qwen, coût, cascades Winnow → Haiku et Winnow → Opus par marge, stabilité
   au rejeu, et une proposition seulement si les deux seuils sont fournis.
 - ``calibrate-sample --campaign <c> [--size 100] [--seed 0]`` écrit
@@ -213,6 +213,7 @@ def read_judge(
             verdict=line["verdict"],
             probability=None if probability is None else float(probability),
             cost_usd=float(line["cost_usd"]),
+            refused=line.get("refusal") is not None,  # champ absent des anciennes lignes
         )
     batch_costs: list[float] = []
     seen: set[str] = set()
@@ -408,13 +409,17 @@ def calibrate_campaign(
     max_qwen_bias: float | None = None,
     margins: str | None = None,
     projected_judgments: int = DEFAULT_PROJECTED_JUDGMENTS,
+    jury: str | Sequence[str] | None = None,
 ) -> Path:
     """Calcule et écrit le rapport de calibration ; rend le chemin de ``calibration-report.md``.
 
+    ``jury`` (``--jury``, story I) : juges listés dans une section « Jury » (accord de chacun avec
+    les étiquettes, refus, accord entre juges) ; ``None`` : rapport inchangé, octet pour octet.
     ``config.ConfigError`` (code 2) ; ``ReportError`` (code 1) : rien n'est écrit."""
     _check_threshold(min_agreement, "--min-agreement")
     _check_threshold(max_qwen_bias, "--max-qwen-bias")
     margin_values = parse_margins(margins)
+    jury_ids = None if jury is None else _parse_jury(jury, "--jury")
     if projected_judgments < 1:
         raise config.ConfigError(
             f"--projected-judgments : entier ≥ 1 attendu ({projected_judgments})"
@@ -436,6 +441,7 @@ def calibrate_campaign(
         margins=margin_values,
         projected_judgments=projected_judgments,
         strata=strata,
+        jury=jury_ids,
     )
     target = paths.calibration_report_path(campaign, ".md")
     _write_atomic(
@@ -598,22 +604,22 @@ def export_fingerprint(keys: Sequence[Unit] | Sequence[str]) -> str:
     return sha256_hex(["calibration-export", [k if isinstance(k, str) else k.key for k in keys]])
 
 
-def _parse_jury(strata: str | Sequence[str]) -> list[str]:
+def _parse_jury(strata: str | Sequence[str], option: str = "--strata") -> list[str]:
     ids = (
         [part.strip() for part in strata.split(",")]
         if isinstance(strata, str)
         else [str(part).strip() for part in strata]
     )
     if not ids or any(not judge_id for judge_id in ids):
-        raise config.ConfigError("--strata : liste de juges séparés par des virgules attendue")
+        raise config.ConfigError(f"{option} : liste de juges séparés par des virgules attendue")
     for judge_id in ids:
         try:
             paths.check_id(judge_id, "juge")
         except ValueError as exc:
-            raise config.ConfigError(f"--strata : {exc}") from None
+            raise config.ConfigError(f"{option} : {exc}") from None
     duplicates = sorted({judge_id for judge_id in ids if ids.count(judge_id) > 1})
     if duplicates:
-        raise config.ConfigError(f"--strata : juge en double ({', '.join(duplicates)})")
+        raise config.ConfigError(f"{option} : juge en double ({', '.join(duplicates)})")
     return ids
 
 
@@ -1106,6 +1112,16 @@ def _configure(parser: argparse.ArgumentParser) -> None:
         metavar="N",
         help=f"jugements de la projection du coût (défaut : {DEFAULT_PROJECTED_JUDGMENTS})",
     )
+    parser.add_argument(
+        "--jury",
+        nargs="?",
+        const=",".join(DEFAULT_JURY),
+        default=None,
+        metavar="ID,ID,…",
+        help="juges à comparer dans une section « Jury » (accord de chacun avec les étiquettes, "
+        f"refus, accord entre juges ; sans valeur : {','.join(DEFAULT_JURY)}) ; sans --jury, "
+        "rapport inchangé",
+    )
 
 
 def _configure_sample(parser: argparse.ArgumentParser) -> None:
@@ -1186,6 +1202,7 @@ def _run(args: argparse.Namespace) -> int:
             max_qwen_bias=args.max_qwen_bias,
             margins=args.cascade_margins,
             projected_judgments=args.projected_judgments,
+            jury=args.jury,
         ),
         "Calibration refusée",
     )

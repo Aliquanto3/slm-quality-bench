@@ -248,6 +248,10 @@ MANIFEST_V1: dict[str, Any] = {
                         "type": "array",
                         "items": _closed({"to": _NON_EMPTY, "at": _TIMESTAMP}),
                     },
+                    # Manifeste de jugement (story I) : lignes refusées par le modèle dans
+                    # judgment.jsonl, relevées à la fin de chaque lancement ; émis seulement
+                    # s'il y en a.
+                    "refusals": _COUNT,
                 },
                 required=[
                     "python",
@@ -434,6 +438,29 @@ GRADING_V1: dict[str, Any] = {
 }
 
 # Ligne de jugement (AD-16), une par critère : verdict booléen, ou nul avec une erreur.
+# ``refusal`` (facultatif, story I) : refus du modèle, ``{category}`` (``stop_details.category``,
+# nul s'il est absent) ; émis seulement pour une unité refusée, qui porte alors une ``error`` et
+# un verdict nul. Absent des anciennes lignes : elles se lisent comme avant.
+_JUDGMENT_REFUSAL: dict[str, Any] = _closed({"category": {"type": ["string", "null"]}})
+_JUDGMENT_V1_REQUIRED = [
+    "schema",
+    "key",
+    "generation_key",
+    "manifest",
+    "criterion",
+    "judge",
+    "verdict",
+    "probability",
+    "tokens",
+    "cost_usd",
+    "attempts",
+    "error",
+    "created_at",
+]
+_REFUSAL_HAS_ERROR: dict[str, Any] = {
+    "if": {"required": ["refusal"]},
+    "then": {"properties": {"error": {"type": "string"}}},
+}
 JUDGMENT_V1: dict[str, Any] = {
     **_closed(
         {
@@ -450,11 +477,18 @@ JUDGMENT_V1: dict[str, Any] = {
             "attempts": _COUNT,
             "error": {"type": ["string", "null"]},
             "created_at": _TIMESTAMP,
-        }
+            "refusal": _JUDGMENT_REFUSAL,
+        },
+        required=_JUDGMENT_V1_REQUIRED,
     ),
-    "if": {"properties": {"error": {"type": "null"}}},
-    "then": {"properties": {"verdict": {"type": "boolean"}}},
-    "else": {"properties": {"verdict": {"type": "null"}}},
+    "allOf": [
+        {
+            "if": {"properties": {"error": {"type": "null"}}},
+            "then": {"properties": {"verdict": {"type": "boolean"}}},
+            "else": {"properties": {"verdict": {"type": "null"}}},
+        },
+        _REFUSAL_HAS_ERROR,
+    ],
 }
 
 # Ligne de jugement d'un juge à justification (story H) : champs de /1 plus ``rationale``,
@@ -476,14 +510,16 @@ JUDGMENT_V2: dict[str, Any] = {
                 ]
             },
             "model_version": _STRING_OR_NULL,
-        }
+        },
+        required=[*_JUDGMENT_V1_REQUIRED, "rationale", "prompt", "model_version"],
     ),
     "allOf": [
         {
             "if": {"properties": {"error": {"type": "null"}}},
             "then": {"properties": {"verdict": {"type": "boolean"}}},
             "else": {"properties": {"verdict": {"type": "null"}, "rationale": {"type": "null"}}},
-        }
+        },
+        _REFUSAL_HAS_ERROR,
     ],
 }
 
