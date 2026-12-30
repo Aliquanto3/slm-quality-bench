@@ -72,3 +72,45 @@ Le tableau d'agrégats et la recommandation vont à Anaël. Le choix du remplaç
 
 Besoin moyen, à risque (données privées envoyées à des fournisseurs extérieurs) : la spec est
 relue avant le code, puis `dev-story` → `second-avis` → `reviewer`.
+
+## Revue
+
+### Passe 1 (2026-12-30, SHA revu 975297da26ff40c642160a99d0c1171c4be562ad, CI absente)
+
+Branche à jour de `origin/main` (0 commit de retard). La CI ne tourne que sur les PR vers `main` et
+la branche n'en a pas. Suite complète commencée sur le poste, interrompue à 20 % par le délai
+de l'outil (aucun échec jusque-là) : la CI de la PR doit la jouer avant fusion.
+
+- **Important** · high · reviewer · corrigé : une question écrite à la main partait chez Google par
+  OpenRouter (le garde-fou ne lisait que l'hôte). Un modèle `google/…` par OpenRouter est désormais
+  refusé avant tout appel ; pour un autre modèle, les hébergeurs `google-ai-studio` et
+  `google-vertex` sont exclus du routage (`provider.ignore`) des questions non `cloud_ok`.
+- **Important** · medium · reviewer · corrigé : sans `--out-dir`, un autre juge écrasait
+  `desaccords.md`, `echantillon.md` et `stats.json` de `mimo`, dont deux annotés à la main par Anaël.
+  Sorties par défaut sous `review/decision-fr/<id>/` ; `mimo` ne change pas.
+- **Nit** · low · second avis · corrigé : point d'accès sans schéma, donc sans hôte lisible, qui
+  désactivait les garde-fous : refusé (code 2).
+- **Nit** · low · second avis · corrigé : le nom de fichier vient de l'identifiant validé (`--judge`).
+- **Nit** · low · second avis · corrigé : fichier non UTF-8 dans `comparer_verificateurs.py` : code 2.
+- **Nit** · low · second avis · corrigé : `judges_path` testé avec un vrai YAML lu par `load_judges`.
+- **Nit** · low · reviewer · reporté : `duration_s` compte aussi les attentes entre deux essais
+  (`retry_wait_s`) ; une ligne sans `duration_s` (anciennes réponses de `mimo`) compte pour 0 s.
+  Rejouer `mimo` sur le jeu de référence avant de comparer les durées.
+- **Pre-existing** · low · reviewer · non corrigé : après une ligne coupée, la reprise écrit à la suite
+  de cette ligne ; la première réponse reprise est perdue, et `comparer_verificateurs.py` refuse le
+  fichier (« JSON invalide »).
+
+Reporté, à vérifier avant la mesure (service réel) : un appel à OpenRouter avec une question générée,
+pour confirmer que `data_collection` et `ignore` sont acceptés ; choisir ou non `zdr: true` (sans
+conservation, « si possible » dans la spec), non envoyé aujourd'hui.
+
+Proposé pour REVIEW.md : « Un garde-fou sur le destinataire d'une donnée privée couvre aussi les
+intermédiaires (OpenRouter) : hôte, modèle et hébergeur final. »
+
+### Passe 2 (2026-12-30, SHA revu b0830a6fa23544a6a4a4b0fed00ffa528f725b33, CI absente)
+
+Relecture du seul correctif de la passe 1 ; branche à jour de `origin/main` (0 commit de retard), sans
+PR, donc sans CI. Aucun constat nouveau. Les deux correctifs Important tiennent : la liste publique des
+hébergeurs d'OpenRouter ne compte que `google-ai-studio` et `google-vertex` pour Google, et les
+sorties de `mimo` restent intactes avec un autre juge. 41 tests passés sur les deux fichiers de la
+story. La suite complète reste à jouer par la CI de la PR avant fusion.
