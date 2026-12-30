@@ -18,6 +18,8 @@ python docs/mesures/decision-fr-redaction/verifier_mimo.py --max-cost-usd 2
 
 Une relance reprend là où la précédente s'est arrêtée (`mimo_answers.jsonl`).
 
+Autre vérificateur (story 4e) : `--judge <id>` (entrée `openai_chat` de `judges.yaml`), sorties sous `review/decision-fr/<id>/`, celles de `mimo` restent intactes. Comparaison : `comparer_verificateurs.py --reference <jeu> --answers mimo=<chemin> --answers <id>=<chemin>`.
+
 ## Comptes par type
 
 | Type | Items rédigés | Réserve | Retirés | Items finaux |

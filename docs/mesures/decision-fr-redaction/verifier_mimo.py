@@ -9,6 +9,11 @@ Entrée : ``$QUALITY_BENCH_DATA/private/decision-fr.yaml`` (option ``--file``). 
 ``mimo_answers.jsonl`` (reprise), ``desaccords.md``, ``echantillon.md`` et ``stats.json``
 (comptes seuls, sans texte).
 
+``--judge <id>`` (story 4e) prend un autre juge ``openai_chat`` de ``judges.yaml``. Ses sorties vont
+par défaut dans le sous-dossier ``<id>/`` : ``desaccords.md`` et ``echantillon.md`` de ``mimo``,
+annotés à la main, ne sont jamais écrasés. Les questions écrites à la main ne partent jamais chez
+Google, ni directement, ni par OpenRouter.
+
 Codes de sortie : 0 terminé ; 1 plafond de coût atteint ou panne du service (sorties partielles
 écrites, relance possible) ; 2 configuration ou fichier invalide.
 
@@ -61,6 +66,8 @@ _STRIP = "`'\"*.,;:!()[]{} \t\r\n"
 _SAFE_JUDGE_ID = re.compile(r"^[A-Za-z0-9._-]+$")
 _GOOGLE_DOMAINS = ("googleapis.com", "google.com")
 _OPENROUTER_DOMAIN = "openrouter.ai"
+# Hébergeurs Google d'OpenRouter (relevés le 2026-12-30 sur https://openrouter.ai/api/v1/providers).
+_OPENROUTER_GOOGLE_PROVIDERS = ("google-ai-studio", "google-vertex")
 
 
 def _is_safe_judge_id(judge_id: str) -> bool:
@@ -87,6 +94,14 @@ def _is_google_endpoint(endpoint: str | None) -> bool:
 def _is_openrouter_endpoint(endpoint: str | None) -> bool:
     host = _endpoint_host(endpoint)
     return host == _OPENROUTER_DOMAIN or host.endswith(f".{_OPENROUTER_DOMAIN}")
+
+
+def _is_google_judge(judge: Any) -> bool:
+    """Juge servi par Google : point d'accès Google, ou modèle ``google/…`` par OpenRouter."""
+    if _is_google_endpoint(judge.endpoint):
+        return True
+    model = str(judge.model).strip().lower().lstrip("~")
+    return _is_openrouter_endpoint(judge.endpoint) and model.startswith("google/")
 
 
 def classify_completion(
@@ -159,7 +174,7 @@ def read_done(path: Path) -> dict[str, dict[str, Any]]:
     return done
 
 
-def request_once(client: Any, judge: Any, messages: list[dict[str, str]]) -> Any:
+def request_once(client: Any, judge: Any, messages: list[dict[str, str]], *, cloud_ok: bool) -> Any:
     kwargs: dict[str, Any] = {
         "model": judge.model,
         "messages": messages,
@@ -170,19 +185,27 @@ def request_once(client: Any, judge: Any, messages: list[dict[str, str]]) -> Any
     if thinking is not None:
         extra_body["thinking"] = dict(thinking)
     if _is_openrouter_endpoint(judge.endpoint):
-        extra_body["provider"] = {"data_collection": "deny"}
+        provider: dict[str, Any] = {"data_collection": "deny"}
+        if not cloud_ok:  # OpenRouter peut servir un modèle tiers depuis Google Vertex
+            provider["ignore"] = list(_OPENROUTER_GOOGLE_PROVIDERS)
+        extra_body["provider"] = provider
     if extra_body:
         kwargs["extra_body"] = extra_body
     return client.chat.completions.create(**kwargs)
 
 
 def ask(
-    client: Any, judge: Any, messages: list[dict[str, str]], sleep: Callable[[float], None]
+    client: Any,
+    judge: Any,
+    messages: list[dict[str, str]],
+    sleep: Callable[[float], None],
+    *,
+    cloud_ok: bool,
 ) -> Any:
     """Requête avec relance sur panne passagère (connexion, 429, 5xx) ; autre erreur : levée."""
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            return request_once(client, judge, messages)
+            return request_once(client, judge, messages, cloud_ok=cloud_ok)
         except openai.APIConnectionError:
             transient = True
         except openai.APIStatusError as exc:
@@ -357,7 +380,7 @@ def main(
                 file=sys.stderr,
             )
             return 2
-        if not judge.endpoint or not str(judge.endpoint).strip():
+        if not _endpoint_host(judge.endpoint):  # sans hôte lisible, aucun garde-fou possible
             print(f"Juge {args.judge!r} sans point d'accès (endpoint) valide.", file=sys.stderr)
             return 2
         source = args.file or paths.private_source_path(SOURCE)
@@ -369,17 +392,20 @@ def main(
         return 2
     if args.limit is not None:
         items = items[: args.limit]
-    if _is_google_endpoint(judge.endpoint):
+    if _is_google_judge(judge):
         disallowed = [item["id"] for item in items if item.get("cloud_ok") is not True]
         if disallowed:
             print(
-                f"Refus : le juge Google {judge.id!r} ne peut pas recevoir "
+                f"Refus : le juge Google {args.judge!r} ne peut pas recevoir "
                 f"{len(disallowed)} question(s) non éligibles (cloud_ok != true).",
                 file=sys.stderr,
             )
             return 2
-    out = args.out_dir or paths.data_root() / "review" / SOURCE
-    answers_path = out / f"{judge.id}_answers.jsonl"
+    default_out = paths.data_root() / "review" / SOURCE
+    if args.judge != JUDGE_ID:
+        default_out /= args.judge
+    out = args.out_dir or default_out
+    answers_path = out / f"{args.judge}_answers.jsonl"
     done = read_done(answers_path)
     keys = {f"{i['id']}|{q}" for i in items for q in i["questions"]}
     done = {k: v for k, v in done.items() if k in keys}
@@ -430,7 +456,9 @@ def main(
                     break
                 t0 = time.monotonic()
                 try:
-                    completion = ask(client, judge, messages, sleep)
+                    completion = ask(
+                        client, judge, messages, sleep, cloud_ok=item.get("cloud_ok") is True
+                    )
                 except (openai.APIError, RuntimeError) as exc:
                     print(f"Arrêt sur panne du service ({type(exc).__name__}).", file=sys.stderr)
                     code = 1
@@ -462,7 +490,7 @@ def main(
     }
     sample = draw_sample(items, disagreeing, args.seed, args.per_type)
     (out / "desaccords.md").write_text(
-        render_disagreements(items, done, judge_id=judge.id), encoding="utf-8"
+        render_disagreements(items, done, judge_id=args.judge), encoding="utf-8"
     )
     (out / "echantillon.md").write_text(render_sample(sample), encoding="utf-8")
     stats = build_stats(

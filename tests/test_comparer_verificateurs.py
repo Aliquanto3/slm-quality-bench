@@ -272,3 +272,16 @@ def test_erreurs_cli_code_2(tmp_path, capsys):
     bad_json.write_text("{pas json\n", encoding="utf-8")
     assert cv.main(["--reference", str(ref_path), "--answers", f"mimo={bad_json}"]) == 2
     assert "JSON invalide" in capsys.readouterr().err
+
+
+def test_fichiers_non_utf8_code_2(tmp_path, capsys):
+    ref_path = _write_jsonl(tmp_path / "ref.jsonl", _sample_reference()[:1])
+    ans_path = _write_jsonl(tmp_path / "a.jsonl", [{"key": "i1|q1", "answer": "A"}])
+    for name in ("bad.jsonl", "bad.yaml"):
+        bad = tmp_path / name
+        bad.write_bytes(b"\xff\xfe\x00")
+        assert cv.main(["--reference", str(bad), "--answers", f"mimo={ans_path}"]) == 2
+        assert "illisible" in capsys.readouterr().err
+    bad = tmp_path / "bad.jsonl"
+    assert cv.main(["--reference", str(ref_path), "--answers", f"mimo={bad}"]) == 2
+    assert "illisible" in capsys.readouterr().err

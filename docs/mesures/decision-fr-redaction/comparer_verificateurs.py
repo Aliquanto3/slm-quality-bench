@@ -82,7 +82,7 @@ def load_reference(path: Path) -> list[dict[str, Any]]:
     if suffix in (".yaml", ".yml"):
         try:
             loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except (OSError, yaml.YAMLError) as exc:
+        except (OSError, UnicodeError, yaml.YAMLError) as exc:
             raise ComparisonError(f"Référence YAML illisible ({type(exc).__name__})") from None
         if not isinstance(loaded, list):
             raise ComparisonError("La référence YAML doit être une liste d'unités")
@@ -91,7 +91,7 @@ def load_reference(path: Path) -> list[dict[str, Any]]:
         raw_items = []
         try:
             lines = path.read_text(encoding="utf-8").splitlines()
-        except OSError as exc:
+        except (OSError, UnicodeError) as exc:
             raise ComparisonError(f"Référence JSONL illisible ({type(exc).__name__})") from None
         for idx, line in enumerate(lines, start=1):
             if not line.strip():
@@ -123,7 +123,7 @@ def load_answers(path: Path) -> dict[str, dict[str, Any]]:
         raise ComparisonError(f"Fichier de réponses introuvable : {path}")
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise ComparisonError(f"Fichier de réponses illisible ({type(exc).__name__})") from None
     rows: dict[str, dict[str, Any]] = {}
     for idx, line in enumerate(lines, start=1):

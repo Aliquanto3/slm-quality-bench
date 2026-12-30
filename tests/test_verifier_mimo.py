@@ -276,7 +276,9 @@ def test_judge_non_openai_chat_refuse_avant_envoi(tmp_path, capsys):
     assert client.calls == []
 
 
-@pytest.mark.parametrize("bad_endpoint", [None, "", "   "])
+@pytest.mark.parametrize(
+    "bad_endpoint", [None, "", "   ", "generativelanguage.googleapis.com/v1beta"]
+)
 def test_judge_sans_endpoint_refuse(tmp_path, capsys, bad_endpoint):
     client = FakeClient()
     write_private(tmp_path, make_entries(1))
@@ -479,3 +481,82 @@ def test_classify_completion_refusal_truncated_unreadable():
         choices=[SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="B"))]
     )
     assert vm.classify_completion(comp_ok, q) == ("B", "ok")
+
+
+def _run_openrouter(tmp_path, model, *, generated):
+    questions = {"q1": choice_question()}
+    write_private(
+        tmp_path, [entry(1, decision_type="tri", generated=generated, questions=questions)]
+    )
+    client = FakeClient()
+    judge = _make_judge("or", endpoint="https://openrouter.ai/api/v1", model=model)
+    code = vm.main(
+        [
+            "--file",
+            str(tmp_path / "private" / "decision-fr.yaml"),
+            "--out-dir",
+            str(tmp_path / "o"),
+            "--judge",
+            "or",
+        ],
+        client=client,
+        judges={"or": judge},
+    )
+    return code, client
+
+
+@pytest.mark.parametrize("model", ["google/gemini-test", "~google/gemini-test", "Google/x"])
+def test_modele_google_par_openrouter_refuse_question_manuelle(tmp_path, capsys, model):
+    code, client = _run_openrouter(tmp_path, model, generated=False)
+    assert code == 2 and client.calls == []
+    assert "Google" in capsys.readouterr().err
+
+
+def test_modele_google_par_openrouter_accepte_question_generee(tmp_path):
+    code, client = _run_openrouter(tmp_path, "google/gemini-test", generated=True)
+    assert code == 0 and len(client.calls) == 1
+
+
+def test_openrouter_question_manuelle_exclut_les_hebergeurs_google(tmp_path):
+    code, client = _run_openrouter(tmp_path, "tiers/modele", generated=False)
+    assert code == 0
+    assert client.calls[0]["extra_body"] == {
+        "provider": {"data_collection": "deny", "ignore": ["google-ai-studio", "google-vertex"]}
+    }
+
+
+def test_autre_juge_n_ecrase_pas_les_sorties_de_mimo(tmp_path, monkeypatch):
+    """Dossier par défaut et vrai ``judges.yaml`` lu par ``load_judges``."""
+    monkeypatch.setenv("QUALITY_BENCH_DATA", str(tmp_path))
+    write_private(tmp_path, make_entries(1))
+    judges_path = tmp_path / "judges.yaml"
+    judges_path.write_text(
+        """judges:
+  candidat-1:
+    kind: openai_chat
+    endpoint: https://openrouter.ai/api/v1
+    model: tiers/modele
+    api_key_env: TEST_API_KEY
+    max_tokens: 256
+    thinking: null
+    max_attempts: 3
+    retry_wait_s: 1
+    timeout_s: 30
+    chars_per_token: 3.0
+    prices: {input_per_mtok: 1.0, output_per_mtok: 2.0, source: test, checked: 2026-12-30}
+""",
+        encoding="utf-8",
+    )
+    review = tmp_path / "review" / "decision-fr"
+    assert vm.main([], client=FakeClient()) == 0
+    names = ("mimo_answers.jsonl", "desaccords.md", "echantillon.md", "stats.json")
+    for name in names[1:]:
+        (review / name).write_text("annoté à la main", encoding="utf-8")
+    code = vm.main(
+        ["--judge", "candidat-1"], client=FakeClient(disagree={1}), judges_path=judges_path
+    )
+    assert code == 0
+    for name in names[1:]:
+        assert (review / name).read_text(encoding="utf-8") == "annoté à la main"
+    assert (review / "candidat-1" / "candidat-1_answers.jsonl").exists()
+    assert "candidat-1" in (review / "candidat-1" / "desaccords.md").read_text(encoding="utf-8")
