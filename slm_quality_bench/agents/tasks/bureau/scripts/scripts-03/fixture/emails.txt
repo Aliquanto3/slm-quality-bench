@@ -1,0 +1,8 @@
+Marie.Dupont@exemple.fr
+  paul.martin@exemple.fr
+
+marie.dupont@exemple.fr  
+LEA.BERNARD@Exemple.fr
+paul.martin@exemple.fr
+   
+alice@exemple.fr

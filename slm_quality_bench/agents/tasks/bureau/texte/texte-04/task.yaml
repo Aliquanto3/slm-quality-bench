@@ -1,0 +1,14 @@
+schema: qb.agent_task/1
+id: texte-04
+kind: bureau
+family: texte
+level: 2
+instruction: >-
+  Dans le dossier courant, fais un publipostage : le fichier modele.txt est un modèle de
+  courrier avec les marques {{prenom}}, {{nom}} et {{montant}}, et le fichier adherents.csv
+  (UTF-8, séparateur point-virgule, première ligne d'en-têtes) contient les colonnes id,
+  prenom, nom et montant. Crée un dossier courriers puis, pour chaque ligne du CSV, un fichier
+  courriers/<id>.txt (par exemple courriers/m01.txt), copie exacte du modèle dont les trois
+  marques sont remplacées par les valeurs de la ligne ; encodage UTF-8 sans BOM. Ne modifie ni
+  modele.txt ni adherents.csv.
+trap: false

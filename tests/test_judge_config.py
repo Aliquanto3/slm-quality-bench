@@ -52,9 +52,15 @@ def test_versioned_judges_yaml_declares_the_judges_and_haiku_replay():
             "haiku-replay",
             "opus",
             "opus-replay",
+            "opus-replay-2",
+            "opus-replay-3",
+            "opus-rationale",
+            "opus-5-6",
+            "opus-5-6-replay",
             "mimo",
             "decider",
             "gemini-decision",
+            "gemini-decision-replay",
         }
         | DECISION_JUDGES
         | DECISION_LLAMACPP_JUDGES
@@ -101,14 +107,33 @@ def test_opus_judge_declares_model_effort_and_checked_prices():
     assert 0.001 < cost < 0.01
 
 
-def test_opus_replay_equals_opus_except_its_id():
+@pytest.mark.parametrize("replay_id", ["opus-replay", "opus-replay-2", "opus-replay-3"])
+def test_opus_replay_equals_opus_except_its_id(replay_id):
     """Alias YAML d'``opus`` : seul l'identifiant (donc le dossier et ``config_hash``) diffère."""
     judges = load_judges(paths.judges_config_path())
-    opus, replay = judges["opus"], judges["opus-replay"]
-    assert replay.id == "opus-replay" and replay.config_hash != opus.config_hash
+    opus, replay = judges["opus"], judges[replay_id]
+    assert replay.id == replay_id and replay.config_hash != opus.config_hash
     for name in ("kind", "endpoint", "model", "settings", "options", "prices"):
         assert getattr(replay, name) == getattr(opus, name), name
     assert replay.cloud and prompt_template_hash(replay.kind) == prompt_template_hash(opus.kind)
+
+
+def test_gemini_decision_replay_equals_gemini_decision_except_its_id():
+    """Rejeu de stabilité (story 11.3) : alias YAML de ``gemini-decision``, seul l'identifiant
+    (donc le dossier et ``config_hash``) diffère."""
+    judges = load_judges(paths.judges_config_path())
+    gemini, replay = judges["gemini-decision"], judges["gemini-decision-replay"]
+    assert replay.id == "gemini-decision-replay" and replay.config_hash != gemini.config_hash
+    for name in ("kind", "endpoint", "model", "settings", "options", "prices"):
+        assert getattr(replay, name) == getattr(gemini, name), name
+    assert (replay.weights_sha256, replay.server_version) == (
+        gemini.weights_sha256,
+        gemini.server_version,
+    )
+    assert replay.cloud and replay.api == gemini.api == "gemini"
+    assert prompt_template_hash(replay.kind, replay.api) == prompt_template_hash(
+        gemini.kind, gemini.api
+    )
 
 
 def test_haiku_replay_equals_haiku_except_its_id():

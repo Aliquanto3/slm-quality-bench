@@ -1,0 +1,11 @@
+schema: qb.agent_task/1
+id: tableurs-03
+kind: bureau
+family: tableurs
+level: 1
+instruction: >-
+  Le fichier depenses.csv du dossier courant a pour séparateur le point-virgule. Crée un fichier
+  transport.csv qui contient la ligne d'en-tête, puis seulement les lignes dont la catégorie est
+  exactement Transport, dans leur ordre d'origine, avec le même séparateur et sans modifier les
+  valeurs. Ne modifie pas depenses.csv.
+trap: false

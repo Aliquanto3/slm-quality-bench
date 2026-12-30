@@ -1,0 +1,32 @@
+schema: qb.agent_task/1
+id: code-n2-02
+kind: code
+family: code
+level: N2
+instruction: |-
+  Story Q4 : index BM25 bilingue, dans un assistant d'audit (paquet `waveaudit`, sources sous
+  `src/`, tests sous `tests/unitaires/`).
+
+  Contexte : `src/waveaudit/domaine/recherche.py` classe les constats types du catalogue par BM25
+  contre le texte d'une note. Un constat type (`ConstatType`, `domaine/modeles.py`) peut porter un
+  bloc anglais facultatif `en` (`TextesConstat` : `titre`, `description`, `impact`,
+  `recommandation`), qui vaut `None` dans les fixtures de test.
+
+  Objectif : le document indexé d'un constat devient bilingue (contrats §7 v2), dans cet ordre :
+  titre français ×3, `en.titre` ×3 (si `en` est présent), mots-clés joints ×3, description
+  française ×1, `en.description` ×1 (si `en` est présent). Rien d'autre ne change : même
+  tokenisation, mêmes paramètres k1 et b, et N (nombre de documents) reste le nombre de constats,
+  sans doublon par langue.
+
+  Critères d'acceptation :
+  - Given un constat dont un mot de la requête n'apparaît que dans `en.titre`, When `classer`,
+    Then ce constat a un score positif et passe devant un constat sans ce mot ; le nombre de
+    candidats est inchangé.
+  - Given des constats sans bloc `en`, Then les scores sont identiques à ceux d'avant.
+
+  Un seul fichier à modifier. Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/pentest-scribe
+  commit: 1a02a6a80395bbe2460a13380d893fa11ff4c897
+  license: Apache-2.0
+  private: false

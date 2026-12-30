@@ -57,7 +57,7 @@ from .common.canonical import canonical_bytes, pretty_bytes, utc_now
 from .common.locks import FileLock, LockBusyError
 from .common.logs import setup_logging
 from .common.manifest import blocking_hash, clean_machine_label
-from .common.schemas import MEMORY_SCHEMA_IDS, SchemaValidationError, validate
+from .common.schemas import JUDGMENT_SCHEMAS, MEMORY_SCHEMA_IDS, SchemaValidationError, validate
 
 logger = logging.getLogger(__name__)
 
@@ -240,7 +240,7 @@ def build_plan(campaign: str, label: str, *, probe: bool = True) -> Plan:
         judgment_hashes[blocking_hash(judgment)] = blocking_hash(new_judgment)
         plan.changes.append(Change(path, pretty_bytes(new_judgment), None))
         swap = _expect(blocking_hash(judgment), blocking_hash(new_judgment))
-        for name, schema in (("judgment.jsonl", "qb.judgment/1"), ("batches.jsonl", "qb.batch/1")):
+        for name, schema in (("judgment.jsonl", JUDGMENT_SCHEMAS), ("batches.jsonl", "qb.batch/1")):
             change = _rewritten_lines(
                 directory / name, f"{where}/{name}", schema, {"manifest": swap}
             )

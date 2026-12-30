@@ -56,6 +56,9 @@ Entrées reprises de Frugal AI Workbench (`_bmad-output/implementation-artifacts
 - source_spec: `docs/spec/stories/8-pilote-sur-4-modeles.md`
   summary: Vérifier si Ollama 0.40.5 peut renvoyer le refus « exceeds the available context size » dans un flux HTTP 200 (`{"error": ...}`) plutôt qu'en 400. Si c'est le cas, le classer aussi en `OllamaContextExceededError` dans `_parse_chunk`. Aujourd'hui, ce refus compterait 3 essais, puis une ligne `error`.
   evidence: Revue du correctif 071bb21 (2026-10-17) ; demande un vrai Ollama et un prompt plus long que num_ctx.
+- source_spec: `docs/spec/stories/i-juge-opus-5-6.md`
+  summary: Bascule du juge des campagnes `opus` → `opus-5-6` (Claude Opus 5.6) : en attente de la mesure de la story I (`judge --judge opus-5-6` sur la campagne de calibration, puis `calibrate --jury opus,opus-5-6`) et de la décision d'Anaël. `opus` reste le juge des campagnes d'ici là.
+  evidence: Story I (2026-12-26) : `opus-5-6` et `opus-5-6-replay` ajoutés à `judges.yaml` (mêmes réglages qu'`opus`, seul le modèle diffère), refus du modèle marqués `refusal` et comptés à part (`informative.refusals` du manifeste de jugement, couverture et section « Jury » de `calibrate`), erreur 400 de conservation des données arrêtée sans réessai. Règle proposée : basculer si l'accord avec les étiquettes est au moins celui d'`opus`, avec au plus 1 % de refus. Aucune mesure réelle faite à ce stade.
 
 ## Pistes futures (2026-10-18)
 
@@ -369,5 +372,71 @@ Même débit ; llama.cpp prend environ 1,1 Gio de VRAM de moins et finit 6 % plu
   summary: Inkling 2 Mini sort de `admission-llamacpp-amont-20261210` (décision du 2026-12-10) : campagne à part après son essai de chargement (17,6 Go pour 8 Go de VRAM ; `ngl` et `--n-cpu-moe` à trancher, car `extra_args` et `ngl` entrent dans `generation_hash`). Éléments retirés de l'en-tête de la campagne amont : le gabarit du dépôt `thinkingmachines/Inkling-2-Mini` lit `reasoning_effort` (none, minimal, low, medium, high, xhigh, max ou 0,0 à 0,99 ; 0,9 par défaut), pas `enable_thinking` ; registre `[chat, tools]`, donc `think` null et piste think_off seule, avec `--chat-template-kwargs {"reasoning_effort":"none"}` (la fiche précise que le minimum ne coupe pas tout le raisonnement) ; échantillonnage : seul `temperature` 1.0 est publié (generation_config.json), défauts de llama-server pour le reste (top_k 40, top_p 0.95, min_p 0.05), sans effet à la température 0 ; fichier `Inkling-2-Mini-IQ4_NL.gguf`, sha256 publié par Hugging Face `cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4` (API tree/main de `ggml-org/Inkling-2-Mini-GGUF`, 2026-12-10), à recontrôler sur le fichier local avant lancement ; `num_ctx_max` 32768 (contexte annoncé jusqu'à 1M) ; tag `llamacpp/inkling-2-mini:iq4_nl` (registre inchangé).
   evidence: `slm_quality_bench/models.yaml` (entrée Inkling) et ancienne version de `admission-llamacpp-amont-20261210.yaml` (commit 50f4743).
 - source_spec: `_bmad-output/planning-artifacts/epics.md` (story 5.5)
-  summary: `admission-llamacpp-ovh-20261210` (Olala sans raisonnement) a tourné avec le cache de prompts de 8 Gio de `llama-server` : ses sorties ne sont pas affectées (`cache_prompt: false`), mais sa mesure de RAM l'est (working set 12 Gio, RAM libre 3,6 Gio). Verdict `office_use` d'Olala à remesurer par un essai court avec `--cache-ram 0`. `calib-llamacpp-20261209` (même client, même cache actif) est concernée de la même façon : sorties intactes, aucune mesure de RAM n'en est tirée (calibration de moteur) ; rien à refaire.
+  summary: `admission-llamacpp-ovh-20261210` (Olala sans raisonnement) a tourné avec le cache de prompts de 8 Gio de `llama-server` : ses sorties ne sont pas affectées (`cache_prompt: false`), mais sa mesure de RAM l'est (working set 12 Gio, RAM libre 3,6 Gio). Verdict `office_use` d'Olala : non conclu (décision d'Anaël du 2026-12-21), sans essai de remesure, Olala étant hors de la frontière de Pareto ; à remesurer avec `--cache-ram 0` seulement si Olala revient dans les recommandations. `calib-llamacpp-20261209` (même client, même cache actif) est concernée de la même façon : sorties intactes, aucune mesure de RAM n'en est tirée (calibration de moteur) ; rien à refaire.
   evidence: journal de `llama-server` du 2026-12-10 (« prompt cache is enabled, size limit: 8192 MiB »), `slm_quality_bench/llamacpp/client.py`.
+
+## Demande d'EvalDojo : contenu des verdicts (2026-12-20)
+
+EvalDojo (module 1, visionneuse de verdict) importe les jugements du pilote. Le rapport de calibration enrichi de l'epic 11 couvre déjà sa première demande (TPR, TNR, π de Scott, Newcombe). Relevé sur `main` (9877fd5) pour les verdicts :
+
+- **Déjà disponible, sans changement du banc.** Le modèle, `config_hash` (modèle et réglages qui changent un verdict) et `prompt_template_hash` (gabarit seul, identique d'une unité à l'autre) sont dans le manifeste de jugement `judgment-<juge>/manifest.json` (`qb.manifest/1`, `blocking.judge`), que chaque ligne `qb.judgment/1` désigne par `manifest`. La version de la grille est celle du jeu (`blocking.set`). EvalDojo lira ce manifeste.
+- **Manque 1 : le texte du prompt envoyé au juge.** Il n'est conservé nulle part ; EvalDojo ne le reconstruit pas, car il ne devine aucun champ. Demande : l'écrire pour les unités des questions publiques seulement, jamais pour une question privée. La forme (champ de `qb.judgment/2` ou fichier à part sous `judgment-<juge>/`) est à choisir ici.
+- **Manque 2 : la justification du juge.** Elle n'existe pas : les juges LLM répondent `{"verdict": booléen}` (`VERDICT_SCHEMA`). En demander une change la sortie structurée, donc `prompt_template_hash` et l'instrument : les verdicts ne seraient plus comparables à ceux d'`opus` sur les campagnes passées. Recommandation : un juge distinct (par exemple `opus-rationale`) lancé sur le seul pilote, sans toucher à `opus`, avec `--max-cost-usd`. Coût à estimer avant lancement (ordre de grandeur : `opus-replay`, ~2,80 $ sur 875 unités, plus les tokens de la justification). **Décision d'Anaël du 2026-12-20 : juge distinct accepté, à lancer sur l'API Anthropic (budget disponible).**
+- **Manque 3 (mineur) : la version de modèle renvoyée par le fournisseur.** `model` porte l'identifiant demandé ; la version effectivement servie, quand l'API la renvoie, n'est pas consignée.
+- Tant que ces manques demeurent, EvalDojo affiche « absent » pour le prompt et la justification ; la clé d'instrument, elle, est complète dès qu'il lit le manifeste de jugement.
+- **Livré le 2026-12-20 (story H, PR #108, `main` 4b321ab) : les trois manques sont comblés pour le pilote, par le juge `opus-rationale`.**
+  - **Le juge.** Même modèle (`claude-opus-5-5`) et mêmes réglages qu'`opus`, plus la clé `rationale: true`. Sa sortie structurée donne d'abord le verdict, puis la justification (choix technique : rester au plus près d'`opus`). Son gabarit a son propre `prompt_template_hash` (`c2ebb382…`).
+  - **Ce qui ne change pas.** `opus` garde son gabarit, son `VERDICT_SCHEMA` et ses empreintes (figées par un test), et reste le juge des campagnes.
+  - **Où sont les champs.** Ils sont dans `judgment-opus-rationale/judgment.jsonl`, en lignes `qb.judgment/2`, plutôt que dans un fichier à part : une ligne par unité garde l'écriture atomique à la reprise. On y trouve les champs de `/1`, plus :
+    - `rationale` ;
+    - `prompt` (`{system, user}`, exactement tels qu'envoyés) ;
+    - `model_version` (le `model` renvoyé par l'API).
+  - **Questions privées.** Pour une question privée, `prompt` et `rationale` sont toujours nuls ; de toute façon, un juge cloud n'en reçoit aucune.
+  - **Lecteurs.** `grade`, `calibrate` et `relabel` lisent `/1` et `/2`. Format décrit dans `slm_quality_bench/questions/SOURCES.md`.
+  - **Lancement sur `pilot-20261017`** (875 unités, le 2026-12-20 de 19:39 à 20:53) :
+    - estimation de 4 à 5 $, avec un plafond `--max-cost-usd 7.5` ;
+    - 35 lots de 25 ;
+    - **jugement complet : 875 lignes, dont 0 en erreur** (779 vrais, 96 faux) ;
+    - **coût réel : 4,10 $** (1 232 928 tokens d'entrée, 163 622 de sortie, tarif de lot) ;
+    - `model_version` vaut `claude-opus-5-5` sur toutes les lignes ;
+    - verdict identique à celui d'`opus` sur 868 unités sur 875.
+  - **Reste côté EvalDojo :** importer `qb.judgment/2` (en plus de `/1`) depuis `judgment-opus-rationale/`.
+
+## Demande d'EvalDojo : rejeux d'`opus` et candidats de juge (2026-12-20)
+
+Arbitrages d'Anaël du 2026-12-20, pris pour EvalDojo (spec `spec-eval-dojo-lot-1`). Ils touchent le banc sur trois points.
+
+- **Rejeux d'`opus` : au moins deux de plus sur `pilot-20261017`**, soit trois avec `opus-replay`.
+  - **Pourquoi.** EvalDojo ne mesure un bruit de test-retest qu'à partir de 3 rejeux d'une même clé d'instrument sur les mêmes unités. Avec un seul rejeu, tout écart mesuré sur le banc s'y affiche « non interprétable ». Ces rejeux disent aussi quelle part des 7 verdicts sur 875 qui séparent `opus` d'`opus-rationale` vient du gabarit, et quelle part du bruit. Le banc y gagne une mesure de la stabilité de son juge de campagne.
+  - **Conditions.** Même modèle, mêmes réglages et même gabarit qu'`opus`, donc les mêmes `prompt_template_hash` et `settings` dans `blocking.judge`. Seul l'identifiant du juge change. Sinon, EvalDojo range le rejeu comme un juge à part.
+  - **Coût.** Environ 2,80 $ par rejeu d'après `opus-replay`, soit environ 5,60 $ pour les deux, avec `--max-cost-usd`.
+  - **Nommage, à choisir ici.** EvalDojo doit lire le rang du rejeu dans l'identifiant du juge. Il ne lit aujourd'hui que `<id>-replay`, rang 1 ; la piste décision utilise `<id>-replay-start` et `<id>-replay-end`. Proposition : `opus-replay-2` et `opus-replay-3`. EvalDojo alignera son import sur le nom retenu.
+- **Liste commune de candidats de juge.**
+  - Le banc doit évaluer des modèles récents pour remplacer MiMo. EvalDojo cherche, pour son correcteur, un second modèle à côté d'Opus 5.5, d'une autre famille qu'Anthropic.
+  - Une seule liste sert les deux projets : les candidats du banc, plus au moins un GPT-6.x et un Gemini 4. gpt-5.5 est écarté.
+    - GPT-6.x : catalogue Azure relevé le 2026-12-20 (`gpt-6-astra`, `-sol`, `-luna`, `6.1-sol`, `6.1-terra`, `6.2-astra`, `6.2-sol`, `6.3-astra`), tous en Data Zone UE.
+    - Gemini 4 : la règle du banc reste en vigueur, rien chez Google hors des items `cloud_ok`.
+  - EvalDojo n'admet au correcteur qu'un identifiant daté, hors préversion : relever, pour chaque candidat, s'il en existe un.
+  - La calibration du banc sur le pilote sert à EvalDojo de présélection, et ses verdicts y deviennent du matériau d'étude. Le choix du correcteur se fait ensuite dans EvalDojo, sur sa propre tâche. Le choix du remplaçant de MiMo reste au banc.
+- **Un appel de test des réglages par candidat, partagé.**
+  - À relever : `temperature`, `top_p`, `logprobs`, sortie structurée, version servie renvoyée par l'API.
+  - La page Azure des modèles de raisonnement (MàJ 2026-12-16) se contredit : son texte réserve `temperature` et `logprobs` à GPT-6 Astra, son tableau les donne aux huit GPT-6.
+  - Le résultat, consigné une fois sous `docs/mesures/`, sert aux deux projets.
+
+## Comparaison avec le Local LLM Leaderboard de Hugging Face (2026-12-23)
+
+- **Source** : https://huggingface.co/spaces/OpenEvals/local-llm-leaderboard (`index.json`, `results.json` et page de méthode, indice v0.1 preview du 2026-12-20, données mises à jour le 2026-12-23 à 03:54 UTC). Indice : moitié DeepSWE (113 tâches), moitié Terminal-Bench 2.1 (88 tâches), harnais Pi 1.10.0, un essai par tâche, contexte de 262 144 tokens, GPU H200 et RTX PRO 6000. 64 runs classés, sur 8 modèles de base.
+- **Portée** : il classe des agents de code sur gros GPU, pas des petits modèles pour la bureautique en français. Il ne teste aucun modèle recommandé par ce banc, et sa configuration la plus légère demande 12,6 Go de VRAM (calculée à plein contexte). Il recoupe surtout le banc harnais × SLM. Ses scores ne se comparent pas à ceux d'ici.
+- **Seul modèle commun, Qwen4 35B-A3B** (quantifications Unsloth ; empreintes des fichiers non comparées) :
+
+  | | 2 bits | 1 bit (UD-IQ1_S, 21,3 Go) | Écart |
+  |---|---|---|---|
+  | Hugging Face, indice | 58,3 [51,5 ; 65,1] (UD-Q2_K_XL, 27,7 Go) | 39,1 [32,5 ; 46,0] | −19 points |
+  | `qwen4-ud-20261208`, think_on | 75,5 % (UD-IQ2_XXS, 23,4 Go) | 72,3 % | −3,3 points (distingué) |
+  | `qwen4-ud-20261208`, think_off | 72,0 % | 71,4 % | −0,6 point (non distingué) |
+
+  Le 1 bit coûte peu sur des questions courtes et beaucoup sur de longues tâches d'agent. Réserve : les fichiers 2 bits diffèrent, une partie de l'écart peut venir de là. À retenir : un bon score à l'usage `tools` ne garantit pas un bon agent ; ne pas en déduire les résultats du banc harnais, surtout pour un modèle très quantifié.
+- **Effet du harnais** : d'après leur page de méthode, passer de terminus-2 à Pi fait perdre 1 à 8 points sur DeepSWE à la plupart des Qwen4 et en fait gagner environ 10 à Inkling 2 Mini. L'effet dépend donc du modèle, ce que le banc harnais cherche à mesurer.
+- **Muse Glimmer 1.5 30B (Meta, Apache 2.0), non admis** : 69,0 à l'indice avec un fichier IQ3_XXS de 11,3 Go. Modèle dense : il déborderait des 8 Go de la tour, sans doute trop lentement (non mesuré). **Condition de reprise** : une carte de 16 Go ou plus.
+- **Flint et Inkling 2 Mini** : bas du classement (26,8 à 36,1 pour Flint v1.1 ; 34,5 à 45,6 pour les runs Inkling relevés). Rien qui justifie de relancer Flint ni d'avancer Inkling.
+- **Limites de cette référence** : préversion dont les poids et les tâches peuvent changer, un seul essai par tâche, intervalles d'environ ± 7 points (la plupart des variantes de Qwen4 se chevauchent), traces privées pour l'instant.

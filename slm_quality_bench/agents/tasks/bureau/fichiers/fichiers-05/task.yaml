@@ -1,0 +1,11 @@
+schema: qb.agent_task/1
+id: fichiers-05
+kind: bureau
+family: fichiers
+level: 2
+instruction: >-
+  Dans le dossier courant, certains fichiers .txt ont exactement le même contenu. Pour chaque
+  groupe de fichiers identiques, garde seulement le premier dans l'ordre alphabétique des noms et
+  supprime les autres. Les fichiers sans doublon restent intacts. Crée ensuite un fichier doublons.txt
+  qui contient le nom des fichiers supprimés, un par ligne, dans l'ordre alphabétique.
+trap: false

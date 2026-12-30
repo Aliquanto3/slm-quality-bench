@@ -1,0 +1,9 @@
+Objet : Rappel de cotisation
+
+Bonjour {{prenom}} {{nom}},
+
+Votre cotisation annuelle de {{montant}} euros n'a pas encore été réglée. Vous pouvez la
+déposer à la permanence du samedi matin ou la régler par virement.
+
+Cordialement,
+L'association Les Amis du Quai

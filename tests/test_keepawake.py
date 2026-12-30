@@ -61,3 +61,11 @@ def test_refused_outside_main_thread(monkeypatch, calls):
 def test_real_call_on_windows():
     with keepawake.keep_awake():
         pass
+
+
+def test_without_display_the_screen_flag_is_left_out(monkeypatch, calls):
+    monkeypatch.setattr(keepawake, "_is_windows", lambda: True)
+    with keepawake.keep_awake(display=False):
+        assert calls == [keepawake.ES_CONTINUOUS | keepawake.ES_SYSTEM_REQUIRED]
+        assert not calls[0] & keepawake.ES_DISPLAY_REQUIRED
+    assert calls[-1] == keepawake.ES_CONTINUOUS

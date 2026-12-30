@@ -1,5 +1,6 @@
 """Sous-commande ``report --campaign <c> [--partial] [--aa-date AAAA-MM-JJ]`` (AD-6, AD-17) :
-seule à écrire ``benchmarks/quality/<c>/`` (``$QUALITY_BENCH_EXPORTS``).
+seule à écrire ``benchmarks/quality/<c>/`` (``$QUALITY_BENCH_EXPORTS``). Une campagne de décision
+(manifeste sous ``decision-campaigns/<c>/``) a son rapport propre : ``report/decision.py``.
 
 Sans verrou machine ni réseau. Elle lit la configuration, le manifeste, le jeu,
 ``generation.jsonl``, ``grading.jsonl`` et un fichier de référence AA local
@@ -45,6 +46,14 @@ def report_campaign(
     n'est écrit."""
     # Import tardif : numpy, scipy et statsmodels (stats/), que les autres sous-commandes n'ont
     # pas à charger.
+    from .decision import is_decision_campaign, report_decision
+
+    if is_decision_campaign(campaign):
+        # Campagne de décision (story 5b) : lit decision_summary.json et decision_scores.jsonl ;
+        # --partial, --aa-date et --common-min-coverage ne s'y appliquent pas.
+        target = report_decision(campaign)
+        logger.info("Rapport de décision écrit dans %s", target)
+        return target
     from .campaign import COMMON_MIN_COVERAGE, build_summary
     from .charts import charts
     from .export import export_files, write_export_dir

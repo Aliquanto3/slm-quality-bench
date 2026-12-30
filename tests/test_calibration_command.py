@@ -24,7 +24,7 @@ from slm_quality_bench.common.schemas import validate
 from slm_quality_bench.report import calibration
 from slm_quality_bench.stats.wilson import wilson_interval
 
-from .factories import HASH_A, HASH_B, JUDGE, manifest
+from .factories import HASH_A, HASH_B, JUDGE, judgment_v2, manifest
 from .report_factories import SECRET_OUTPUT, SECRET_QUESTION, make_campaign
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -281,6 +281,9 @@ def test_complete_calibration_matches_hand_computed_values(env):
         "undecidable": 0,
         "to_label": 0,
         "other_campaigns": 0,
+        "authors": 1,
+        "multi_annotated": 0,
+        "ties": 0,
     }
     # haiku-replay ne sert qu'à la stabilité : ce n'est pas une configuration.
     assert [c["id"] for c in report["configurations"]] == [
@@ -430,6 +433,18 @@ def test_inputs_are_never_modified_and_nothing_is_written_elsewhere(env):
     assert not paths.machine_lock_path().exists()
 
 
+def test_judgment_v2_folder_is_read_like_v1(env):
+    """Un dossier de juge à justification (qb.judgment/2) donne la même calibration."""
+    assert _run("--cascade-margins", MARGINS) == 0
+    expected = _report()
+    path = paths.judgment_path(CAMPAIGN, "haiku")
+    lines = read_jsonl(path)
+    assert lines and all(line["schema"] == "qb.judgment/1" for line in lines)
+    rewrite_jsonl(path, [judgment_v2(line) for line in lines])
+    assert _run("--cascade-margins", MARGINS) == 0
+    assert _report() == expected
+
+
 def test_two_cli_passes_are_byte_identical(env):
     """Deux processus distincts (graine de hachage différente) : rapports identiques."""
     config_dir = env["synthetic"].config_dir
@@ -503,7 +518,7 @@ def test_other_campaigns_and_undecidable_are_ignored_and_counted(env):
         ("no_newline", "sans fin de ligne"),
         ("schema", "labels.jsonl ligne 2 : hors schéma"),
         ("no_author", "labels.jsonl ligne 2 : hors schéma"),
-        ("duplicate", "labels.jsonl ligne 2 : clé en double"),
+        ("duplicate", "labels.jsonl ligne 2 : paire (clé, auteur) en double"),
         ("unknown", "labels.jsonl ligne 2 : clé"),
         ("garbage", "ligne 2 illisible"),
     ],
@@ -1056,3 +1071,1221 @@ def test_counting_criteria_agreement_end_to_end(mixed_env):
     block = _config(report, "haiku")["counting"]
     assert block["counting"]["n"] == 8 and block["counting"]["agree"] == 7
     assert block["other"]["n"] == 0
+
+
+# -- Tirage stratifié par consensus d'un jury (story 11.1) ----------------------------------
+
+CAL = "sample-test"
+JURY = "opus,mimo,gemini-decision"
+
+
+def _write_jury(env, false_by_judge):
+    """Jury de trois juges complets : ``false_by_judge`` donne, par juge, les clés jugées fausses
+    (les autres sont jugées vraies)."""
+    keys = unit_keys(env)
+    for judge_id in ("opus", "mimo", "gemini-decision"):
+        falses = false_by_judge.get(judge_id, set())
+        verdicts = {key: (key not in falses, None, 0.0) for key in keys}
+        write_judge(CAL, judge_id, env.generation_hash, verdicts)
+    return keys
+
+
+@pytest.fixture
+def jury_env(sample_env):
+    """480 unités publiques ; faux pour les trois juges sur les 10 premières clés, pour deux
+    sur 4 de plus (strate « false » : 14), pour un seul sur 6 de plus (strate « true »)."""
+    keys = unit_keys(sample_env)
+    f_all, f_two, f_one = keys[:10], keys[10:14], keys[14:20]
+    _write_jury(
+        sample_env,
+        {
+            "opus": set(f_all) | set(f_one),
+            "mimo": set(f_all) | set(f_two),
+            "gemini-decision": set(f_all) | set(f_two),
+        },
+    )
+    sample_env.false_keys = set(keys[:14])
+    return sample_env
+
+
+def _manifest(name):
+    return json.loads(paths.sample_manifest_path(CAL, name).read_text(encoding="utf-8"))
+
+
+def _stratified(*extra):
+    return _sample("--strata", JURY, *extra, campaign=CAL)
+
+
+def _written():
+    directory = paths.calibration_dir()
+    return sorted(p.name for p in directory.iterdir()) if directory.is_dir() else []
+
+
+def test_stratified_sample_draws_each_stratum_and_writes_a_valid_manifest(jury_env):
+    assert _stratified("--size", "8", "--false-share", "0.5", "--name", "t", "--seed", "3") == 0
+    lines = read_jsonl(paths.labels_todo_path(CAL, ".jsonl", "t"))
+    keys = [line["key"] for line in lines]
+    assert len(keys) == 8
+    assert [k in jury_env.false_keys for k in keys].count(True) == 4
+    manifest_doc = _manifest("t")
+    assert validate(manifest_doc) == "qb.calibration_sample/1"
+    strata = manifest_doc["strata"]
+    assert sorted(strata["false"]["keys"] + strata["true"]["keys"]) == sorted(keys)
+    assert set(strata["false"]["keys"]) <= jury_env.false_keys
+    assert not set(strata["true"]["keys"]) & jury_env.false_keys
+    assert (strata["false"]["quota"], strata["false"]["drawn"]) == (4, 4)
+    assert (strata["true"]["quota"], strata["true"]["drawn"]) == (4, 4)
+    assert strata["false"]["pool"] == 14 and strata["true"]["pool"] == 466
+    for stratum in strata.values():
+        assert sum(stratum["pool_by_group"].values()) == stratum["pool"]
+        assert sum(stratum["drawn_by_group"].values()) == stratum["drawn"]
+        assert stratum["keys"] == sorted(stratum["keys"])
+    assert strata["true"]["drawn_by_group"] == {"qwen": 2, "non_qwen": 2}
+    assert manifest_doc["campaign"] == CAL and manifest_doc["name"] == "t"
+    assert (manifest_doc["seed"], manifest_doc["size"], manifest_doc["false_share"]) == (3, 8, 0.5)
+    assert manifest_doc["generation_manifest"] == jury_env.generation_hash
+    assert [j["id"] for j in manifest_doc["jury"]] == ["opus", "mimo", "gemini-decision"]
+    assert all(len(j["manifest_hash"]) == 64 for j in manifest_doc["jury"])
+    assert manifest_doc["reservoir"] == {"total": 480, "excluded_labeled": 0, "excluded_sampled": 0}
+    assert [j["id"] for j in manifest_doc["restricting"]] == ["gemini-decision", "mimo", "opus"]
+    assert (strata["false"]["population"], strata["true"]["population"]) == (14, 466)
+    assert strata["false"]["population_by_group"] == strata["false"]["pool_by_group"]
+    # JSON canonique : octets = canonical_bytes du document relu.
+    assert paths.sample_manifest_path(CAL, "t").read_bytes() == canonical_bytes(manifest_doc)
+    log = _log("calibrate-sample", CAL)
+    assert "Strate false : 14 unités dans le réservoir" in log
+    assert "Strate true : 466 unités dans le réservoir" in log
+    assert "quota 4, tirées 4" in log
+
+
+def test_stratified_markdown_is_blind(jury_env):
+    assert _stratified("--size", "8", "--name", "t") == 0
+    markdown = paths.labels_todo_path(CAL, ".md", "t").read_text(encoding="utf-8")
+    assert markdown.count("\n## Item ") == 8
+    for forbidden in ("opus", "mimo", "gemini", "strate", "Strate", "model-", "sample-test|"):
+        assert forbidden not in markdown
+    assert "`labels-todo-sample-test-t.jsonl`" in markdown
+    assert SECRET_QUESTION in markdown and SECRET_OUTPUT in markdown
+
+
+def test_stratified_same_seed_same_bytes_in_empty_folders(jury_env):
+    assert _stratified("--size", "10", "--name", "t", "--seed", "5") == 0
+    names = [
+        "labels-todo-sample-test-t.jsonl",
+        "labels-todo-sample-test-t.md",
+        "sample-sample-test-t.json",
+    ]
+    first = [(paths.calibration_dir() / n).read_bytes() for n in names]
+    assert sorted(_written()) == sorted(names)
+    for n in names:
+        (paths.calibration_dir() / n).unlink()
+    assert _stratified("--size", "10", "--name", "t", "--seed", "5") == 0
+    assert [(paths.calibration_dir() / n).read_bytes() for n in names] == first
+    for n in names:
+        (paths.calibration_dir() / n).unlink()
+    assert _stratified("--size", "10", "--name", "t", "--seed", "6") == 0
+    assert (paths.calibration_dir() / names[0]).read_bytes() != first[0]
+
+
+def test_stratified_short_stratum_takes_it_all_and_warns(sample_env):
+    keys = unit_keys(sample_env)
+    falses = set(keys[:2])
+    _write_jury(sample_env, dict.fromkeys(("opus", "mimo", "gemini-decision"), falses))
+    assert _stratified("--size", "8", "--name", "t") == 0
+    strata = _manifest("t")["strata"]
+    assert (strata["false"]["pool"], strata["false"]["quota"], strata["false"]["drawn"]) == (
+        2,
+        4,
+        2,
+    )
+    assert (strata["true"]["quota"], strata["true"]["drawn"]) == (4, 4)  # pas de report
+    assert len(read_jsonl(paths.labels_todo_path(CAL, ".jsonl", "t"))) == 6
+    assert "Strate false : quota de 4 non atteint, 2 critères tirés" in _log(
+        "calibrate-sample", CAL
+    )
+
+
+@pytest.mark.parametrize(
+    ("size", "share", "expected_false"),
+    [(5, "0.5", 3), (10, "0.25", 3), (10, "0", 0), (10, "1", 10), (4, "0.3", 1)],
+)
+def test_stratified_quotas_round_half_up(jury_env, size, share, expected_false):
+    assert _stratified("--size", str(size), "--false-share", share, "--name", "t") == 0
+    strata = _manifest("t")["strata"]
+    assert strata["false"]["quota"] == expected_false
+    assert strata["true"]["quota"] == size - expected_false
+
+
+def test_stratified_even_jury_tie_goes_to_true(sample_env):
+    keys = unit_keys(sample_env)
+    _write_jury(sample_env, {"opus": set(keys[:3]), "mimo": set(keys[:2])})
+    assert _sample("--strata", "opus,mimo", "--size", "10", "--name", "t", campaign=CAL) == 0
+    strata = _manifest("t")["strata"]
+    assert strata["false"]["pool"] == 2 and strata["true"]["pool"] == 478
+    assert set(strata["false"]["keys"]) <= set(keys[:2])
+    assert keys[2] not in strata["false"]["keys"]
+
+
+def test_stratified_default_jury_without_value(jury_env):
+    assert _sample("--strata", "--name", "t", "--size", "6", campaign=CAL) == 0
+    assert [j["id"] for j in _manifest("t")["jury"]] == ["opus", "mimo", "gemini-decision"]
+
+
+def test_stratified_jury_order_is_kept_in_the_manifest(jury_env):
+    assert _sample("--strata", "mimo,opus", "--name", "t", "--size", "6", campaign=CAL) == 0
+    assert [j["id"] for j in _manifest("t")["jury"]] == ["mimo", "opus"]
+
+
+@pytest.mark.parametrize(
+    ("jury", "fragment"),
+    [
+        ("opus,mimo,nope", "le juge nope est absent"),
+        ("opus,opus,mimo", "juge en double (opus)"),
+        ("opus,haiku-replay", "le juge haiku-replay est un rejeu"),
+        ("opus,mimo,", "liste de juges"),
+    ],
+)
+def test_stratified_bad_jury_exits_2_and_writes_nothing(jury_env, jury, fragment):
+    write_judge(
+        CAL, "haiku-replay", jury_env.generation_hash, {unit_keys(jury_env)[0]: (True, None, 0)}
+    )
+    assert _sample("--strata", jury, "--name", "t", campaign=CAL) == 2
+    assert not any(n.startswith(("sample-", "labels-todo")) for n in _written())
+    assert fragment in _log("calibrate-sample", CAL)
+
+
+def test_stratified_partial_judge_exits_2_and_names_it(jury_env):
+    keys = unit_keys(jury_env)
+    write_judge(CAL, "mimo", jury_env.generation_hash, dict.fromkeys(keys[:100], (True, None, 0)))
+    assert _stratified("--name", "t") == 2
+    assert "le juge mimo est partiel (100 unités publiques sur 480)" in _log(
+        "calibrate-sample", CAL
+    )
+    assert not any(n.startswith(("sample-", "labels-todo")) for n in _written())
+
+
+def test_stratified_mismatched_judge_exits_2(jury_env):
+    other = "f" * 64
+    write_judge(CAL, "mimo", other, dict.fromkeys(unit_keys(jury_env), (True, None, 0)))
+    assert _stratified("--name", "t") == 2
+    assert "le juge mimo est discordant" in _log("calibrate-sample", CAL)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--name", "t"],
+        ["--false-share", "0.5"],
+        ["--strata", "opus,mimo"],
+        ["--strata", "opus,mimo", "--name", "Bad_Name"],
+        ["--strata", "opus,mimo", "--name=-t"],
+        ["--strata", "opus,mimo", "--name", "a" * 33],
+        ["--strata", "opus,mimo", "--name", "t", "--false-share", "1.5"],
+        ["--strata", "opus,mimo", "--name", "t", "--false-share", "-0.1"],
+    ],
+)
+def test_stratified_option_misuse_exits_2(jury_env, args):
+    assert _sample(*args, campaign=CAL) == 2
+    assert not any(n.startswith(("sample-", "labels-todo")) for n in _written())
+
+
+def test_stratified_name_of_32_characters_is_accepted(jury_env):
+    assert _stratified("--size", "4", "--name", "a" * 32) == 0
+
+
+def test_stratified_existing_manifest_is_never_overwritten(jury_env):
+    assert _stratified("--size", "8", "--name", "t") == 0
+    before = {n: (paths.calibration_dir() / n).read_bytes() for n in _written()}
+    assert _stratified("--size", "8", "--name", "t", "--seed", "9") == 1
+    assert {n: (paths.calibration_dir() / n).read_bytes() for n in _written()} == before
+    assert "sample-sample-test-t.json existe déjà" in _log("calibrate-sample", CAL)
+
+
+def test_stratified_second_name_excludes_keys_already_drawn(jury_env):
+    assert _stratified("--size", "8", "--name", "t") == 0
+    first = _manifest("t")
+    drawn_t = set(first["strata"]["false"]["keys"]) | set(first["strata"]["true"]["keys"])
+    assert _stratified("--size", "8", "--name", "u") == 0
+    second = _manifest("u")
+    drawn_u = set(second["strata"]["false"]["keys"]) | set(second["strata"]["true"]["keys"])
+    assert not drawn_t & drawn_u
+    assert second["reservoir"] == {"total": 480, "excluded_labeled": 0, "excluded_sampled": 8}
+    assert second["strata"]["false"]["pool"] == 14 - 4
+    # Population avant exclusion inchangée d'un tirage à l'autre : N_s de la pondération.
+    assert (second["strata"]["false"]["population"], second["strata"]["true"]["population"]) == (
+        14,
+        466,
+    )
+    assert (
+        second["strata"]["false"]["population_by_group"]
+        == first["strata"]["false"]["population_by_group"]
+    )
+    assert _manifest("t") == first
+    assert "8 unités déjà tirées par un manifeste d'échantillon" in _log("calibrate-sample", CAL)
+
+
+def test_stratified_ignores_manifests_of_another_campaign_with_a_longer_name(jury_env, tmp_path):
+    other = {**_manifest_stub(jury_env), "campaign": "sample-test-x"}
+    path = paths.calibration_dir() / "sample-sample-test-x-t.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(canonical_bytes(other))
+    assert _stratified("--size", "8", "--name", "u") == 0
+    assert _manifest("u")["reservoir"]["excluded_sampled"] == 0
+
+
+def _manifest_stub(env):
+    keys = unit_keys(env)
+    stratum = {
+        "population": 1,
+        "population_by_group": {"qwen": 1, "non_qwen": 0},
+        "pool": 1,
+        "pool_by_group": {"qwen": 1, "non_qwen": 0},
+        "quota": 1,
+        "drawn": 1,
+        "drawn_by_group": {"qwen": 1, "non_qwen": 0},
+        "keys": [keys[0]],
+    }
+    return {
+        "schema": "qb.calibration_sample/1",
+        "campaign": CAL,
+        "name": "t",
+        "seed": 0,
+        "size": 2,
+        "false_share": 0.5,
+        "generation_manifest": "a" * 64,
+        "jury": [{"id": "opus", "manifest_hash": "b" * 64}],
+        "restricting": [{"id": "opus", "manifest_hash": "b" * 64}],
+        "reservoir": {"total": 1, "excluded_labeled": 0, "excluded_sampled": 0},
+        "strata": {"false": stratum, "true": {**stratum, "keys": [keys[1]]}},
+    }
+
+
+def test_stratified_unreadable_manifest_of_the_campaign_exits_1(jury_env):
+    path = paths.calibration_dir() / "sample-sample-test-old.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"{}")
+    assert _stratified("--size", "8", "--name", "u") == 1
+    assert "sample-sample-test-old.json : manifeste d'échantillon illisible" in _log(
+        "calibrate-sample", CAL
+    )
+
+
+def test_stratified_excludes_labeled_keys_and_counts_them(jury_env):
+    keys = unit_keys(jury_env)
+    write_labels([label_line(k, True) for k in keys[:3]])
+    assert _stratified("--size", "8", "--name", "t") == 0
+    doc = _manifest("t")
+    assert doc["reservoir"] == {"total": 480, "excluded_labeled": 3, "excluded_sampled": 0}
+    assert doc["strata"]["false"]["pool"] == 11
+    assert doc["strata"]["false"]["population"] == 14
+    assert not set(keys[:3]) & (
+        set(doc["strata"]["false"]["keys"]) | set(doc["strata"]["true"]["keys"])
+    )
+
+
+def test_stratified_filled_named_todo_blocks_a_new_draw(jury_env):
+    assert _stratified("--size", "8", "--name", "t") == 0
+    paths.sample_manifest_path(CAL, "t").unlink()
+    path = paths.labels_todo_path(CAL, ".jsonl", "t")
+    lines = read_jsonl(path)
+    lines[2].update(label=True, author="A", labeled_at="2026-12-20")
+    rewrite_jsonl(path, lines)
+    before = path.read_bytes()
+    assert _stratified("--size", "8", "--name", "t") == 1
+    assert path.read_bytes() == before
+    assert "contient déjà des étiquettes (ligne 3" in _log("calibrate-sample", CAL)
+
+
+def test_unstratified_paths_are_unchanged():
+    assert paths.labels_todo_path("c1", ".md").name == "labels-todo-c1.md"
+    assert paths.labels_todo_path("c1", ".jsonl", "t").name == "labels-todo-c1-t.jsonl"
+    assert paths.sample_manifest_path("c1", "t").name == "sample-c1-t.json"
+
+
+# -- Plusieurs annotateurs à l'aveugle, page d'étiquetage et import (story 11.2) --------------
+
+ANN = ("A1", "A2", "A3")
+
+
+def _annotated(*extra):
+    return _stratified("--annotators", ",".join(ANN), *extra)
+
+
+def _ann_path(annotator, suffix, name="t"):
+    return paths.labels_todo_path(CAL, suffix, name, annotator)
+
+
+def _ann_files(name="t"):
+    return {
+        _ann_path(a, suffix, name).name: _ann_path(a, suffix, name).read_bytes()
+        for a in ANN
+        for suffix in (".jsonl", ".md", ".html")
+    }
+
+
+def test_annotators_get_the_same_keys_in_their_own_order(jury_env):
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    orders = {}
+    for annotator in ANN:
+        lines = read_jsonl(_ann_path(annotator, ".jsonl"))
+        assert [validate(line) for line in lines] == ["qb.label/1"] * 8
+        assert {line["author"] for line in lines} == {annotator}
+        assert all(
+            line["label"] is None and line["labeled_at"] is None and line["note"] is None
+            for line in lines
+        )
+        orders[annotator] = [line["key"] for line in lines]
+    assert len(set(orders["A1"])) == 8
+    assert set(orders["A1"]) == set(orders["A2"]) == set(orders["A3"])
+    assert len({tuple(order) for order in orders.values()}) >= 2
+    doc = _manifest("t")
+    assert validate(doc) == "qb.calibration_sample/1"
+    assert doc["annotators"] == ["A1", "A2", "A3"]
+    assert sorted(orders["A1"]) == sorted(
+        doc["strata"]["false"]["keys"] + doc["strata"]["true"]["keys"]
+    )
+    # Pas de fichier unique à la place des jeux d'annotateur.
+    assert not paths.labels_todo_path(CAL, ".jsonl", "t").exists()
+    assert len(_written()) == 10  # 3 × (jsonl, md, html) + manifeste
+
+
+def test_annotator_order_follows_the_annotator_fingerprint(jury_env):
+    from slm_quality_bench.common.canonical import sha256_hex
+
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    for annotator in ANN:
+        keys = [line["key"] for line in read_jsonl(_ann_path(annotator, ".jsonl"))]
+        expected = sorted(
+            keys, key=lambda k: (sha256_hex([3, "calibration-order", annotator, k]), k)
+        )
+        assert keys == expected
+
+
+def test_same_draw_twice_gives_the_same_bytes_for_every_file(jury_env):
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    first = _ann_files()
+    manifest_bytes = paths.sample_manifest_path(CAL, "t").read_bytes()
+    for path in paths.calibration_dir().iterdir():
+        path.unlink()
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    assert _ann_files() == first
+    assert paths.sample_manifest_path(CAL, "t").read_bytes() == manifest_bytes
+
+
+def test_annotator_files_are_blind(jury_env):
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    all_keys = [line["key"] for line in read_jsonl(_ann_path("A1", ".jsonl"))]
+    for annotator in ANN:
+        others = [a for a in ANN if a != annotator]
+        for suffix in (".md", ".html"):
+            text = _ann_path(annotator, suffix).read_text(encoding="utf-8")
+            for key in all_keys:
+                assert key not in text
+                assert key.split("|")[1] not in text  # nom de modèle
+            for forbidden in (
+                "opus",
+                "mimo",
+                "gemini",
+                "strate",
+                "Strate",
+                "model-",
+                "sample-test|",
+            ):
+                assert forbidden not in text
+            for other in others:
+                assert other not in text
+            assert text.count("Item ") >= 8
+            assert SECRET_QUESTION in text and SECRET_OUTPUT in text
+        # Le .jsonl porte les clés : il reste chez qui coordonne, rien ne dit de le remettre.
+        assert ".jsonl" not in _ann_path(annotator, ".md").read_text(encoding="utf-8")
+        assert f"labels-todo-sample-test-t-{annotator}.html" in _ann_path(
+            annotator, ".md"
+        ).read_text(encoding="utf-8")
+        jsonl = _ann_path(annotator, ".jsonl").read_text(encoding="utf-8")
+        for other in others:
+            assert other not in jsonl
+    log = _log("calibrate-sample", CAL)
+    assert "remettre à chacun sa seule page .html" in log and "reste chez qui coordonne" in log
+
+
+def test_html_page_is_standalone_and_names_its_storage_and_export(jury_env):
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    page = _ann_path("A2", ".html").read_text(encoding="utf-8")
+    assert page.startswith("<!DOCTYPE html>")
+    assert page.count("<article") == 8
+    for external in ("http://", "https://", " src=", "@import", "fetch(", "XMLHttpRequest"):
+        assert external not in page
+    assert "prefers-color-scheme:dark" in page
+    assert '"storage_key":"qb-labels:sample-test:t:A2"' in page
+    assert '"export_name":"labels-export-sample-test-t-A2.jsonl"' in page
+    assert f'"keys_sha256":"{_header()["keys_sha256"]}"' in page
+    assert "keys_sha256: cfg.keys_sha256" in page  # en-tête de l'export
+    for word in ("Vrai", "Faux", "Indécidable", "Exporter", "<progress"):
+        assert word in page
+    assert "labels-todo-sample-test-t-A2.md" not in page
+
+
+def test_labeling_page_escapes_texts_and_protects_the_embedded_json():
+    from slm_quality_bench.report.labeling_page import render_labeling_page
+
+    item = {
+        "number": 1,
+        "criterion_question": "La réponse contient-elle <b>x</b> ?",
+        "instruction": "Écrire </script><script>alert(1)</script> & plus",
+        "answer": '"citation" <!-- piège -->',
+    }
+    page = render_labeling_page("c1", "t", "A1", [item], "f" * 64).decode("utf-8")
+    assert "<b>x</b>" not in page and "&lt;b&gt;x&lt;/b&gt;" in page
+    assert "alert(1)</script>" not in page
+    assert "&lt;/script&gt;&lt;script&gt;alert(1)" in page
+    assert "&amp; plus" in page and "&lt;!-- piège --&gt;" in page
+    config_block = page.split('id="qb-config">')[1].split("</script>")[0]
+    assert "<" not in config_block and '"campaign":"c1"' in config_block
+    assert page.count("</script>") == 2  # le bloc JSON et le script, rien d'autre
+
+
+@pytest.mark.parametrize(
+    ("args", "fragment"),
+    [
+        (["--annotators", "A1,A2"], "--annotators n'a de sens qu'avec --strata"),
+        (["--annotators", "A1"], "au moins deux"),
+        (["--annotators", "A1,A1"], "pseudonyme en double (A1"),
+        (["--annotators", "A1,a1"], "pseudonyme en double"),
+        (["--annotators", "A1,A 2"], "motif"),
+        (["--annotators", "A1,_x"], "motif"),
+        (["--annotators", "A1," + "x" * 33], "motif"),
+        (["--annotators", "A1,"], "motif"),
+    ],
+)
+def test_annotators_misuse_exits_2_and_writes_nothing(jury_env, args, fragment):
+    strata = [] if args[1] == "A1,A2" else ["--strata", JURY, "--name", "t"]
+    assert _sample("--size", "8", *strata, *args, campaign=CAL) == 2
+    assert fragment in _log("calibrate-sample", CAL)
+    assert _written() == []
+
+
+def test_annotators_pseudonym_of_32_characters_is_accepted(jury_env):
+    long = "A" + "b" * 31
+    assert _stratified("--size", "8", "--name", "t", "--annotators", f"A1,{long}") == 0
+    assert paths.labels_todo_path(CAL, ".html", "t", long).exists()
+    assert _manifest("t")["annotators"] == ["A1", long]
+
+
+def test_stratified_without_annotators_writes_the_single_file_and_a_null_field(jury_env):
+    assert _stratified("--size", "8", "--name", "t") == 0
+    assert _manifest("t")["annotators"] is None
+    assert sorted(_written()) == [
+        "labels-todo-sample-test-t.jsonl",
+        "labels-todo-sample-test-t.md",
+        "sample-sample-test-t.json",
+    ]
+    lines = read_jsonl(paths.labels_todo_path(CAL, ".jsonl", "t"))
+    assert {line["author"] for line in lines} == {None}
+
+
+def test_annotated_draw_has_the_same_keys_as_the_plain_one(jury_env):
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    plain = _manifest("t")["strata"]
+    for path in paths.calibration_dir().iterdir():
+        path.unlink()
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    assert _manifest("t")["strata"] == plain
+
+
+def test_filled_annotator_file_blocks_a_new_draw(jury_env):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    paths.sample_manifest_path(CAL, "t").unlink()
+    path = _ann_path("A2", ".jsonl")
+    lines = read_jsonl(path)
+    lines[4].update(label=False, labeled_at="2026-12-20")
+    rewrite_jsonl(path, lines)
+    before = {p.name: p.read_bytes() for p in paths.calibration_dir().iterdir()}
+    assert _annotated("--size", "8", "--name", "t") == 1
+    assert "labels-todo-sample-test-t-A2.jsonl contient déjà des étiquettes (ligne 5" in _log(
+        "calibrate-sample", CAL
+    )
+    assert {p.name: p.read_bytes() for p in paths.calibration_dir().iterdir()} == before
+
+
+def test_unfilled_annotator_files_do_not_block_a_redraw(jury_env):
+    """``author`` prérempli n'est pas une saisie."""
+    assert _annotated("--size", "8", "--name", "t") == 0
+    paths.sample_manifest_path(CAL, "t").unlink()
+    assert _annotated("--size", "8", "--name", "t") == 0
+
+
+def test_stratified_skips_keys_of_an_unfilled_simple_todo(jury_env):
+    assert _sample("--size", "40", "--seed", "1", campaign=CAL) == 0
+    simple = {line["key"] for line in read_jsonl(paths.labels_todo_path(CAL, ".jsonl"))}
+    assert len(simple) == 40
+    assert _stratified("--size", "8", "--name", "t") == 0
+    doc = _manifest("t")
+    drawn = set(doc["strata"]["false"]["keys"]) | set(doc["strata"]["true"]["keys"])
+    assert drawn and not drawn & simple
+    removed = len(simple & set(unit_keys(jury_env)))
+    assert doc["reservoir"] == {"total": 480, "excluded_labeled": 0, "excluded_sampled": removed}
+    assert doc["strata"]["false"]["population"] + doc["strata"]["true"]["population"] == 480
+    assert f"{removed} unités déjà tirées" in _log("calibrate-sample", CAL)
+    assert f"dont {removed} seulement par un labels-todo" in _log("calibrate-sample", CAL)
+
+
+def test_stratified_skips_keys_of_unfilled_annotator_todos(jury_env):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    first = {line["key"] for line in read_jsonl(_ann_path("A1", ".jsonl"))}
+    paths.sample_manifest_path(CAL, "t").unlink()  # seul le fichier non rempli reste la trace
+    assert _stratified("--size", "8", "--name", "u") == 0
+    doc = _manifest("u")
+    assert not first & (set(doc["strata"]["false"]["keys"]) | set(doc["strata"]["true"]["keys"]))
+    assert doc["reservoir"]["excluded_sampled"] == 8
+
+
+def test_stratified_skips_keys_of_a_half_filled_annotator_todo(jury_env):
+    """Un jeu rempli à moitié n'est pas encore dans labels.jsonl : ses clés restent écartées."""
+    assert _annotated("--size", "8", "--name", "t") == 0
+    path = _ann_path("A2", ".jsonl")
+    lines = read_jsonl(path)
+    lines[0].update(label=True, labeled_at="2026-12-20")
+    rewrite_jsonl(path, lines)
+    first = {line["key"] for line in lines}
+    paths.sample_manifest_path(CAL, "t").unlink()
+    assert _stratified("--size", "8", "--name", "u") == 0
+    doc = _manifest("u")
+    assert not first & (set(doc["strata"]["false"]["keys"]) | set(doc["strata"]["true"]["keys"]))
+    assert doc["reservoir"]["excluded_sampled"] == 8
+
+
+def test_annotator_files_never_overwrite_a_sample_named_name_dash_annotator(jury_env):
+    assert _stratified("--size", "8", "--name", "t-a2") == 0
+    before = {p.name: p.read_bytes() for p in paths.calibration_dir().iterdir()}
+    assert _stratified("--size", "8", "--name", "t", "--annotators", "A1,a2") == 1
+    assert "sample-sample-test-t-a2.json existe" in _log("calibrate-sample", CAL)
+    assert {p.name: p.read_bytes() for p in paths.calibration_dir().iterdir()} == before
+
+
+def test_todos_of_other_campaigns_are_ignored(jury_env):
+    other = paths.labels_todo_path("sample-test-2", ".jsonl")
+    other.parent.mkdir(parents=True, exist_ok=True)
+    keys = unit_keys(jury_env)
+    foreign = [label_line(k.replace("sample-test|", "sample-test-2|", 1), None) for k in keys[:5]]
+    other.write_bytes(b"".join(canonical_bytes(r) + b"\n" for r in foreign))
+    assert _stratified("--size", "8", "--name", "t") == 0
+    assert _manifest("t")["reservoir"]["excluded_sampled"] == 0
+
+
+def _header(annotator="A2", name="t", **overrides):
+    """En-tête qu'écrit la page de ce jeu : empreinte recalculée à la main (sha256 du JSON
+    canonique), pas par ``export_fingerprint``."""
+    import hashlib
+
+    todo = _ann_path(annotator, ".jsonl", name)
+    keys = [line["key"] for line in read_jsonl(todo)] if todo.exists() else []
+    digest = hashlib.sha256(canonical_bytes(["calibration-export", keys])).hexdigest()
+    header = {"annotator": annotator, "campaign": CAL, "keys_sha256": digest, "name": name}
+    return {**header, **overrides}
+
+
+def _export(records, name="export.jsonl", header=None):
+    path = paths.calibration_dir().parent / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = [_header() if header is None else header, *records]
+    path.write_bytes(
+        b"".join(json.dumps(r, ensure_ascii=False).encode("utf-8") + b"\n" for r in lines)
+    )
+    return path
+
+
+def _import(file, annotator="A2", name="t"):
+    from slm_quality_bench.__main__ import main
+
+    return main(
+        [
+            "calibrate-import",
+            "--campaign",
+            CAL,
+            "--name",
+            name,
+            "--annotator",
+            annotator,
+            "--file",
+            str(file),
+        ]
+    )
+
+
+GOOD_EXPORT = [
+    {"item": 3, "label": True, "labeled_at": "2026-12-21T08:30:00Z", "note": None},
+    {"item": 1, "label": "undecidable", "labeled_at": "2026-12-21", "note": "ambigu"},
+    {"item": 8, "label": False, "labeled_at": "2026-12-21T09:00:00Z", "note": "é"},
+]
+
+
+def test_import_fills_the_annotator_file_and_never_touches_labels(jury_env):
+    assert _annotated("--size", "8", "--name", "t", "--seed", "3") == 0
+    other_files = {p: p.read_bytes() for p in paths.calibration_dir().iterdir()}
+    labels_before = paths.labels_path().exists()
+    assert not labels_before
+    assert _import(_export(GOOD_EXPORT)) == 0
+    lines = read_jsonl(_ann_path("A2", ".jsonl"))
+    original = [line["key"] for line in lines]
+    assert [validate(line) for line in lines] == ["qb.label/1"] * 8
+    assert {line["author"] for line in lines} == {"A2"}
+    assert (lines[2]["label"], lines[2]["labeled_at"], lines[2]["note"]) == (
+        True,
+        "2026-12-21T08:30:00Z",
+        None,
+    )
+    assert (lines[0]["label"], lines[0]["labeled_at"], lines[0]["note"]) == (
+        "undecidable",
+        "2026-12-21",
+        "ambigu",
+    )
+    assert (lines[7]["label"], lines[7]["note"]) == (False, "é")
+    assert [line["label"] for i, line in enumerate(lines) if i not in (0, 2, 7)] == [None] * 5
+    assert all(
+        line["labeled_at"] is None and line["note"] is None
+        for i, line in enumerate(lines)
+        if i not in (0, 2, 7)
+    )
+    assert [line["key"] for line in lines] == original  # ordre et clés inchangés
+    # Rien d'autre n'a bougé, labels.jsonl n'existe toujours pas.
+    for path, data in other_files.items():
+        if path != _ann_path("A2", ".jsonl"):
+            assert path.read_bytes() == data
+    assert not paths.labels_path().exists()
+    log = _log("calibrate-import", CAL)
+    assert "3 nouveaux items étiquetés (1 vrais, 1 faux, 1 indécidables)" in log
+    assert "0 déjà importés à l'identique ; 3 sur 8 remplis" in log
+    assert "labels.jsonl n'est pas modifié" in log
+
+
+def test_same_export_imported_twice_changes_nothing(jury_env):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    export = _export(GOOD_EXPORT)
+    assert _import(export) == 0
+    before = _ann_path("A2", ".jsonl").read_bytes()
+    assert _import(export) == 0
+    assert "0 nouveaux items étiquetés" in _log("calibrate-import", CAL)
+    assert "3 déjà importés à l'identique ; 3 sur 8 remplis" in _log("calibrate-import", CAL)
+    assert _ann_path("A2", ".jsonl").read_bytes() == before
+
+
+def test_cumulative_export_completes_a_partial_import(jury_env):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    assert _import(_export(GOOD_EXPORT[:1])) == 0
+    extra = {"item": 5, "label": False, "labeled_at": "2026-12-22", "note": None}
+    assert _import(_export([*GOOD_EXPORT, extra])) == 0
+    lines = read_jsonl(_ann_path("A2", ".jsonl"))
+    assert [line["label"] for line in lines] == [
+        "undecidable",
+        None,
+        True,
+        None,
+        False,
+        None,
+        None,
+        False,
+    ]
+    assert "3 nouveaux items étiquetés (0 vrais, 2 faux, 1 indécidables), 1 déjà importés" in (
+        _log("calibrate-import", CAL)
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"label": False}, {"labeled_at": "2026-12-22T08:30:00Z"}, {"note": "revu"}],
+)
+def test_changed_value_of_an_imported_item_exits_1_and_changes_nothing(jury_env, change):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    assert _import(_export(GOOD_EXPORT)) == 0
+    before = _ann_path("A2", ".jsonl").read_bytes()
+    changed = [{**GOOD_EXPORT[0], **change}, *GOOD_EXPORT[1:]]
+    assert _import(_export(changed)) == 1
+    assert "ligne 2 : item 3 déjà importé avec une autre valeur" in _log("calibrate-import", CAL)
+    assert _ann_path("A2", ".jsonl").read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("header", "fragment"),
+    [
+        ({"annotator": "A1"}, "export d'un autre jeu (annotator 'A1', attendu 'A2')"),
+        ({"name": "u"}, "export d'un autre jeu (name 'u', attendu 't')"),
+        ({"campaign": "autre"}, "export d'un autre jeu (campaign 'autre'"),
+        ({"keys_sha256": "0" * 64}, "export d'un autre jeu (keys_sha256"),
+    ],
+)
+def test_export_of_another_set_exits_1_and_writes_nothing(jury_env, header, fragment):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    before = {p: p.read_bytes() for p in paths.calibration_dir().iterdir()}
+    assert _import(_export(GOOD_EXPORT, header={**_header(), **header})) == 1
+    assert fragment in _log("calibrate-import", CAL)
+    assert {p: p.read_bytes() for p in paths.calibration_dir().iterdir()} == before
+
+
+def test_export_of_annotator_a1_cannot_be_imported_as_a2(jury_env):
+    """Même tirage, mêmes clés, autre ordre : l'empreinte d'A1 ne passe pas chez A2."""
+    assert _annotated("--size", "8", "--name", "t") == 0
+    a1 = _header(annotator="A1")
+    assert _import(_export(GOOD_EXPORT, header={**a1, "annotator": "A2"})) == 1
+    assert "export d'un autre jeu (keys_sha256" in _log("calibrate-import", CAL)
+    assert _import(_export(GOOD_EXPORT, header=a1), annotator="A1") == 0
+
+
+def test_export_without_header_exits_1(jury_env):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    assert _import(_export(GOOD_EXPORT[1:], header=GOOD_EXPORT[0])) == 1
+    assert "ligne 1 : en-tête annotator, campaign, keys_sha256 et name attendu" in _log(
+        "calibrate-import", CAL
+    )
+    assert _import(_export([])) == 1
+    assert "export vide (aucun item)" in _log("calibrate-import", CAL)
+
+
+def _bad(**overrides):
+    return [{**GOOD_EXPORT[0], **overrides}]
+
+
+@pytest.mark.parametrize(
+    ("records", "raw", "fragment"),
+    [
+        (None, b"", "export vide"),
+        (None, codecs.BOM_UTF8 + b'{"item": 1}\n', "BOM"),
+        (None, b"{pas du json\n", "ligne 1 illisible"),
+        (None, canonical_bytes(GOOD_EXPORT[0]), "sans fin de ligne"),
+        (_bad(item=0), None, "ligne 2 : item 0 inexistant (1 à 8)"),
+        (_bad(item=9), None, "item 9 inexistant (1 à 8)"),
+        (_bad(item="3"), None, "item '3' inexistant"),
+        (_bad(item=True), None, "item True inexistant"),
+        (_bad(label=None), None, "label None invalide"),
+        (_bad(label=1), None, "label 1 invalide"),
+        (_bad(label="vrai"), None, "label 'vrai' invalide"),
+        (_bad(labeled_at=None), None, "labeled_at absent ou invalide"),
+        (_bad(labeled_at="2026-13-45"), None, "n'est pas une date réelle"),
+        (_bad(labeled_at="20/12/2026"), None, "hors schéma"),
+        (_bad(note=3), None, "note invalide"),
+        ([{k: v for k, v in GOOD_EXPORT[0].items() if k != "note"}], None, "champs item"),
+        ([{**GOOD_EXPORT[0], "extra": 1}], None, "champs item"),
+        ([GOOD_EXPORT[0], {**GOOD_EXPORT[1], "item": 3}], None, "ligne 3 : item 3 en double"),
+    ],
+)
+def test_invalid_export_exits_1_and_writes_nothing(jury_env, records, raw, fragment):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    before = {p: p.read_bytes() for p in paths.calibration_dir().iterdir()}
+    if raw is not None:
+        export = paths.calibration_dir().parent / "export.jsonl"
+        export.write_bytes(raw)
+    else:
+        export = _export(records)
+    assert _import(export) == 1
+    assert fragment in _log("calibrate-import", CAL)
+    assert {p: p.read_bytes() for p in paths.calibration_dir().iterdir()} == before
+    assert not paths.labels_path().exists()
+
+
+def test_import_without_todo_or_export_exits_1(jury_env):
+    assert _import(_export(GOOD_EXPORT)) == 1  # tirage jamais fait
+    assert "absent : lancer calibrate-sample --annotators" in _log("calibrate-import", CAL)
+    assert _annotated("--size", "8", "--name", "t") == 0
+    assert _import(paths.calibration_dir() / "absent.jsonl") == 1
+    assert "export absent" in _log("calibrate-import", CAL)
+
+
+def test_import_refuses_a_todo_whose_author_was_changed(jury_env):
+    assert _annotated("--size", "8", "--name", "t") == 0
+    assert _import(_export(GOOD_EXPORT), annotator="A9") == 1  # fichier absent
+    path = _ann_path("A2", ".jsonl")
+    lines = read_jsonl(path)
+    lines[3]["author"] = "A1"
+    rewrite_jsonl(path, lines)
+    assert _import(_export(GOOD_EXPORT)) == 1
+    assert "ligne 4 : auteur 'A1' au lieu de 'A2'" in _log("calibrate-import", CAL)
+
+
+@pytest.mark.parametrize(
+    ("extra", "fragment"),
+    [
+        (["--annotator", "a b"], "--annotator : motif"),
+        (["--name", "Bad"], "--name : motif"),
+    ],
+)
+def test_import_option_misuse_exits_2(jury_env, extra, fragment):
+    from slm_quality_bench.__main__ import main
+
+    base = ["--campaign", CAL, "--name", "t", "--annotator", "A1", "--file", "x.jsonl"]
+    argv = ["calibrate-import", *base]
+    for flag, value in zip(extra[::2], extra[1::2], strict=True):
+        argv[argv.index(flag) + 1] = value
+    assert main(argv) == 2
+    assert fragment in _log("calibrate-import", CAL)
+
+
+def test_import_never_writes_labels_even_when_the_file_exists(jury_env):
+    write_labels([label_line(unit_keys(jury_env)[0], True)])
+    before = paths.labels_path().read_bytes()
+    assert _annotated("--size", "8", "--name", "t") == 0
+    assert _import(_export(GOOD_EXPORT)) == 0
+    assert paths.labels_path().read_bytes() == before
+
+
+# Lecture par paire (clé, auteur) et référence par majorité.
+
+
+def _author_line(key, label, author, **overrides):
+    return label_line(key, label, author=author, **overrides)
+
+
+def test_majority_of_humans_is_the_reference_label(env):
+    k = env["keys"]
+    write_labels(
+        [
+            _author_line(k[0], True, "A1"),
+            _author_line(k[0], True, "A2"),
+            _author_line(k[0], False, "A3"),
+            _author_line(k[1], True, "A1"),
+            _author_line(k[1], False, "A2"),
+            _author_line(k[1], "undecidable", "A3"),
+            _author_line(k[2], False, "A1"),
+            _author_line(k[3], "undecidable", "A1"),
+            _author_line(k[3], "undecidable", "A2"),
+            _author_line(k[4], True, "A1"),
+            _author_line(k[4], None, "A2"),
+            _author_line(k[5], True, "A1"),
+            _author_line(k[5], True, "A2"),
+            _author_line(k[5], False, "A3"),
+            _author_line(k[5], False, "A4"),
+        ]
+    )
+    assert _run() == 0
+    labels = _report()["labels"]
+    # k0 vrai (2 contre 1) ; k1 égalité ; k2 faux (un auteur) ; k3 sans vote ; k4 vrai ; k5 égalité.
+    assert labels["used"] == 3 and (labels["true"], labels["false"]) == (2, 1)
+    assert labels["ties"] == 2
+    assert labels["authors"] == 4
+    assert labels["multi_annotated"] == 4  # k0, k1, k3 (deux indécidables) et k5
+    assert labels["lines"] == 15 and labels["to_label"] == 1 and labels["undecidable"] == 3
+
+
+def test_labels_reader_exposes_authors_multi_keys_and_ties(env):
+    from slm_quality_bench.report.calibration import read_labels
+
+    k = env["keys"]
+    write_labels(
+        [
+            _author_line(k[0], True, "A1"),
+            _author_line(k[0], False, "A2"),
+            _author_line(k[1], "undecidable", "A1"),
+            _author_line(k[2], False, "A2"),
+            _author_line(k[3], None, "A3"),
+        ]
+    )
+    labels = read_labels(CAMPAIGN, frozenset(k))
+    assert labels.by_author == {
+        "A1": {k[0]: True, k[1]: "undecidable"},
+        "A2": {k[0]: False, k[2]: False},
+    }
+    assert labels.multi_keys == frozenset({k[0]})
+    assert labels.ties == 1 and dict(labels.values) == {k[2]: False}
+    assert labels.campaign_keys == frozenset(k[:4])
+
+
+def test_same_key_with_different_authors_is_accepted_and_same_pair_is_refused(env):
+    k = env["keys"]
+    write_labels([_author_line(k[0], True, "A1"), _author_line(k[0], True, "A2")])
+    assert _run() == 0
+    for suffix in (".md", ".json"):
+        paths.calibration_report_path(CAMPAIGN, suffix).unlink()
+    write_labels(
+        [
+            _author_line(k[0], True, "A1"),
+            _author_line(k[1], True, "A1"),
+            _author_line(k[0], False, "A1"),
+        ]
+    )
+    _assert_refused(1)
+    assert "labels.jsonl ligne 3 : paire (clé, auteur) en double" in _log()
+
+
+def test_report_markdown_gives_authors_multi_keys_and_ties(env):
+    k = env["keys"]
+    write_labels(
+        [
+            _author_line(k[0], True, "A1"),
+            _author_line(k[0], False, "A2"),
+            _author_line(k[1], True, "A1"),
+        ]
+    )
+    assert _run() == 0
+    assert (
+        "Auteurs : 2 ; clés étiquetées par au moins deux auteurs : 1 ; égalités sans étiquette de référence : 1."
+        in _markdown()
+    )
+
+
+# -- Rapport enrichi (story 11.4) -----------------------------------------------------------
+
+FORBIDDEN_IN_REPORT = ("seuil recommandé", "nouveau seuil", "seuil conseillé")
+
+
+def _calibrate_cal(*extra):
+    from slm_quality_bench.__main__ import main
+
+    return main(["calibrate", "--campaign", CAL, *extra])
+
+
+def _cal_report():
+    return json.loads(paths.calibration_report_path(CAL, ".json").read_text(encoding="utf-8"))
+
+
+def _cal_markdown():
+    return paths.calibration_report_path(CAL, ".md").read_text(encoding="utf-8")
+
+
+def test_classes_pi_and_newcombe_of_a_configuration(env):
+    assert _run("--cascade-margins", MARGINS) == 0
+    winnow = _config(_report(), "winnow")
+    classes = winnow["classes"]
+    assert (classes["tp"], classes["fn"], classes["fp"], classes["tn"], classes["n"]) == (
+        8,
+        2,
+        3,
+        7,
+        20,
+    )
+    assert classes["tpr"] == pytest.approx(0.8) and classes["tnr"] == pytest.approx(0.7)
+    assert classes["accuracy"] == pytest.approx(0.75)
+    assert classes["scott_pi"] == pytest.approx(0.49875, abs=1e-5)
+    assert classes["tpr_ci_low"] == pytest.approx(wilson_interval(8, 10)[0])
+    assert classes["tnr_ci_high"] == pytest.approx(wilson_interval(7, 10)[1])
+    # Le biais existant ne change pas ; son intervalle de Newcombe (7/10 contre 8/10) s'ajoute.
+    bias = winnow["qwen_bias"]
+    assert bias["bias"] == pytest.approx(-0.1)
+    assert bias["diff_ci"]["low"] == pytest.approx(-0.43539, abs=1e-4)
+    assert bias["diff_ci"]["high"] == pytest.approx(0.26461, abs=1e-4)
+    # Haiku : 17 accords sur 20, mêmes étiquettes.
+    haiku = _config(_report(), "haiku")["classes"]
+    assert (haiku["tp"] + haiku["tn"], haiku["n"]) == (17, 20)
+    # Les marges de cascade portent aussi les classes.
+    assert _margin(_report(), 0.0)["classes"]["tp"] == 8
+
+
+def test_criterion_types_are_listed_with_their_counts(env):
+    assert _run("--cascade-margins", MARGINS) == 0
+    by_type = _config(_report(), "winnow")["by_criterion_type"]
+    assert sorted(by_type) == ["comptage", "contenu", "forme", "interdit", "registre"]
+    assert by_type["contenu"]["n"] == 20 and by_type["contenu"]["tp"] == 8
+    for name in ("comptage", "interdit", "forme", "registre"):
+        assert by_type[name]["n"] == 0
+        assert by_type[name]["tpr"] is None and by_type[name]["scott_pi"] is None
+    markdown = _markdown()
+    for title in (
+        "## Classes et accord corrigé du hasard",
+        "## Biais Qwen avec intervalle de Newcombe",
+        "## Par type de critère",
+        "## Mesures pondérées par strate",
+        "## Accord entre humains",
+    ):
+        assert title in markdown
+    assert "ne dépendent pas de la part de vrais" in markdown
+    assert "Un seul annotateur" in markdown
+    assert "Aucun tirage stratifié" in markdown
+    assert _report()["stratified"] is None
+    assert _report()["humans"] == {"status": "single_annotator", "ties": 0}
+    assert "[−43,5 pts ; +26,5 pts]" in markdown.replace("\u202f", " ").replace("\xa0", " ")
+
+
+def test_flip_rate_of_a_judge_and_its_replay(env):
+    assert _run() == 0
+    (stability,) = [s for s in _report()["stability"] if s["judge"] == "haiku"]
+    assert stability["flip_rate"] == pytest.approx(3 / 96)
+    assert stability["flip_ci_low"] == pytest.approx(0.010684, abs=1e-5)
+    assert stability["flip_ci_high"] == pytest.approx(0.087887, abs=1e-5)
+    markdown = _markdown()
+    assert "Taux de verdicts inversés" in markdown
+    assert "vrai → faux 2, faux → vrai 1" in markdown.replace("\u202f", "")
+    other = [s for s in _report()["stability"] if s["judge"] == "winnow"][0]
+    assert other["flip_rate"] is None and other["flip_ci_low"] is None
+
+
+def test_thresholds_and_proposal_are_unchanged_and_no_new_threshold_appears(env):
+    assert (
+        _run("--cascade-margins", MARGINS, "--min-agreement", "0.95", "--max-qwen-bias", "0.05")
+        == 0
+    )
+    report = _report()
+    assert report["proposal"]["status"] == "none_admissible"
+    assert _config(report, "haiku")["admissibility"] == {
+        "agreement": False,
+        "qwen_bias": False,
+        "admissible": False,
+    }
+    assert report["settings"]["min_agreement"] == 0.95
+    markdown = _markdown()
+    for text in FORBIDDEN_IN_REPORT:
+        assert text not in markdown
+    assert "95,0" in markdown and "5,0" in markdown
+
+
+def _human_label(key, label, author):
+    return label_line(key, label, author=author)
+
+
+def test_human_agreement_between_three_annotators(env):
+    k = env["labeled"]["qwen"][:5]
+    write_labels(
+        [
+            _human_label(k[0], True, "A1"),
+            _human_label(k[0], True, "A2"),
+            _human_label(k[0], True, "A3"),
+        ]
+        + [_human_label(k[1], False, a) for a in ("A1", "A2", "A3")]
+        + [_human_label(k[2], True, "A1"), _human_label(k[2], True, "A2")]
+        + [_human_label(k[2], False, "A3")]
+        + [_human_label(k[3], False, "A1"), _human_label(k[3], False, "A2")]
+        + [_human_label(k[3], "undecidable", "A3")]
+        + [_human_label(k[4], True, "A1"), _human_label(k[4], False, "A2")]
+    )
+    assert _run() == 0
+    report = _report()
+    humans = report["humans"]
+    assert humans["status"] == "computed"
+    assert (humans["units"], humans["annotators"], humans["ties"]) == (5, 3, 1)
+    assert humans["authors"] == ["A1", "A2", "A3"]
+    assert humans["alpha"] == pytest.approx(0.42857, abs=1e-5)
+    assert humans["alpha_ci_low"] is not None and humans["alpha_ci_low"] <= humans["alpha"]
+    assert humans["alpha_ci_high"] is not None and humans["alpha_ci_high"] >= humans["alpha"]
+    assert humans["bootstrap"] == {"resamples": 1000, "seed": 0}
+    pairs = {(p["a"], p["b"]): (p["n"], p["agree"]) for p in humans["pairs"]}
+    assert pairs == {("A1", "A2"): (5, 4), ("A1", "A3"): (3, 2), ("A2", "A3"): (3, 2)}
+    # Référence par majorité : la clé à égalité (k4) est retirée.
+    assert report["labels"]["used"] == 4 and report["labels"]["ties"] == 1
+    markdown = _markdown()
+    assert "`A1` / `A2`" in markdown and "α de Krippendorff" in markdown
+    assert "égalités sans étiquette de référence : 1" in markdown
+    # Déterminisme : deux passes, mêmes octets.
+    first = paths.calibration_report_path(CAMPAIGN, ".json").read_bytes()
+    assert _run() == 0
+    assert paths.calibration_report_path(CAMPAIGN, ".json").read_bytes() == first
+
+
+def _label_stratum(keys, human_values):
+    return [label_line(k, v) for k, v in zip(keys, human_values, strict=False)]
+
+
+def test_stratified_weights_and_raw_measures_are_both_published(jury_env):
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    strata = _manifest("t")["strata"]
+    false_keys, true_keys = strata["false"]["keys"], strata["true"]["keys"]
+    # mimo suit le jury : faux dans la strate « false », vrai dans la strate « true ».
+    write_labels(
+        _label_stratum(false_keys, [False, False, False, True])
+        + _label_stratum(true_keys, [True, True, True, False])
+    )
+    assert _calibrate_cal() == 0
+    report = _cal_report()
+    block = report["stratified"]
+    assert block["status"] == "computed"
+    assert block["jury"] == ["opus", "mimo", "gemini-decision"]
+    assert block["manifests"] == ["sample-sample-test-t.json"]
+    assert block["population"] == 480
+    assert block["strata"]["false"] == {
+        "population": 14,
+        "weight": pytest.approx(14 / 480),
+        "labeled": 4,
+        "labeled_true": 1,
+        "labeled_false": 3,
+    }
+    assert block["strata"]["true"]["population"] == 466
+    assert block["strata"]["true"]["labeled"] == 4
+    assert block["bootstrap"] == {"resamples": 1000, "seed": 0}
+    assert block["recorded_sizes"] == [
+        {
+            "manifest": "sample-sample-test-t.json",
+            "false": 14,
+            "true": 466,
+            "same_jury": True,
+            "matches": True,
+        }
+    ]
+    assert block["sizes_match"] is True
+    mimo = next(c for c in block["configurations"] if c["id"] == "mimo")
+    assert mimo["status"] == "estimable" and mimo["n"] == {"false": 4, "true": 4}
+    assert mimo["accuracy"]["value"] == pytest.approx(0.75)
+    assert mimo["tpr"]["value"] == pytest.approx(0.990085, abs=1e-6)
+    assert mimo["tnr"]["value"] == pytest.approx(0.082677, abs=1e-6)
+    for name in ("accuracy", "tpr", "tnr"):
+        assert mimo[name]["ci_low"] <= mimo[name]["value"] <= mimo[name]["ci_high"]
+    # Mesures brutes à côté : TPR et TNR bruts de 3/4 chacun.
+    raw = next(c for c in report["configurations"] if c["id"] == "mimo")["classes"]
+    assert raw["tpr"] == pytest.approx(0.75) and raw["tnr"] == pytest.approx(0.75)
+    markdown = _cal_markdown()
+    assert "## Mesures pondérées par strate" in markdown
+    assert "la mesure brute flatte le TNR des juges du jury" in markdown
+    assert "99,0" in markdown and "8,3" in markdown
+
+
+def test_strata_sizes_changed_since_the_draw_are_flagged(jury_env):
+    # Tailles consignées au tirage différentes des tailles recalculées (juge du jury relancé
+    # depuis, par exemple) : les poids restent ceux d'aujourd'hui, l'écart est publié.
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    path = paths.sample_manifest_path(CAL, "t")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["strata"]["false"]["population"] = 20
+    manifest["strata"]["true"]["population"] = 460
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    write_labels(_label_stratum(manifest["strata"]["true"]["keys"], [True, True, True, False]))
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    assert block["strata"]["false"]["population"] == 14
+    assert block["sizes_match"] is False
+    assert block["recorded_sizes"][0]["matches"] is False
+    assert (block["recorded_sizes"][0]["false"], block["recorded_sizes"][0]["true"]) == (20, 460)
+    markdown = _cal_markdown()
+    assert "les tailles de strate ont changé depuis le tirage" in markdown
+    assert "`sample-sample-test-t.json` comptait 20 unités « faux » et 460 « vrai »" in markdown
+    assert "tailles de strate au tirage (faux 20, vrai 460)" in _log("calibrate", CAL)
+
+
+def test_manifest_of_another_jury_is_not_compared(jury_env):
+    assert _stratified("--size", "6", "--name", "t") == 0
+    assert _sample("--strata", "opus,mimo", "--size", "4", "--name", "u", campaign=CAL) == 0
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    other = block["recorded_sizes"][1]
+    assert other["same_jury"] is False and other["matches"] is None
+    assert block["sizes_match"] is True
+    assert "ont changé depuis le tirage" not in _cal_markdown()
+
+
+def test_stratum_without_labels_is_not_estimable(jury_env):
+    assert _stratified("--size", "8", "--name", "t", "--seed", "3") == 0
+    false_keys = _manifest("t")["strata"]["false"]["keys"]
+    write_labels(_label_stratum(false_keys, [False, False, True, True]))
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    mimo = next(c for c in block["configurations"] if c["id"] == "mimo")
+    assert mimo["status"] == "not_estimable" and mimo["n"] == {"false": 4, "true": 0}
+    for name in ("accuracy", "tpr", "tnr"):
+        assert mimo[name]["value"] is None and mimo[name]["n_eff"] is None
+        assert (mimo[name]["ci_low"], mimo[name]["ci_high"]) == (None, None)
+        assert (mimo[name]["bootstrap_ci_low"], mimo[name]["bootstrap_ci_high"]) == (None, None)
+    assert "non estimable" in _cal_markdown()
+    # Les mesures brutes restent publiées.
+    raw = next(c for c in _cal_report()["configurations"] if c["id"] == "mimo")["classes"]
+    assert raw["n"] == 4
+
+
+def test_manifests_with_other_juries_keep_the_first_by_name_and_warn(jury_env):
+    assert _stratified("--size", "6", "--name", "t") == 0
+    assert _sample("--strata", "opus,mimo", "--size", "4", "--name", "u", campaign=CAL) == 0
+    assert _calibrate_cal() == 0
+    block = _cal_report()["stratified"]
+    assert block["manifests"] == ["sample-sample-test-t.json", "sample-sample-test-u.json"]
+    assert block["jury"] == ["opus", "mimo", "gemini-decision"]
+    assert "jury du premier (sample-sample-test-t.json) retenu" in _log("calibrate", CAL)
+
+
+def test_stratified_jury_judge_absent_says_so_without_failing(jury_env):
+    assert _stratified("--size", "6", "--name", "t") == 0
+    shutil.rmtree(paths.judgment_dir(CAL, "gemini-decision"))
+    assert _calibrate_cal() == 0
+    assert _cal_report()["stratified"]["status"] == "jury_unavailable"
+    assert "indisponible" in _cal_markdown()

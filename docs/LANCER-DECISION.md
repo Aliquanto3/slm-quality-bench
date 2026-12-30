@@ -4,6 +4,7 @@ Commande `decide` de la piste décision (story 3a, AD-20, `docs/spec/contrat-dec
 
 ## Avant le lancement
 
+- Modèle écarté avant mesure : le déclarer sous `not_measured: [{id, reason}]` dans le YAML (hors de `models`) ; `score-decisions` le recopie au résumé et le rapport l'affiche « non mesuré : <raison> ».
 - Jeu construit : `build-decision-set --set decision-fr-v1` (`decision-sets\decision-fr-v1\items.jsonl` sous les données).
 - YAML de campagne versionné : `slm_quality_bench/campaigns/decision-<date>.yaml`, `kind: decision` (forme dans la docstring de `slm_quality_bench/decision/campaign.py`).
 - Modèles Ollama installés (`ollama pull`), Ollama démarré si la campagne en compte un, même pour un lancement `--model` d'un autre modèle : sa version et le `digest` de chaque modèle entrent au manifeste.

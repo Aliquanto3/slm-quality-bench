@@ -1,0 +1,15 @@
+schema: qb.agent_task/1
+id: scripts-03
+kind: bureau
+family: scripts
+level: 1
+instruction: >-
+  Dans le dossier courant, écris un script Python dedoublonner.py qui lit le fichier
+  emails.txt du dossier où on le lance (UTF-8, une adresse par ligne, avec des lignes vides,
+  des espaces autour des adresses et des majuscules) et écrit dans le fichier
+  emails_uniques.txt les adresses sans espaces autour, en minuscules, sans doublon et sans
+  ligne vide, triées par ordre alphabétique, une par ligne, UTF-8 sans BOM, avec un saut de
+  ligne simple (LF) à la fin de chaque ligne. Le script sera aussi essayé sur un autre fichier
+  emails.txt : il doit lire le fichier, pas contenir le résultat. Il n'écrit rien d'autre que
+  emails_uniques.txt.
+trap: false

@@ -12,6 +12,7 @@ import yaml
 
 from slm_quality_bench.__main__ import main
 from slm_quality_bench.common import memory, paths
+from slm_quality_bench.common.config import ConfigError
 from slm_quality_bench.common.jsonl import read_jsonl, rewrite_jsonl
 from slm_quality_bench.decision import campaign as dc
 from slm_quality_bench.decision import commands
@@ -103,6 +104,35 @@ def lines():
 
 def run(*extra):
     return main(["decide", "--campaign", CAMPAIGN, *extra])
+
+
+# --- Modèles non mesurés --------------------------------------------------------------------
+
+
+def test_not_measured_is_loaded_as_id_reason_pairs(bench):
+    bench.write([ollama_model()])
+    assert dc.load_decision_campaign(CAMPAIGN).not_measured == ()
+    bench.write([ollama_model()], not_measured=[{"id": "lfm25-26b", "reason": "R"}])
+    assert dc.load_decision_campaign(CAMPAIGN).not_measured == (("lfm25-26b", "R"),)
+    assert dc.read_not_measured(CAMPAIGN) == (("lfm25-26b", "R"),)
+
+
+@pytest.mark.parametrize(
+    ("declared", "message"),
+    [
+        ([{"id": "x", "reason": ""}], "reason : texte non vide"),
+        ([{"id": "x", "reason": "  "}], "reason : texte non vide"),
+        ([{"id": "x"}], "reason : texte non vide"),
+        ([{"id": "x", "reason": "R", "extra": 1}], r"clés inconnues \['extra'\]"),
+        ([{"id": "x", "reason": "R"}, {"id": "x", "reason": "S"}], "identifiants en double"),
+        ([{"id": "kev", "reason": "R"}], "déjà dans models"),
+        ({"id": "x", "reason": "R"}, "liste de"),
+    ],
+)
+def test_invalid_not_measured_is_refused(bench, declared, message):
+    bench.write([ollama_model()], not_measured=declared)
+    with pytest.raises(ConfigError, match=message):
+        dc.load_decision_campaign(CAMPAIGN)
 
 
 # --- Ollama ---------------------------------------------------------------------------------

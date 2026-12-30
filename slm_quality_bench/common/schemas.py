@@ -248,6 +248,10 @@ MANIFEST_V1: dict[str, Any] = {
                         "type": "array",
                         "items": _closed({"to": _NON_EMPTY, "at": _TIMESTAMP}),
                     },
+                    # Manifeste de jugement (story I) : lignes refusées par le modèle dans
+                    # judgment.jsonl, relevées à la fin de chaque lancement ; émis seulement
+                    # s'il y en a.
+                    "refusals": _COUNT,
                 },
                 required=[
                     "python",
@@ -434,6 +438,29 @@ GRADING_V1: dict[str, Any] = {
 }
 
 # Ligne de jugement (AD-16), une par critère : verdict booléen, ou nul avec une erreur.
+# ``refusal`` (facultatif, story I) : refus du modèle, ``{category}`` (``stop_details.category``,
+# nul s'il est absent) ; émis seulement pour une unité refusée, qui porte alors une ``error`` et
+# un verdict nul. Absent des anciennes lignes : elles se lisent comme avant.
+_JUDGMENT_REFUSAL: dict[str, Any] = _closed({"category": {"type": ["string", "null"]}})
+_JUDGMENT_V1_REQUIRED = [
+    "schema",
+    "key",
+    "generation_key",
+    "manifest",
+    "criterion",
+    "judge",
+    "verdict",
+    "probability",
+    "tokens",
+    "cost_usd",
+    "attempts",
+    "error",
+    "created_at",
+]
+_REFUSAL_HAS_ERROR: dict[str, Any] = {
+    "if": {"required": ["refusal"]},
+    "then": {"properties": {"error": {"type": "string"}}},
+}
 JUDGMENT_V1: dict[str, Any] = {
     **_closed(
         {
@@ -450,11 +477,50 @@ JUDGMENT_V1: dict[str, Any] = {
             "attempts": _COUNT,
             "error": {"type": ["string", "null"]},
             "created_at": _TIMESTAMP,
-        }
+            "refusal": _JUDGMENT_REFUSAL,
+        },
+        required=_JUDGMENT_V1_REQUIRED,
     ),
-    "if": {"properties": {"error": {"type": "null"}}},
-    "then": {"properties": {"verdict": {"type": "boolean"}}},
-    "else": {"properties": {"verdict": {"type": "null"}}},
+    "allOf": [
+        {
+            "if": {"properties": {"error": {"type": "null"}}},
+            "then": {"properties": {"verdict": {"type": "boolean"}}},
+            "else": {"properties": {"verdict": {"type": "null"}}},
+        },
+        _REFUSAL_HAS_ERROR,
+    ],
+}
+
+# Ligne de jugement d'un juge à justification (story H) : champs de /1 plus ``rationale``,
+# ``prompt`` ({system, user} tels qu'envoyés, nul pour une question privée) et ``model_version``
+# (version servie par l'API), requis, nuls permis. ``rationale`` est nul si ``error`` ne l'est pas.
+_STRING_OR_NULL: dict[str, Any] = {"type": ["string", "null"]}
+JUDGMENT_V2: dict[str, Any] = {
+    **_closed(
+        {
+            **{
+                **JUDGMENT_V1["properties"],
+                "schema": {"const": "qb.judgment/2"},
+            },
+            "rationale": _STRING_OR_NULL,
+            "prompt": {
+                "oneOf": [
+                    {"type": "null"},
+                    _closed({"system": {"type": "string"}, "user": {"type": "string"}}),
+                ]
+            },
+            "model_version": _STRING_OR_NULL,
+        },
+        required=[*_JUDGMENT_V1_REQUIRED, "rationale", "prompt", "model_version"],
+    ),
+    "allOf": [
+        {
+            "if": {"properties": {"error": {"type": "null"}}},
+            "then": {"properties": {"verdict": {"type": "boolean"}}},
+            "else": {"properties": {"verdict": {"type": "null"}, "rationale": {"type": "null"}}},
+        },
+        _REFUSAL_HAS_ERROR,
+    ],
 }
 
 # Lot cloud consigné (AD-16), dans ``judgment-<juge>/batches.jsonl`` : ligne ``submitted`` écrite
@@ -575,6 +641,7 @@ MEMORY_V2: dict[str, Any] = _closed(
     }
 )
 MEMORY_SCHEMA_IDS = ("qb.memory/1", "qb.memory/2")
+JUDGMENT_SCHEMAS = ("qb.judgment/1", "qb.judgment/2")  # lecteurs : /2 = juge à justification
 
 # Exports d'une campagne (AD-6, AD-17), écrits par report/ sous benchmarks/quality/<c>/ :
 # schémas fermés, flottants finis seulement, ``null`` pour une valeur indéfinie.
@@ -993,6 +1060,71 @@ LABEL_V1: dict[str, Any] = {
     "else": {"properties": {"author": _NON_EMPTY, "labeled_at": _DAY_OR_TIMESTAMP}},
 }
 
+_SAMPLE_GROUPS = _closed({"qwen": _COUNT, "non_qwen": _COUNT})
+_SAMPLE_STRATUM = _closed(
+    {
+        "population": _COUNT,
+        "population_by_group": _SAMPLE_GROUPS,
+        "pool": _COUNT,
+        "pool_by_group": _SAMPLE_GROUPS,
+        "quota": _COUNT,
+        "drawn": _COUNT,
+        "drawn_by_group": _SAMPLE_GROUPS,
+        "keys": {"type": "array", "items": _JUDGMENT_KEY, "uniqueItems": True},
+    }
+)
+
+# Plan de tirage d'un échantillon de calibration stratifié (calibration/sample-<c>-<nom>.json).
+CALIBRATION_SAMPLE_V1: dict[str, Any] = _closed(
+    {
+        "schema": {"const": "qb.calibration_sample/1"},
+        "campaign": _NON_EMPTY,
+        "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"},
+        "seed": {"type": "integer"},
+        "size": {"type": "integer", "minimum": 1},
+        "false_share": {"type": "number", "minimum": 0, "maximum": 1},
+        "generation_manifest": _HASH,
+        "jury": {
+            "type": "array",
+            "minItems": 1,
+            "items": _closed({"id": _NON_EMPTY, "manifest_hash": _HASH}),
+        },
+        "restricting": {
+            "type": "array",
+            "items": _closed({"id": _NON_EMPTY, "manifest_hash": _HASH}),
+        },
+        "reservoir": _closed(
+            {"total": _COUNT, "excluded_labeled": _COUNT, "excluded_sampled": _COUNT}
+        ),
+        "strata": _closed({"false": _SAMPLE_STRATUM, "true": _SAMPLE_STRATUM}),
+        # Pseudonymes des annotateurs, dans l'ordre de la commande ; ``null`` sans ``--annotators``.
+        # Facultatif au schéma (story 11.2, schéma non publié) ; toujours écrit par le banc.
+        "annotators": {
+            "oneOf": [
+                {
+                    "type": "array",
+                    "minItems": 2,
+                    "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$"},
+                },
+                {"type": "null"},
+            ]
+        },
+    },
+    required=[
+        "schema",
+        "campaign",
+        "name",
+        "seed",
+        "size",
+        "false_share",
+        "generation_manifest",
+        "jury",
+        "restricting",
+        "reservoir",
+        "strata",
+    ],
+)
+
 SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.generation/1": GENERATION_V1,
     "qb.warmup/1": WARMUP_V1,
@@ -1003,6 +1135,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.set_manifest/1": SET_MANIFEST_V1,
     "qb.grading/1": GRADING_V1,
     "qb.judgment/1": JUDGMENT_V1,
+    "qb.judgment/2": JUDGMENT_V2,
     "qb.batch/1": BATCH_V1,
     "qb.score/1": SCORE_V1,
     "qb.report/1": REPORT_V1,
@@ -1010,6 +1143,7 @@ SCHEMAS: dict[str, dict[str, Any]] = {
     "qb.aa_reference/1": AA_REFERENCE_V1,
     "qb.aa_reference/2": AA_REFERENCE_V2,
     "qb.label/1": LABEL_V1,
+    "qb.calibration_sample/1": CALIBRATION_SAMPLE_V1,
 }
 
 

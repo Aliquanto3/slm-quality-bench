@@ -513,6 +513,11 @@ def _evaluate_pair(
                 "decider": memory_d,
                 "slm": memory_s,
             },
+            # Facultatif (contrat § 5) : (couverture, justesse de la cascade) sur test aux seuils
+            # candidats de calib, au plus ss.CURVE_POINTS points, par couverture croissante.
+            "curve": [
+                list(point) for point in ss.cascade_curve(calib_conf, conf, d_credit, s_credit)
+            ],
         },
         "gaps": {"decider_minus_slm": _gap_record(d_vs_s)},
     }
@@ -926,6 +931,12 @@ def summarize(data: Data, compare: Sequence[str]) -> dict[str, Any]:
         "decide_or_write": decide_or_write_summary(data, compare),
         "latency": latency_summary(data),
         "memory": memory_summary(data),
+        "not_measured": [
+            {"id": model_id, "reason": reason}
+            for model_id, reason in dc.read_not_measured(
+                data.campaign.id, [model.id for model in data.campaign.models]
+            )
+        ],
     }
 
 

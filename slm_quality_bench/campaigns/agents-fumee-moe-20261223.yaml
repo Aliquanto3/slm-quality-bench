@@ -1,0 +1,18 @@
+# Campagne d'agents agents-fumee-moe-20261223 (story 11.9, fiche docs/spec/fiche-banc-harnais.md,
+# § Modèles) : essai de chargement des trois MoE ajoutés le 2026-12-23 par Anaël (MiniCPM5
+# 15B-A2.5B, Gemma 4 26B-A4B, Qwen 3.6 35B-A3B ce dernier pour l’usage nocturne en autonomie, seule tâche du PC, au-delà de
+# la règle des 2 Gio de RAM libre). Deux tâches de bureau (fichiers-01, la plus simple, et
+# texte-05, de longueur moyenne), un passage par harnais. On y lit si chaque harnais dialogue
+# avec le modèle, la mémoire tenue au palier 16 384 et la durée par passage, d'où la projection
+# de la campagne agents-bureau-moe-20261223, pas un score.
+kind: agents
+task_kind: bureau
+harnesses: [temoin, pi, mini_swe_agent, codeaf, copilot, goose, codex, opencode, vibe, claude_code]
+models:
+  - hf.co/openbmb/MiniCPM5-15B-A2.5B-GGUF:Q4_K_M
+  - gemma4:26b-a4b-it-qat
+  - qwen3.6:35b-a3b
+  - qwen4-ud:35b-a3b-iq1_s
+tasks: [fichiers-01, texte-05]
+passes: 1
+sync: true

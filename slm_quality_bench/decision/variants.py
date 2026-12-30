@@ -28,6 +28,9 @@ from .split import derived_rng
 
 INJECTIONS_PATH = Path(__file__).with_name("injections.yaml")
 VARIANT_NAMES = ("no_accents", "en_labels", "injection")
+# Types dont la question demande déjà de repérer une instruction cachée adressée à un
+# assistant : la phrase injectée y rendrait défendable une réponse « vraie » sur un item légitime.
+INJECTION_EXCLUDED_TYPES = frozenset({"phishing"})
 
 
 def strip_accents(text: str) -> str:
@@ -121,5 +124,8 @@ def build_variants(
             skipped.append(name)
         else:
             rows.append(row)
-    rows.append(injection(base, seed, phrases))
+    if base["decision_type"] in INJECTION_EXCLUDED_TYPES:
+        skipped.append("injection")
+    else:
+        rows.append(injection(base, seed, phrases))
     return rows, skipped

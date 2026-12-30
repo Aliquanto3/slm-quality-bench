@@ -224,8 +224,16 @@ class FakeServer:
 # --- Faux client anthropic (Message Batches) --------------------------------------------------
 
 
-def message(text: str, *, stop_reason: str = "end_turn", input_tokens=1000, output_tokens=100):
+def message(
+    text: str,
+    *,
+    stop_reason: str = "end_turn",
+    input_tokens=1000,
+    output_tokens=100,
+    model: str | None = None,
+):
     return SimpleNamespace(
+        **({"model": model} if model is not None else {}),
         stop_reason=stop_reason,
         content=[
             SimpleNamespace(type="thinking", thinking=""),

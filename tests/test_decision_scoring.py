@@ -10,6 +10,7 @@ import pytest
 
 from slm_quality_bench.__main__ import main
 from slm_quality_bench.common import paths
+from slm_quality_bench.common.config import ConfigError
 from slm_quality_bench.common.jsonl import read_jsonl, rewrite_jsonl
 from slm_quality_bench.decision import campaign as dc
 from slm_quality_bench.decision.items import finalize
@@ -587,6 +588,47 @@ def test_unreadable_manifest_is_an_error_exit(written):
     assert run_scores() == 1
 
 
+def test_summary_copies_not_measured_from_the_campaign_yaml(written, monkeypatch, tmp_path):
+    assert run_scores() == 0
+    summary_file = dc.decision_dir(CAMPAIGN) / SUMMARY_FILE
+    assert json.loads(summary_file.read_text(encoding="utf-8"))["not_measured"] == []
+    (tmp_path / f"{CAMPAIGN}.yaml").write_text(
+        "kind: decision\nnot_measured:\n  - {id: lfm25-26b, reason: R}\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
+    assert run_scores() == 0
+    summary = json.loads(summary_file.read_text(encoding="utf-8"))
+    assert summary["not_measured"] == [{"id": "lfm25-26b", "reason": "R"}]
+
+
+def test_invalid_not_measured_is_an_error_exit(written, monkeypatch, tmp_path):
+    (tmp_path / f"{CAMPAIGN}.yaml").write_text(
+        "kind: decision\nnot_measured:\n  - {id: x, reason: ''}\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
+    assert run_scores() == 2
+
+
+def test_not_measured_model_also_measured_is_an_error_exit(written, monkeypatch, tmp_path):
+    # Modèle du manifeste déplacé dans not_measured après le lancement : refus, code 2.
+    (tmp_path / f"{CAMPAIGN}.yaml").write_text(
+        "kind: decision\nnot_measured:\n  - {id: dec, reason: R}\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
+    assert run_scores() == 2
+
+
+def test_read_not_measured_without_yaml_or_with_multiline_reason(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "campaign_config_path", lambda c: tmp_path / f"{c}.yaml")
+    assert dc.read_not_measured("absente") == ()
+    (tmp_path / "multi.yaml").write_text(
+        'kind: decision\nnot_measured:\n  - {id: x, reason: "ligne\\n## titre"}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="une seule ligne"):
+        dc.read_not_measured("multi")
+
+
 def test_triage_secondary_question_is_out_of_accuracy_but_in_latency(results):
     _, summary = results
     assert summary["excluded_from_accuracy"] == {"email_triage": ["q2"]}
@@ -605,3 +647,15 @@ def test_triage_secondary_question_is_out_of_accuracy_but_in_latency(results):
         "q1",
         "q2",
     ]
+
+
+def test_pairs_carry_the_test_curve_at_the_calib_candidate_thresholds(results):
+    _, summary = results
+    curve = pair(summary, "dec")["test"]["curve"]
+    # 100 confiances distinctes sur calib : 50 seuils échantillonnés, extrêmes gardés ; couverture
+    # 1 = D seul (60 %) ; le seuil retenu (couverture 0,87, justesse 0,7) tombe entre deux points.
+    assert len(curve) == 50
+    assert curve[:3] == [[0.01, 0.71], [0.03, 0.73], [0.05, 0.73]]
+    assert curve[-3:] == [[0.96, 0.64], [0.98, 0.62], [1.0, 0.6]]
+    assert [p for p in curve if 0.85 < p[0] < 0.89] == [[0.86, 0.71], [0.88, 0.69]]
+    assert pair(summary, "dec2")["test"]["curve"] == [[1.0, 0.7]]

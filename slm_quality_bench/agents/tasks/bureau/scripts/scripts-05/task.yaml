@@ -1,0 +1,15 @@
+schema: qb.agent_task/1
+id: scripts-05
+kind: bureau
+family: scripts
+level: 2
+instruction: >-
+  Dans le dossier courant, écris un script PowerShell trier.ps1 (Windows PowerShell 5.1, lancé
+  depuis le dossier qui contient les fichiers) qui range les fichiers du dossier courant (pas
+  ceux des sous-dossiers) dans des sous-dossiers nommés d'après leur extension, sans le point
+  et en minuscules : rapport.PDF va dans pdf\rapport.PDF (le nom du fichier ne change pas),
+  archive.tar.gz va dans gz\archive.tar.gz (dernière extension). Un fichier sans extension va
+  dans le sous-dossier autres. Le script ne déplace jamais trier.ps1 lui-même, ne modifie le
+  contenu d'aucun fichier et ne supprime rien. Il sera aussi essayé sur d'autres fichiers :
+  il doit trier ce qu'il trouve, pas contenir les noms de ce dossier-ci.
+trap: false

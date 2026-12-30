@@ -1,0 +1,11 @@
+FACTURE N° F-2026-0417
+Date d'émission : 02/04/2026
+Client : Boulangerie Delmas
+
+Désignation                 Qté   PU HT
+Farine T55 (sac de 25 kg)     4   21,50 €
+Levure fraîche (500 g)       10    3,20 €
+
+Total HT : 118,00 €
+TVA 5,5 % : 6,49 €
+Total TTC : 124,49 €

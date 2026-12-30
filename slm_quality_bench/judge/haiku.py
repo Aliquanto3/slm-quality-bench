@@ -1,4 +1,4 @@
-"""Claude Haiku 5.5 et Opus 5.5 (kind ``anthropic_batch``) par Message Batches du SDK ``anthropic`` (AD-16).
+"""Claude Haiku 5.5, Opus 5.5 et Opus 5.6 (kind ``anthropic_batch``) par Message Batches du SDK ``anthropic`` (AD-16).
 
 Chaque requête du lot : ``model``, ``max_tokens``, ``output_config = {effort, format:
 json_schema {verdict: boolean}}``, ``thinking`` selon ``judges.yaml`` ; ni ``temperature``, ni
@@ -18,7 +18,15 @@ contiennent. Issue d'une clé :
 - ``transient`` (``expired``, ``canceled``, ``errored`` hors ``invalid_request_error``, résultat
   absent) : aucune ligne, clé resoumise jusqu'à ``max_attempts``, puis sortie code 1 ;
 - ``unit`` (``errored`` ``invalid_request_error``, refus, troncature, verdict illisible) : ligne
-  ``error`` au ``max_attempts``-ième lot.
+  ``error`` au ``max_attempts``-ième lot. Refus (``stop_reason: "refusal"``, story I) : ligne
+  écrite dès la première réponse, sans renvoi (refus quasi déterministe des classifieurs, qu'un
+  renvoi facturerait à nouveau), portant ``refusal`` (``stop_details.category`` s'il est donné) ;
+  unité non jugée, jamais un verdict faux, comptée à part (manifeste, rapport de calibration).
+
+Conservation des données (Opus 5.6, story I) : une erreur 400 dont le message cite « retention »
+(appel de l'API, ou résultat ``errored`` d'une requête du lot) arrête le jugement sans réessai
+(``JudgeLaunchError``, code 1) avec un message qui renvoie au guide de migration ; les clés
+concernées restent sans ligne (issue ``transient``), rejugées à la relance.
 
 Coût : usage renvoyé × prix du YAML × (1 − remise de lot), palier de contexte long par requête.
 Le plafond porte sur les lots soumis par ce lancement (un lot repris a été payé avant).
@@ -29,6 +37,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 import anthropic
@@ -42,20 +51,47 @@ from .base import (
     JudgeError,
     JudgeLaunchError,
     JudgeUnavailableError,
+    RefusalError,
     Session,
     TransientError,
     UnitError,
     Verdict,
     parse_verdict,
+    parse_verdict_rationale,
 )
 from .pricing import estimate_cost, request_cost
-from .prompt import LLM_SYSTEM, VERDICT_SCHEMA, llm_user
+from .prompt import (
+    LLM_RATIONALE_SYSTEM,
+    LLM_SYSTEM,
+    RATIONALE_SCHEMA,
+    VERDICT_SCHEMA,
+    llm_rationale_user,
+    llm_user,
+)
 from .units import Unit
 
 logger = logging.getLogger(__name__)
 
 TRANSIENT_RESULTS = ("expired", "canceled")
 UNIT_ERROR_TYPES = ("invalid_request_error",)
+RETENTION_GUIDE = "https://platform.claude.com/docs/en/models/opus-5-6/migration-guide"
+
+
+def mentions_retention(*texts: Any) -> bool:
+    """Erreur de conservation des données : « retention » dans un message (casse ignorée). Le
+    format exact de l'erreur n'est pas documenté : seul ce mot est cherché."""
+    return any(isinstance(text, str) and "retention" in text.lower() for text in texts)
+
+
+def retention_message(judge_id: str, what: str) -> str:
+    """Message de l'arrêt sur erreur de conservation (aucun texte de l'API n'est cité)."""
+    return (
+        f"juge {judge_id} : {what} : refus de l'API (statut 400, conservation des données) ; "
+        "ce modèle exige la conservation des données sur 30 jours par Anthropic (sauf "
+        "organisation éligible à la conservation zéro) : activer la conservation de 30 jours "
+        f"sur le workspace de la clé, voir {RETENTION_GUIDE} ; arrêt sans réessai, les unités "
+        "concernées restent à juger (reprise par la même commande)"
+    )
 
 
 def make_client(config: JudgeConfig, api_key: str) -> anthropic.Anthropic:
@@ -86,24 +122,37 @@ class HaikuJudge(Judge):
 
     def params(self, unit: Unit) -> dict[str, Any]:
         options = self.config.options
+        rationale = self.config.rationale
+        render = llm_rationale_user if rationale else llm_user
         params: dict[str, Any] = {
             "model": self.config.model,
             "max_tokens": options["max_tokens"],
-            "system": LLM_SYSTEM,
+            "system": LLM_RATIONALE_SYSTEM if rationale else LLM_SYSTEM,
             "messages": [
                 {
                     "role": "user",
-                    "content": llm_user(unit.instruction, unit.answer, unit.criterion_question),
+                    "content": render(unit.instruction, unit.answer, unit.criterion_question),
                 }
             ],
             "output_config": {
                 "effort": options["effort"],
-                "format": {"type": "json_schema", "schema": VERDICT_SCHEMA},
+                "format": {
+                    "type": "json_schema",
+                    "schema": RATIONALE_SCHEMA if rationale else VERDICT_SCHEMA,
+                },
             },
         }
         if options["thinking"] is not None:
             params["thinking"] = dict(options["thinking"])
         return params
+
+    def _prompt(self, unit: Unit) -> dict[str, str] | None:
+        """Prompt tel qu'envoyé (``qb.judgment/2`` seulement) ; ``Session.write`` le force à
+        ``null`` pour une question privée."""
+        if not self.config.rationale:
+            return None
+        params = self.params(unit)
+        return {"system": params["system"], "user": params["messages"][0]["content"]}
 
     def estimate(self, items: Sequence[Unit]) -> float:
         total = 0.0
@@ -132,6 +181,10 @@ class HaikuJudge(Judge):
             except anthropic.APIConnectionError as exc:
                 last = TransientError(f"{what} : service injoignable ({type(exc).__name__})")
             except anthropic.APIStatusError as exc:
+                if exc.status_code == 400 and mentions_retention(
+                    getattr(exc, "message", None), str(getattr(exc, "body", None))
+                ):
+                    raise JudgeLaunchError(retention_message(self.config.id, what)) from None
                 if exc.status_code == 429 or exc.status_code >= 500:
                     last = TransientError(f"{what} : statut {exc.status_code}")
                 else:
@@ -204,7 +257,11 @@ class HaikuJudge(Judge):
                     continue
                 if outcomes.get(key) == "unit" and attempts[key] >= self.max_attempts:
                     session.write(
-                        unit, _error_verdict(key, attempts[key], "échec propre à l'unité")
+                        unit,
+                        replace(
+                            _error_verdict(key, attempts[key], "échec propre à l'unité"),
+                            prompt=self._prompt(unit),
+                        ),
                     )
                 elif submitted_here[key] >= self.max_attempts:
                     exhausted.append(key)
@@ -281,6 +338,9 @@ class HaikuJudge(Judge):
         outcomes: dict[str, str] = {}
         verdicts: dict[str, Verdict] = {}
         reasons: dict[str, str] = {}
+        refusals: dict[str, dict[str, str | None]] = {}  # clé -> {category} du dernier refus
+        retention = False
+        details: dict[str, tuple[str | None, str | None]] = {}  # clé -> (justification, version)
         usage_by_key: dict[str, tuple[int, int, float]] = {}
         counts = Counter({"succeeded": 0, "errored": 0, "canceled": 0, "expired": 0})
         for entry in results:
@@ -299,18 +359,27 @@ class HaikuJudge(Judge):
             counts[result.type] += 1
             if result.type == "succeeded":
                 try:
-                    verdict, usage = self._read_message(result.message)
+                    verdict, usage, rationale, model_version = self._read_message(result.message)
                 except UnitError as exc:
                     outcomes[key] = "unit"
                     reasons[key] = exc.reason
+                    if isinstance(exc, RefusalError):
+                        refusals[key] = {"category": exc.category}
+                    details[key] = (None, exc.model_version)
                     usage_by_key[key] = (*exc.tokens, exc.cost_usd)
                 else:
                     outcomes[key] = "ok"
                     usage_by_key[key] = usage
+                    details[key] = (rationale, model_version)
                     verdicts[key] = Verdict(key, verdict, None, usage[:2], usage[2], 0)
             elif result.type == "errored":
-                error_type = getattr(getattr(result.error, "error", None), "type", None)
-                if error_type in UNIT_ERROR_TYPES:
+                error = getattr(result.error, "error", None)
+                error_type = getattr(error, "type", None)
+                if mentions_retention(getattr(error, "message", None)):
+                    # Conservation des données exigée : aucune ligne, arrêt après ce lot.
+                    outcomes[key] = "transient"
+                    retention = True
+                elif error_type in UNIT_ERROR_TYPES:
                     outcomes[key] = "unit"
                     reasons[key] = f"requête refusée ({error_type})"
                 else:
@@ -326,19 +395,41 @@ class HaikuJudge(Judge):
             if unit is None or key in session.writer:
                 continue  # clé déjà écrite (reprise après un arrêt brutal) ou hors du jeu
             tokens_in, tokens_out, cost = usage_by_key.get(key, (0, 0, 0.0))
+            rationale, model_version = details.get(key, (None, None))
             if outcomes[key] == "ok":
                 verdict = verdicts[key]
                 session.write(
                     unit,
                     Verdict(
-                        key, verdict.verdict, None, verdict.tokens, verdict.cost_usd, attempts[key]
+                        key,
+                        verdict.verdict,
+                        None,
+                        verdict.tokens,
+                        verdict.cost_usd,
+                        attempts[key],
+                        rationale=rationale,
+                        prompt=self._prompt(unit),
+                        model_version=model_version,
                     ),
                 )
-            elif outcomes[key] == "unit" and attempts[key] >= self.max_attempts:
+            elif outcomes[key] == "unit" and (
+                attempts[key] >= self.max_attempts or key in refusals
+            ):
+                # Refus : écrit dès la première réponse (quasi déterministe, un renvoi serait
+                # facturé sans rien changer) ; autres échecs propres : au max_attempts-ième lot.
                 session.write(
                     unit,
                     Verdict(
-                        key, None, None, (tokens_in, tokens_out), cost, attempts[key], reasons[key]
+                        key,
+                        None,
+                        None,
+                        (tokens_in, tokens_out),
+                        cost,
+                        attempts[key],
+                        reasons[key],
+                        prompt=self._prompt(unit),
+                        model_version=model_version,
+                        refusal=refusals.get(key),
                     ),
                 )
         total_in = sum(value[0] for value in usage_by_key.values())
@@ -370,9 +461,16 @@ class HaikuJudge(Judge):
             total_out,
             total_cost,
         )
+        if retention:
+            raise JudgeLaunchError(retention_message(self.config.id, f"lot {batch_id}"))
         return True
 
-    def _read_message(self, message: Any) -> tuple[bool, tuple[int, int, float]]:
+    def _read_message(
+        self, message: Any
+    ) -> tuple[bool, tuple[int, int, float], str | None, str | None]:
+        """Verdict, consommation, justification (juge à justification) et version servie."""
+        served = getattr(message, "model", None)
+        model_version = served if isinstance(served, str) and served else None
         usage = message.usage
         tokens_in = (
             int(usage.input_tokens or 0)
@@ -383,17 +481,34 @@ class HaikuJudge(Judge):
         cost = request_cost(self.config.prices, tokens_in, tokens_out, batch=True)
         spent = (tokens_in, tokens_out)
         if message.stop_reason == "refusal":
-            raise UnitError("refus du modèle (refusal)", spent, cost)
+            raise RefusalError(
+                "refus du modèle (refusal)", spent, cost, model_version, _refusal_category(message)
+            )
         if message.stop_reason in ("max_tokens", "model_context_window_exceeded"):
-            raise UnitError(f"sortie tronquée ({message.stop_reason})", spent, cost)
+            raise UnitError(f"sortie tronquée ({message.stop_reason})", spent, cost, model_version)
         text = "".join(
             block.text for block in message.content if getattr(block, "type", None) == "text"
         )
+        rationale: str | None = None
         try:
-            verdict = parse_verdict(text)
+            if self.config.rationale:
+                verdict, rationale = parse_verdict_rationale(text)
+            else:
+                verdict = parse_verdict(text)
         except UnitError as exc:
-            raise UnitError(exc.reason, spent, cost) from None
-        return verdict, (tokens_in, tokens_out, cost)
+            raise UnitError(exc.reason, spent, cost, model_version) from None
+        return verdict, (tokens_in, tokens_out, cost), rationale, model_version
+
+
+def _refusal_category(message: Any) -> str | None:
+    """``stop_details.category`` d'un refus, lu de façon tolérante (attribut ou clé absents,
+    objet ou dictionnaire) ; ``None`` si rien d'exploitable."""
+    details = getattr(message, "stop_details", None)
+    if isinstance(details, Mapping):
+        category = details.get("category")
+    else:
+        category = getattr(details, "category", None)
+    return category if isinstance(category, str) and category else None
 
 
 def _error_verdict(key: str, attempts: int, reason: str) -> Verdict:

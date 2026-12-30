@@ -1,0 +1,24 @@
+schema: qb.agent_task/1
+id: code-n1-03
+kind: code
+family: code
+level: N1
+instruction: |-
+  Correctif localisé dans un kit d'outils de mesure des coûts d'agents de code (script autonome,
+  bibliothèque standard). Le test `test_periode_flottant_entier_compte_comme_entier` de
+  `tests/test_retention.py` échoue : lance `python -m pytest tests/test_retention.py -q`.
+
+  Cause : `periode` de `scripts/retention.py` n'accepte comme `cleanupPeriodDays` qu'un entier
+  Python ; or JSON ne distingue pas `365` de `365.0`, et Claude Code accepte les deux.
+
+  Objectif : `365.0` (flottant de valeur entière) compte comme `365` et rend `(365, "reglage")` ;
+  un flottant non entier (`12.5`), un booléen, une chaîne, une valeur inférieure à 1 ou de tout
+  autre type reste `(30, "invalide")`. Isole la règle dans une fonction publique
+  `jours_valides(valeur) -> int | None` (le nombre de jours, ou `None` si la valeur n'est pas
+  admise), réutilisable par d'autres scripts, et mets la docstring du module à jour. Un seul
+  fichier à modifier. Ne modifie aucun test ni pyproject.toml : les tests fournis sont rejoués tels quels par le vérificateur. Tous les tests du dossier doivent passer.
+source:
+  repo: Aliquanto3/agent-cost-kit
+  commit: be134c6e790ad426bc72cdef8ed3b61cf02d322a
+  license: MIT
+  private: false

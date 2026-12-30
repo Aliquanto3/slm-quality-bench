@@ -1,0 +1,13 @@
+# Campagne d'agents agents-fumee-flint-20261225 (story 11.9) : essai de chargement de Flint v1.1
+# (Recursive, MoE 40B dont ~2,5B actifs, licence Apache 2.0) quantisé par Unsloth en UD-IQ3_XXS
+# (14,6 Go), demandé par Anaël le 2026-12-25 : annoncé meilleur que Qwen 3.6 35B-A3B en code par
+# son éditeur, et un peu plus léger que qwen3.6 en UD-Q3_K_XL. Mêmes tâches et harnais que
+# agents-fumee-moe-20261223 : chargement, mémoire au palier 16 384 et durée par passage.
+kind: agents
+task_kind: bureau
+harnesses: [temoin, pi, mini_swe_agent, codeaf, copilot, goose, codex, opencode, vibe, claude_code]
+models:
+  - hf.co/unsloth/flint-v1.1-GGUF:UD-IQ3_XXS
+tasks: [fichiers-01, texte-05]
+passes: 1
+sync: true

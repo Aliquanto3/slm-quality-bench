@@ -1,0 +1,14 @@
+# Campagne d'agents agents-bureau-qwen36-q3-20261225 (story 11.9) : la campagne de bureau
+# agents-bureau-moe-20261223 rejouée à l'identique (10 harnais, 24 tâches, 3 passages, délai et
+# plafond) sur Qwen 3.6 35B-A3B en UD-Q3_K_XL d'Unsloth, donc comparable à qwen3.6:35b-a3b en
+# Q4_K_M. Demandée par Anaël le 2026-12-24 : même modèle, plus de RAM libre. Lancée seulement si
+# l'essai agents-fumee-qwen36-q3-20261225 passe. Fin exigée avant le 2027-01-01.
+kind: agents
+task_kind: bureau
+harnesses: [temoin, pi, mini_swe_agent, codeaf, copilot, goose, codex, opencode, vibe, claude_code]
+models:
+  - hf.co/unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q3_K_XL
+passes: 3
+model_cap_h: 24
+bench_error_limit: 5
+sync: true

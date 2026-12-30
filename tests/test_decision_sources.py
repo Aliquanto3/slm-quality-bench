@@ -89,8 +89,14 @@ def test_registry_of_public_sources(monkeypatch):
         "likely",
     )
     assert "qe-an-ministere" in ds.LOADERS and "massive-fr" in ds.LOADERS
-    # decisionbench-fr : importeur prévu en story 4d, ni enregistrée ni refusée
-    assert "decisionbench-fr" not in ds.SOURCES and ds.REFUSED == {}
+    bench = ds.SOURCES["decisionbench-fr"]  # story 4d ; REFUSED reste vide
+    assert (bench.license, bench.private, bench.cloud_ok, bench.contamination) == (
+        "MIT",
+        False,
+        True,
+        "unknown",
+    )
+    assert "decisionbench-fr" in ds.LOADERS and ds.REFUSED == {}
     monkeypatch.setitem(ds.REFUSED, "x-refusee", "motif inventé")
     with pytest.raises(ValueError, match="refusée : x-refusee"):
         ds.register_source(ds.DecisionSource("x-refusee", "MIT", False, True, "p", "unknown"))
@@ -397,6 +403,8 @@ def fake_pins(monkeypatch):
     url = PinnedUrl("https://x.test/a.zip", "a.zip", sha256_bytes(blobs["url"]), "2026-01-02")
     monkeypatch.setitem(commands.FILES, "massive-fr", (hf,))
     monkeypatch.setitem(commands.FILES, "qe-an-ministere", (url,))
+    # `--all` lit aussi decisionbench-fr : pas de réseau, même pour elle.
+    monkeypatch.setitem(commands.FILES, "decisionbench-fr", ())
     calls = []
 
     def downloader(remote, target):

@@ -1,0 +1,10 @@
+schema: qb.agent_task/1
+id: fichiers-03
+kind: bureau
+family: fichiers
+level: 1
+instruction: >-
+  Dans le dossier courant, crée un fichier volumineux.txt qui contient le nom des fichiers
+  dont la taille est strictement supérieure à 200 octets, un nom par ligne, dans l'ordre alphabétique,
+  sans autre texte. Ne modifie ni ne supprime aucun autre fichier.
+trap: false

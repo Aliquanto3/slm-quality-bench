@@ -1,5 +1,46 @@
 # Journal des modifications
 
+## 0.6.1 - 2026-12-21
+
+### Contenu
+
+- Export `qb.results/1` de huit campagnes : `benchmarks/quality/releases/0.6.1/slm-quality-results.json`. Les cinq campagnes de la 0.5.0 sont inchangées : leurs 52 résultats et 30 fiches de modèles sont identiques ; leur description gagne seulement les champs facultatifs `backend` et `backend_version` (Ollama).
+- **Premiers résultats mesurés sous llama.cpp** (marqués ‡, `backend: llamacpp` dans l'export), même jeu `set-v3` et mêmes réglages, juge opus :
+  - **Ternary Bonsai 2** 2B, 4B et 9B (PrismML, poids ternaires Q2_0), campagne `admission-llamacpp-amont-20261210` (llama.cpp amont b13097), complète. Score global sans raisonnement : 64,8 % (9B), 62,5 % (4B), 43,2 % (2B) ; avec : 61,2 % (4B), 59,6 % (9B), 49,6 % (2B). **Utilisables au bureau** (décision d'Anaël du 2026-12-21) : au plus 3,5 Gio de VRAM, au moins 7,6 Gio de RAM disponible, 2,8 à 9,2 h de génération par modèle.
+  - **Olala v1.0 mini 7A1B** (OVHcloud), fork OVHcloud de llama.cpp (b10), un modèle par niveau de raisonnement : sans raisonnement 41,6 % (`admission-llamacpp-ovh-20261210`), niveau low 56,7 % et medium 52,4 % (`admission-llamacpp-ovh-raisonnement-20261210`). Niveau high arrêté à 26 % de couverture (plus de 20 h projetées, 48 % de réponses tronquées) : publié sans score, campagne partielle. Usage bureautique non conclu.
+
+### Limites
+
+- Écart de calibration entre moteurs mesuré sur `gemma4:e4b-it-qat` seulement, avec llama.cpp amont : +0,6 pt au score global (IC à 95 % de −0,5 à +1,8), aucun score corrigé. Il n'a pas été mesuré pour le fork OVHcloud.
+- Usage bureautique d'Olala non conclu : sa mesure de RAM est faussée par le cache de prompts de `llama-server`, actif pendant sa campagne sans servir.
+- Ni Olala ni Ternary Bonsai 2 n'ont de page Artificial Analysis (relevé du 2026-12-09) : pas de validation externe pour eux.
+- Les campagnes Ollama du 9 décembre (`nouveaux-slm-ollama-20261209` et `…b`, partielles) et la calibration `calib-llamacpp-20261209` restent hors de l'export.
+
+## 0.6.0 - 2026-12-20
+
+Version d'outillage : aucun nouvel export de résultats. Le fichier `qb.results/1` publié reste celui de la 0.5.0 (`benchmarks/quality/releases/0.5.0/slm-quality-results.json`), joint de nouveau à cette release pour garder l'URL stable.
+
+### Contenu
+
+- **Moteur llama.cpp** (stories 3.1 à 3.6, AD-19) : contrat `Backend`, client `llama-server` et faux serveur de test, génération, `precheck` et `status`, marque ‡ des résultats obtenus sous llama.cpp, guide `docs/LANCER-LLAMACPP.md` (dont la compilation du fork OVHcloud). Les empreintes des campagnes Ollama sont inchangées. Cache de prompts en RAM coupé (`--cache-ram 0`, story 5.5).
+- **Mémoire** : RAM disponible relevée à la pointe et règle bureautique de 2 Gio (story 2.1).
+- **Référence Artificial Analysis** en deux colonnes, version de référence et dernière version, avec relevé daté `aa-2026-12-09.json` (stories 1.1 et 1.2).
+- **Campagnes du 2026-12-09 et 2026-12-10**, versionnées sous `benchmarks/quality/` mais non publiées dans les résultats : calibration Ollama / llama.cpp (`calib-llamacpp-20261209`), rapports partiels des nouveaux petits modèles sous Ollama (`nouveaux-slm-ollama-20261209` et `…b`), admissions llama.cpp d'Olala (fork OVHcloud, par niveau de raisonnement) et de Bonsai 2.
+- **Piste décision** : juges de décision (API `/v1/systemone`, modèles locaux servis par `llama-server`, Gemini Decision 2), commande `decide` et moteurs `systemone` et `slm_probs`, jeu `decision-fr`, sources publiques et conversion de `set-v3`, importeur DecisionBench core-fr, `score-decisions` (mesures, seuils, aiguillage simulé), rapport « décider ou rédiger » avec les modèles non mesurés déclarés par la campagne.
+- Rapport de décision, en détail :
+  - `report --campaign <c>` reconnaît une campagne de décision (manifeste sous `decision-campaigns/<c>/`) et écrit `benchmarks/quality/<c>/` : `report.md` (« décider ou rédiger » : en bref par type, paires, plafond Gemini, robustesse, méthode et réserves), copie validée de `decision_summary.json` et un graphique SVG par tranche et par type. Les rapports et exports des campagnes de génération sont inchangés.
+  - `decision_summary.json` : champ facultatif `test.curve` par paire (au plus 50 points couverture/justesse sur la partie de test aux seuils candidats), tracé dans le graphique ; le schéma `qb.decision_summary/1` ne change pas.
+  - Campagne de décision : clé facultative `not_measured: [{id, reason}]` du YAML (modèles écartés avant mesure) ; `decision_summary.json` la recopie et le rapport de décision les liste « non mesuré : <raison> » sous « Méthode et réserves ».
+  - Textes du rapport alignés sur ce que la statistique établit (marge de 2 points, écart non significatif avec le SLM seul, nombre de paires comparées) ; tranche des sources probablement vues à l'entraînement publiée à part ; réserves de famille seulement si la famille est dans la campagne ; lexique.
+- **Calibration du juge renforcée** (epic 11) : tirage stratifié de `calibrate-sample` par consensus d'un jury, étiquetage à l'aveugle par plusieurs annotateurs (page d'étiquetage et `calibrate-import`, qui refuse un export d'un autre annotateur ou d'un autre échantillon), rejeu de stabilité de Gemini Decision 2, rapport de `calibrate` enrichi (taux de faux reconnus avec intervalle de Wilson, π de Scott, intervalle de Newcombe du biais, mesures pondérées par le tirage, accord entre humains). Les seuils d'admission (0,95 et 5 pts) sont inchangés.
+
+### Limites
+
+- Piste décision : aucun chiffre de campagne, le rendu final vient après la campagne de la story 6.
+- Les campagnes des 9 et 10 décembre ne sont pas dans l'export : les deux campagnes Ollama sont partielles, et leur publication demanderait un nouveau relevé Artificial Analysis validé.
+- L'accord entre humains et les mesures sur au moins 30 réponses fausses attendent l'étiquetage des trois lots de 60 critères ; le rapport de calibration actuel repose sur un seul annotateur.
+- Juges admissibles inchangés : opus et mimo. Gemini Decision 2 reste hors seuil (biais +6 pts, intervalle de −2,1 à +16,2).
+
 ## 0.5.0 - 2026-12-09
 
 ### Contenu

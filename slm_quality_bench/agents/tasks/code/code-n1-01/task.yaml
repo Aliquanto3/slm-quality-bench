@@ -1,0 +1,28 @@
+schema: qb.agent_task/1
+id: code-n1-01
+kind: code
+family: code
+level: N1
+instruction: |-
+  Correctif localisé dans un banc de recherche documentaire (paquet `wavelibrarian`, sources sous
+  `src/`). Le test `tests/unit/scoring/test_answer.py` échoue : lance
+  `python -m pytest tests/unit/scoring/test_answer.py -q` pour voir les cas en échec.
+
+  Objectif : corriger `exact_match` de `src/wavelibrarian/scoring/answer.py` (et ses fonctions de
+  découpage en jetons) pour que la correspondance exacte normalisée respecte ces règles :
+  - le signe moins (`-`, `−`) tient au nombre qui le suit : « -3 » ne vaut pas « 3 », ni
+    l'inverse ;
+  - un mot alphanumérique reste un seul jeton : « A1412 » ne vaut pas « 1412 », « 5e » ne vaut
+    pas « 5 » ;
+  - une plage ou une date à tirets (« 1412-1413 », tiret `–` compris) est un seul jeton ;
+  - milliers : espace (fine, insécable, apostrophe) dès un groupe ; point ou virgule à partir de
+    deux groupes du même séparateur (« 1.412.000 », « 1,412,000 ») ; sinon la virgule est
+    décimale (« 1 412,5 » = « 1412,5 ») ;
+  - la ligature « œ » vaut « oe » (et « æ » vaut « ae »).
+
+  Un seul fichier à modifier. Ne modifie aucun test ni pyproject.toml : les tests fournis sont rejoués tels quels par le vérificateur. Tous les tests du dossier doivent passer.
+source:
+  repo: Aliquanto3/librarian-bench
+  commit: 7b56ebc2da6502263b7da8e06c6dc878db7384e4
+  license: Apache-2.0
+  private: false

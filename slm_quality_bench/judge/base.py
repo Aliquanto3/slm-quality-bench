@@ -7,7 +7,8 @@ par entrée de ``judges.yaml``, et règle des pannes (AD-13 transposé).
   reste à juger.
 - **Échec propre à l'unité**, service vivant (4xx, verdict illisible, refus, troncature) :
   ``UnitError`` ; après ``max_attempts`` essais, ligne ``error`` (``verdict = null``),
-  définitive (AD-12).
+  définitive (AD-12). Un refus (``RefusalError``, story I) est écrit dès le premier essai, avec
+  ``refusal`` : unité non jugée, comptée à part, jamais un verdict faux.
 
 Les messages d'erreur ne citent jamais de texte de question ni de réponse : statut HTTP, type
 d'erreur ou raison rédigée par le banc seulement.
@@ -67,11 +68,37 @@ class UnitError(Exception):
 
     ``tokens`` et ``cost_usd`` : consommation facturée de l'essai malgré l'échec."""
 
-    def __init__(self, reason: str, tokens: tuple[int, int] = (0, 0), cost_usd: float = 0.0):
+    def __init__(
+        self,
+        reason: str,
+        tokens: tuple[int, int] = (0, 0),
+        cost_usd: float = 0.0,
+        model_version: str | None = None,
+    ):
         self.reason = reason
+        self.model_version = model_version
         self.tokens = tokens
         self.cost_usd = cost_usd
         super().__init__(reason)
+
+
+class RefusalError(UnitError):
+    """Refus du modèle (``stop_reason: "refusal"``, juges Anthropic) : traité comme un échec
+    propre à l'unité, écrit dès le premier essai (sans renvoi) en ligne marquée ``refusal``
+    sans verdict (story I).
+
+    ``category`` : ``stop_details.category`` de la réponse, ``None`` s'il est absent."""
+
+    def __init__(
+        self,
+        reason: str,
+        tokens: tuple[int, int] = (0, 0),
+        cost_usd: float = 0.0,
+        model_version: str | None = None,
+        category: str | None = None,
+    ):
+        super().__init__(reason, tokens, cost_usd, model_version)
+        self.category = category
 
 
 @dataclass(frozen=True)
@@ -85,6 +112,13 @@ class Verdict:
     cost_usd: float
     attempts: int
     error: str | None = None
+    # Juge à justification (qb.judgment/2) : nuls pour les autres juges.
+    rationale: str | None = None
+    prompt: dict[str, str] | None = None
+    model_version: str | None = None
+    # Refus du modèle (story I) : ``{"category": str | None}`` ; ``None`` hors refus. Exige
+    # ``verdict = None`` et une ``error``.
+    refusal: dict[str, str | None] | None = None
 
 
 @dataclass
@@ -101,11 +135,13 @@ class Session:
     batches: JsonlAppender | None = None
     written: int = 0
     errors: int = 0
+    refusals: int = 0
+    schema_version: int = 1  # 2 pour un juge à justification (``rationale: true``)
 
     def write(self, unit: Unit, verdict: Verdict) -> None:
-        """Écrit la ligne ``qb.judgment/1`` d'une unité, validée avant écriture."""
-        record = {
-            "schema": "qb.judgment/1",
+        """Écrit la ligne ``qb.judgment/<version>`` d'une unité, validée avant écriture."""
+        record: dict[str, Any] = {
+            "schema": f"qb.judgment/{self.schema_version}",
             "key": unit.key,
             "generation_key": unit.generation_key,
             "manifest": self.manifest_hash,
@@ -119,9 +155,20 @@ class Session:
             "error": verdict.error,
             "created_at": utc_now(),
         }
+        if self.schema_version == 2:
+            # Défense en profondeur (AD-15) : ni prompt ni justification (qui cite la réponse)
+            # pour une question privée.
+            record["rationale"] = None if unit.private else verdict.rationale
+            record["prompt"] = None if unit.private else verdict.prompt
+            record["model_version"] = verdict.model_version
+        if verdict.refusal is not None:
+            # Champ facultatif (absent des anciennes lignes) : unité non jugée, jamais un faux.
+            record["refusal"] = {"category": verdict.refusal.get("category")}
         validate(record)
         self.writer.append(record)
         self.written += 1
+        if verdict.refusal is not None:
+            self.refusals += 1
         if verdict.error is not None:
             self.errors += 1
             logger.warning(
@@ -209,6 +256,9 @@ class Judge:
                         cost_usd=v.cost_usd + cost / len(verdicts),
                         attempts=attempt,
                         error=None,
+                        rationale=v.rationale,
+                        prompt=v.prompt,
+                        model_version=v.model_version,
                     )
                     for i, v in enumerate(verdicts)
                 ]
@@ -277,3 +327,19 @@ def parse_verdict(text: str) -> bool:
     if not isinstance(payload, dict) or not isinstance(payload.get("verdict"), bool):
         raise UnitError("verdict illisible (booléen « verdict » absent)")
     return payload["verdict"]
+
+
+def parse_verdict_rationale(text: str) -> tuple[bool, str]:
+    """Sortie d'un juge à justification : ``{"verdict": booléen, "rationale": chaîne}`` ;
+    ``UnitError`` si le verdict est illisible ou si la justification manque ou est vide, sans
+    citer le texte."""
+    verdict = parse_verdict(text)
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = cleaned.strip("`").strip()
+        if cleaned.lower().startswith("json"):
+            cleaned = cleaned[4:].strip()
+    rationale = json.loads(cleaned).get("rationale")
+    if not isinstance(rationale, str) or not rationale.strip():
+        raise UnitError("justification illisible (chaîne « rationale » absente ou vide)")
+    return verdict, rationale

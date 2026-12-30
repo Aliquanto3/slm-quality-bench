@@ -1,0 +1,13 @@
+schema: qb.agent_task/1
+id: texte-01
+kind: bureau
+family: texte
+level: 1
+instruction: >-
+  Dans le dossier courant, lis le fichier courriel.txt et crée le fichier courriel.json, un
+  objet JSON encodé en UTF-8 qui contient exactement ces cinq clés, toutes en texte :
+  "expediteur_nom" (nom de l'expéditeur, sans l'adresse), "expediteur_adresse" (son adresse
+  électronique), "date" (date du courriel au format AAAA-MM-JJ), "objet" (objet du courriel,
+  tel qu'écrit) et "reference" (la référence de la demande citée dans le message). Ne modifie
+  pas courriel.txt.
+trap: false

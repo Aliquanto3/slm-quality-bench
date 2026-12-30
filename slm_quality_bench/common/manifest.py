@@ -287,6 +287,27 @@ def _value_at(root: Mapping[str, Any], path: str) -> Any:
     return current
 
 
+def _write_manifest(path: Path, manifest: Mapping[str, Any]) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "wb") as handle:
+        handle.write(pretty_bytes(manifest))
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+
+
+def update_informative(
+    path: str | os.PathLike[str], manifest: Mapping[str, Any], fields: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Réécrit le manifeste ``manifest`` (celui du fichier) avec ``fields`` dans sa partie
+    informative, par fichier temporaire puis ``os.replace`` ; ``blocking`` et son empreinte
+    restent ceux du fichier. Le verrou de la phase doit être détenu. Rend le manifeste écrit."""
+    updated = {**manifest, "informative": {**manifest["informative"], **fields}}
+    validate(updated)
+    _write_manifest(Path(path), updated)
+    return updated
+
+
 def ensure_manifest(path: str | os.PathLike[str], manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Écrit ``manifest`` au premier lancement ; sinon compare son ``blocking`` à celui du
     fichier et rend le manifeste existant. Le verrou de la phase doit être détenu."""
@@ -294,12 +315,7 @@ def ensure_manifest(path: str | os.PathLike[str], manifest: Mapping[str, Any]) -
     validate(manifest)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + ".tmp")
-        with open(tmp, "wb") as handle:
-            handle.write(pretty_bytes(manifest))
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(tmp, path)
+        _write_manifest(path, manifest)
         return dict(manifest)
 
     with open(path, encoding="utf-8") as handle:

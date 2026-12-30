@@ -35,6 +35,7 @@ from ..common.jsonl import JsonlReadError, read_jsonl, rewrite_jsonl
 from ..common.logs import setup_logging
 from ..common.manifest import blocking_hash
 from ..common.schemas import (
+    JUDGMENT_SCHEMAS,
     LegacyCampaignError,
     SchemaValidationError,
     UnknownSchemaError,
@@ -64,7 +65,7 @@ class Judgments:
     by_generation_key: dict[str, dict[str, dict[str, Any]]]
 
 
-def _validated(record: Any, expected: str, where: str) -> None:
+def _validated(record: Any, expected: str | tuple[str, ...], where: str) -> None:
     # Message sans valeur : le chemin et le mot-clé en défaut seulement (une ligne de génération
     # porte la sortie du modèle, une question privée peut y figurer).
     check_context_limit_era(record, where)
@@ -74,7 +75,7 @@ def _validated(record: Any, expected: str, where: str) -> None:
         raise GradeError(f"{where} : champ « schema » absent ou inconnu") from None
     except SchemaValidationError as exc:
         raise GradeError(f"{where} : hors schéma (champ {exc.path}, {exc.kind})") from None
-    if name != expected:
+    if name not in ((expected,) if isinstance(expected, str) else expected):
         raise GradeError(f"{where} : schéma {name} au lieu de {expected}")
 
 
@@ -181,7 +182,7 @@ def _load_judgments(
     ignored = 0
     for line_no, line in enumerate(_read_lines(lines_path, f"judgment-{judge}"), start=1):
         where = f"judgment-{judge}/judgment.jsonl ligne {line_no}"
-        _validated(line, "qb.judgment/1", where)
+        _validated(line, JUDGMENT_SCHEMAS, where)
         if line["manifest"] != manifest_hash:
             raise GradeError(f"{where} : produite par un autre manifeste")
         if line["judge"] != judge:

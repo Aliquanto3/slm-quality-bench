@@ -1,0 +1,59 @@
+schema: qb.agent_task/1
+id: code-n3-03
+kind: code
+family: code
+level: N3
+instruction: |-
+  Story C4 : indicateurs de compromission et garde-fous du récit d'incident (CAP-4, CAP-5), dans
+  un assistant d'audit (paquet `waveaudit`, sources sous `src/`, tests sous `tests/unitaires/`,
+  fabriques de test dans `tests/incident_outils.py`). Ne modifie ni `domaine/incident.py` ni
+  `domaine/modeles.py`.
+
+  Fichiers à créer : `src/waveaudit/domaine/indicateurs.py` et
+  `src/waveaudit/domaine/garde_fous_incident.py`.
+
+  `indicateurs.extraire(evenements: list[Evenement]) -> list[Indicateur]` (n'importe pas
+  `domaine.detection`) : indicateurs distincts `(type, valeur)`, origines `fichier:ligne` triées
+  (fichier sans casse, puis ligne), résultat trié par `(type, valeur)`. Sources par événement :
+  - `ip` : champs `IpAddress` et `ip`, et toute IPv4 du `message` trouvée par `MOTIF_IPV4` ;
+    validées par `ipaddress`, IPv4 mappée en IPv6 ramenée en IPv4 ; exclues : invalides,
+    `0.0.0.0`, `127.0.0.0/8`, `::1`, `::` ;
+  - `compte` : champs `TargetUserName` (ignoré pour les `event_id` 4728, 4732, 4756),
+    `SubjectUserName`, `utilisateur`, `nouvel_utilisateur` ; espaces retirés ; exclus : vide,
+    `-`, `SYSTEM`, `LOCAL SERVICE`, `NETWORK SERVICE`, `ANONYMOUS LOGON` (sans casse) et ceux qui
+    finissent par `$` ; dédoublonnés sans casse, graphie du premier vu (événements pris dans
+    l'ordre horodatage, fichier sans casse, ligne) ;
+  - `executable` : `Image`, `SourceImage`, `ImagePath`, en minuscules ;
+  - `hachage` : champ `Hashes` (`ALGO=valeur` séparés par des virgules), MD5 (32), SHA1 (40),
+    SHA256 (64 hexadécimaux) seulement, en minuscules ; IMPHASH et longueur fausse ignorés ;
+  - `hote` : `hote` de l'événement, en minuscules.
+
+  `garde_fous_incident.appliquer_recit(sortie_brute, regle, detection, longueur_max,
+  motifs_initiaux=()) -> Recit` (rubriques `RUBRIQUES_RECIT` : `titre`, `recit`, `impact`,
+  `recommandation`), dans cet ordre, par rubrique :
+  1. jetons `MOTIF_TECHNIQUE` gardés si et seulement si égaux (en majuscules) à l'id d'une
+     référence de la règle ; sinon retirés, motif `reference_retiree` (`detail` = jeton) ;
+  2. `MOTIF_IPV6` puis `MOTIF_IPV4` (une IPv4 incluse dans une IPv6 valide n'est pas retraitée),
+     puis `MOTIF_HACHAGE` : gardés si présents (IP normalisée, hachage en minuscules) dans
+     `detection.indicateurs`, sinon retirés, motif `indicateur_retire` ; un candidat que
+     `ipaddress` refuse est laissé tel quel (heure ISO, numéro de version) ;
+  3. nettoyage : parenthèses et crochets vides retirés, espaces multiples réduits ;
+  4. rubrique `recit`, `impact` ou `recommandation` de moins de 20 caractères : texte de la règle
+     (`description`, `impact`, `recommandation`), motif `rubrique_completee` (`detail` = nom) ;
+     `titre` vide : `regle.titre`, même motif ; puis troncature à `longueur_max`.
+  `regle_titre = regle.titre` toujours ; `statut = a_revoir` si et seulement si des motifs
+  (motifs initiaux compris, en tête) existent. Les motifs de `domaine/incident.py` ratent un jeton
+  suivi d'un point final de phrase (« T1110.001. ») et ne doivent pas changer : applique-les sur
+  une copie du texte de même longueur où chaque « . » suivi d'un blanc ou de la fin devient une
+  espace, et retire les jetons du texte d'origine aux mêmes positions.
+
+  Critères d'acceptation : Given une sortie nominale, Then `ok` sans motif ; Given une technique,
+  une IP ou un hachage inventés (même en fin de phrase), Then ils sont retirés avec leur motif ;
+  Given les sources ci-dessus, Then les indicateurs, exclusions et tris décrits.
+
+  Ne modifie pas les tests existants ni pyproject.toml : le vérificateur les rejoue tels quels, avec des tests cachés qui vérifient les critères ci-dessus. Tu peux ajouter tes propres tests. Lance `python -m pytest -q` avant de rendre la main.
+source:
+  repo: Aliquanto3/pentest-scribe
+  commit: e172280bf98d5f306f1a8ba3b8255ee3f6af47da
+  license: Apache-2.0
+  private: false

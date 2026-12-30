@@ -1,0 +1,12 @@
+schema: qb.agent_task/1
+id: texte-02
+kind: bureau
+family: texte
+level: 1
+instruction: >-
+  Dans le dossier courant, lis le fichier facture.txt et crée le fichier facture.json, un
+  objet JSON encodé en UTF-8 qui contient exactement ces six clés : "numero" (numéro de la
+  facture, texte), "date" (date d'émission au format AAAA-MM-JJ, texte), "client" (nom du
+  client, texte), "total_ht", "tva" et "total_ttc" (montants en euros, écrits comme des nombres
+  JSON avec un point décimal, sans symbole ni guillemets). Ne modifie pas facture.txt.
+trap: false

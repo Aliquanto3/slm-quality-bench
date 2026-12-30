@@ -1,0 +1,11 @@
+schema: qb.agent_task/1
+id: fichiers-04
+kind: bureau
+family: fichiers
+level: 2
+instruction: >-
+  Chaque fichier courrier*.txt du dossier courant commence par une ligne « Date : JJ/MM/AAAA ».
+  Range chaque fichier dans un sous-dossier nommé d'après le mois et l'année de cette date, au format
+  AAAA-MM (par exemple 2026-03 pour le 14/03/2026). Crée les sous-dossiers nécessaires, déplace les
+  fichiers sans les modifier (aucune copie ne doit rester à la racine).
+trap: false
